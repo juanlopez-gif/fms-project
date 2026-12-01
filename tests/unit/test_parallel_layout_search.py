@@ -132,6 +132,10 @@ def test_layout_cache_preserves_the_certified_ranking_bound(tmp_path):
     assert cold['cache_key'] == warm['cache_key'] and warm['cache_hit']
     assert warm['makespan_lower_bound']['lower_bound_ticks'] == cold['makespan_lower_bound']['lower_bound_ticks']
     assert warm['makespan_certificate'] == cold['makespan_certificate']
+    assert cold['incumbent_history'] and not warm['incumbent_history']
+    assert warm['evidence']==cold['evidence']
+    assert warm['validated_plan_hash']
+    assert 'historical' in warm['original_execution_scope']
     assert warm['solver_runtime'] == warm['bound_solver_seconds'] == 0
     assert warm['planning_wall_seconds'] == 0
     assert cold['solver_runtime'] > 0 and cold['planning_wall_seconds'] > cold['solver_runtime']

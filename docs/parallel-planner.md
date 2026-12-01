@@ -58,3 +58,8 @@ by the same analytic procedure on every lookup. A separately measured CP-SAT
 relaxation belongs to its recorded run. Finite-set optimality based on solver
 passes requires new exact evaluations, so use a fresh output directory for that
 comparison.
+
+The evidence links on a hit point to the preserved cache input. The lookup
+reports its own replay and analytic bound. Its incumbent history is empty
+because the lookup performed no search. Timing and solver declarations in
+`original_execution` describe the input record with unverified provenance.

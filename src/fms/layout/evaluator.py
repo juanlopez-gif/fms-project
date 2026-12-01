@@ -57,8 +57,12 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
                 receipt['additional_relaxation_gap'] = gap_against_validated_makespan(
                     instance, receipt['additional_relaxation'], metrics['makespan'],
                 )
-            receipt['incumbent_history'] = plan.metadata.get('incumbent_history', [])
+            receipt['incumbent_history'] = (
+                plan.metadata.get('incumbent_history', []) if verified_solver_run else []
+            )
         receipt['cpu_seconds'] = time.process_time()-cpu_started
+        if not verified_solver_run:
+            return
         evidence_dir=cache_dir/'evidence'/key
         for name,value in [('plan',plan.model_dump()),('bundle',bundle),('metrics',metrics)]:
             path=evidence_dir/(name+'.json');atomic_json(path,value)
@@ -79,7 +83,15 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
         success(found['plan'],found['bundle'],found['metrics'],verified_solver_run=False)
         receipt['cache_hit']=True
         receipt['cache_evidence_scope']='revalidated feasible plan and trace'
-        receipt['original_execution']=found['original'];receipt['elapsed']=time.perf_counter()-started
+        receipt['cache_input_scope']='preserved input bytes; solver declarations and timing history are unverified'
+        receipt['validated_plan_hash']=found['bundle']['report']['plan_hash']
+        # Cache.load already checked these paths and digests and reproduced
+        # the feasible trace. Preserve the input bytes and distinguish the
+        # old receipt from the measurements from this lookup.
+        receipt['evidence']=found['original']['evidence']
+        receipt['original_execution']=found['original']
+        receipt['original_execution_scope']='historical cache metadata, not a current solver receipt'
+        receipt['elapsed']=time.perf_counter()-started
         receipt['verification_runtime']=receipt['cache_lookup_wall_seconds'];return receipt
     planning_started=time.perf_counter()
     if config.profile=='spatial-reference':
