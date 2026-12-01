@@ -4,10 +4,12 @@ No constructor or router is imported. A supplied trace is checked for links but
 is not itself proof that the event engine ran; the replay wrapper supplies that
 separate evidence before marking a bundle executable.
 """
+from collections import defaultdict
 import hashlib
 import json
+from math import dist
 from fms.validation.fleet import verify as verify_timing
-from fms.validation.spatial import verify as verify_geometry
+from fms.validation.spatial import TOL, _angle, _position, verify as verify_geometry
 
 
 def raw(value):
@@ -26,6 +28,48 @@ def trajectory_export(instance,plan,*,trace=None,code_snapshot=None):
     return result
 
 
+def _stationary_pose_violations(instance, segments, intervals):
+    """Check the complete hold against one pose, independently of local continuity."""
+    by_vehicle = defaultdict(list)
+    for segment in segments:
+        by_vehicle[segment['vehicle_id']].append(segment)
+    vehicles = {vehicle.id: vehicle for vehicle in instance.vehicles}
+    violations = []
+    for interval in intervals:
+        vid, start, unload = (interval[key] for key in ('vehicle_id', 'start', 'unload_id'))
+        path = by_vehicle[vid]
+        if unload is None:
+            position, yaw = vehicles[vid].initial_position, vehicles[vid].initial_yaw
+        else:
+            # Geometry has already checked service coverage, the dock and the
+            # link to this exact unloading action. The last service pose fixes
+            # the anchor, including any heading allowed by that dock.
+            service = max((s for s in path if s.get('action_id') == unload), key=lambda s: s['end'])
+            position, yaw = service['end_position'], service['end_yaw']
+        for segment in path:
+            lo = max(start, segment['start'])
+            hi = min(instance.horizon, segment['end'])
+            if lo > hi:
+                continue
+            turn = _angle(segment['end_yaw'] - segment['start_yaw'])
+            for tick in (lo, hi):
+                fraction = (tick-segment['start'])/(segment['end']-segment['start'])
+                heading = segment['start_yaw'] + fraction*turn
+                if dist(_position(segment,tick),position) > TOL or abs(_angle(heading-yaw)) > TOL:
+                    violations.append(dict(
+                        code='TERMINAL_POSE' if unload is not None else 'IDLE_POSE',
+                        detail='continuous hold departs from the last unload pose' if unload is not None
+                               else 'continuous hold departs from the initial pose',
+                        action_id=segment.get('action_id') or unload or 'initial/'+vid,
+                        resource_id=vid, vehicle_id=vid, timestamp=tick,
+                    ))
+                    break
+            else:
+                continue
+            break
+    return violations
+
+
 def verify(instance,plan,trajectories=None,*,trace=None):
     plan=raw(plan)
     if not isinstance(plan,dict):
@@ -39,6 +83,10 @@ def verify(instance,plan,trajectories=None,*,trace=None):
     if trajectories.get('segments')!=plan.get('trajectories'):
         diagnostics.append(dict(code='TRAJECTORY_LINK',detail='provided trajectories differ from exported plan',action_id='plan',resource_id='trajectories',timestamp=0))
     geometric=verify_geometry(instance,trajectories,plan=plan,trace=trace)
+    if geometric['valid']:
+        holds=_stationary_pose_violations(instance,trajectories['segments'],temporal['stationary_intervals'])
+        if holds:
+            geometric.update(valid=False,geometry_validated=False,diagnostics=holds,violations=holds)
     diagnostics.extend(geometric['diagnostics'])
     if geometric['valid']:
         motion=sum(s['end']-s['start'] for s in trajectories['segments'] if s['type'] in {'MOVE','EMPTY_MOVE','TURN'})

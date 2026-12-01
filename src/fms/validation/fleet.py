@@ -17,6 +17,10 @@ def verify(instance,exported,*,spatial=False,perturbations=None):
     except (ValueError,TypeError):return result
     if plan.status not in {'OPTIMAL','FEASIBLE'}:return result
     if instance.fleet_transport is None and not spatial:fail('PROFILE_INPUT','fleet transport required');return result
+    # Complete nominal spatial plans use the mission-backed hold policy.
+    # Perturbation histories have a separate physical execution verifier.
+    nominal_spatial=spatial and perturbations is None
+    stationary_intervals=[]
     omissions={'full_arm_kinematics'} if spatial else {'vehicle_kinematics','spatial_collisions','full_arm_kinematics'}
     if set(plan.omitted_constraints)!=omissions:fail('MODEL_SCOPE','invalid omissions')
     unit=instance.time_unit.seconds_per_tick;vehicles={v.id:v for v in instance.vehicles};jobs={j.id:j for j in instance.jobs}
@@ -111,11 +115,30 @@ def verify(instance,exported,*,spatial=False,perturbations=None):
         if not spatial and empty_count!=len(sequence)+(1 if sequence and v.terminal_parking_id else 0):fail('EMPTY_COVERAGE',f'empty legs missing/extra: vehicle={vid}, count={empty_count}, sequence={sequence}',resource=vid,timestamp=0)
         expected_final=initial(v) if not sequence else location('parking',v.terminal_parking_id) if v.terminal_parking_id else location('dock',missions[sequence[-1]][1].destination_dock_id) if sequence[-1] in missions else None
         activities=[e for e in entries if e.type!='WAIT']
-        if spatial:expected_final=location('parking',v.terminal_parking_id) if activities and v.terminal_parking_id else where
-        if expected_final is not None and expected_final['kind'] in {'dock','parking'}:terminal_occupancy[expected_final['kind'],expected_final['id']].append(vid)
         terminal=next((t for t in plan.vehicle_terminal_states if t.vehicle_id==vid),None)
         expected_start=0 if not sequence else next((e.end for e in reversed(entries) if e.type=='EMPTY_MOVE'),last_unload) if v.terminal_parking_id else last_unload
-        if spatial:expected_start=activities[-1].end if activities else 0
+        if spatial and not nominal_spatial:
+            expected_final=location('parking',v.terminal_parking_id) if activities and v.terminal_parking_id else where
+            expected_start=activities[-1].end if activities else 0
+        if nominal_spatial:
+            anchor=None
+            if not sequence:
+                anchor=dict(vehicle_id=vid,start=0,unload_id=None)
+            elif v.terminal_parking_id:
+                expected_start=activities[-1].end if activities else 0
+            elif sequence[-1] in missions:
+                unload=missions[sequence[-1]][2]
+                expected_start=unload.end
+                anchor=dict(vehicle_id=vid,start=unload.end,unload_id=unload.id)
+            if anchor is not None:
+                stationary_intervals.append(anchor)
+                for e in entries:
+                    if e.start<expected_start and e.end<=expected_start:
+                        continue
+                    if e.type!='WAIT' or e.loaded or e.origin.model_dump()!=expected_final or e.destination.model_dump()!=expected_final:
+                        code='IDLE_MOVEMENT' if anchor['unload_id'] is None else 'TERMINAL_MOVEMENT'
+                        fail(code,f'vehicle={vid} must wait unloaded at {expected_final} through H',e.action_id or e.id,vid,max(expected_start,e.start))
+        if expected_final is not None and expected_final['kind'] in {'dock','parking'}:terminal_occupancy[expected_final['kind'],expected_final['id']].append(vid)
         if terminal is None or terminal.location.model_dump()!=where or where!=expected_final or terminal.end!=instance.horizon or terminal.start!=expected_start:fail('TERMINAL_STATE',f'vehicle={vid}, expected location={expected_final}, start={expected_start}, end={instance.horizon}; actual={terminal.model_dump() if terminal else None}',entries[-1].action_id or entries[-1].id if entries else None,vid,expected_start)
         # Merge contiguous physical stays across service and wait boundaries.
         merged=[]
@@ -178,4 +201,6 @@ def verify(instance,exported,*,spatial=False,perturbations=None):
         if len(plan.optimization_passes)==2 and plan.optimization_passes[1].status in {'OPTIMAL','FEASIBLE'} and plan.optimization_passes[1].objective!=expected:fail('OBJECTIVE_METADATA','secondary pass differs')
     elif plan.status=='OPTIMAL' or plan.solver_invoked or plan.optimization_passes or plan.best_bound!=0:
         fail('HEURISTIC_METADATA','constructive result must not claim CP execution or nontrivial bound')
+    if nominal_spatial and result['valid']:
+        result['stationary_intervals']=stationary_intervals
     return result
