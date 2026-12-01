@@ -232,7 +232,7 @@ class SpatialConfig(StrictModel):
 
 
 class Instance(StrictModel):
-    default_solver_profile: Literal["processing", "handling", "fleet", "spatial-reference", "spatial-decomposed"] = "processing"
+    default_solver_profile: Literal["processing", "handling", "fleet", "spatial-reference", "spatial-decomposed", "spatial-parallel"] = "processing"
     schema_version: Literal["1"]
     instance_id: Identifier
     time_unit: TimeUnit
