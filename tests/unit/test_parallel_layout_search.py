@@ -2,7 +2,12 @@
 import json
 from pathlib import Path
 
+import pytest
+
+from fms.domain.schemas import load_instance
+from fms.layout.candidates import apply_candidate
 from fms.layout.config import load_config
+from fms.layout.evaluator import evaluate
 from fms.layout.search import _primary_lower_sum, _strictly_dominated, optimize
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -61,3 +66,53 @@ def test_adaptive_search_retains_incumbent_and_retries_unknown(tmp_path, monkeyp
     assert not any(extended for _,extended in calls[-2:])
     assert all(r['candidate_id']=='left' and r['selection_hash']==result['selection_hash']
                for r in result['oos_results'])
+
+
+@pytest.mark.parametrize('alias', ['copy', 'renamed', 'overwritten_position'])
+def test_heldout_duplicate_is_rejected_even_under_a_new_path(tmp_path, monkeypatch, alias):
+    source = ROOT/'instances/tiny/parallel_two_jobs.json'
+    design = tmp_path/'design.json'
+    heldout = tmp_path/'heldout.json'
+    design.write_bytes(source.read_bytes())
+    cfg = load_config(ROOT/'experiments/parallel_layout_uniform.yaml').model_dump()
+    if alias == 'copy':
+        heldout.write_bytes(source.read_bytes())
+    elif alias == 'renamed':
+        altered = json.loads(source.read_text())
+        altered['instance_id'] += '-renamed'
+        altered['solver_config']['random_seed'] += 1
+        altered['seeds']['solver'] = altered['solver_config']['random_seed']
+        heldout.write_text(json.dumps(altered))
+    else:
+        moved = apply_candidate(load_instance(source), cfg['candidates'][2])
+        heldout.write_text(moved.model_dump_json())
+    cfg['scenarios'][0]['instance'] = str(design)
+    cfg['scenarios'][1]['instance'] = str(heldout)
+    cfg['candidates'] = cfg['candidates'][:1]
+    calls = []
+
+    def design_only(instance, *args, **kwargs):
+        calls.append(instance.instance_id)
+        return dict(status='FEASIBLE', objective=38, movement=36, operational_optimal=False)
+
+    monkeypatch.setattr('fms.layout.search.evaluate', design_only)
+    with pytest.raises(ValueError, match='byte-identical|duplicates the physical|duplicates an evaluated'):
+        optimize(cfg, tmp_path/'layout', ROOT)
+    assert len(calls) == (0 if alias=='copy' else 1)
+
+
+def test_layout_cache_preserves_the_certified_ranking_bound(tmp_path):
+    instance = load_instance(ROOT/'instances/tiny/parallel_two_jobs.json')
+    evaluator = dict(profile='spatial-parallel', solver_seconds=5.0, routing_seconds=10.0,
+                     max_iterations=3, workers=1, seed=0, bound_seconds=2.0)
+    cold = evaluate(instance, evaluator, ROOT, tmp_path)
+    warm = evaluate(instance, evaluator, ROOT, tmp_path)
+    assert cold['status'] == warm['status'] == 'FEASIBLE'
+    assert cold['additional_relaxation']['solver']['invoked']
+    assert cold['additional_relaxation']['lower_bound_ticks'] > cold['makespan_lower_bound']['lower_bound_ticks']
+    assert cold['cache_key'] == warm['cache_key'] and warm['cache_hit']
+    assert warm['makespan_lower_bound']['lower_bound_ticks'] == cold['makespan_lower_bound']['lower_bound_ticks']
+    assert warm['makespan_certificate'] == cold['makespan_certificate']
+    assert warm['solver_runtime'] == warm['bound_solver_seconds'] == 0
+    assert warm['planning_wall_seconds'] == 0
+    assert cold['solver_runtime'] > 0 and cold['planning_wall_seconds'] > cold['solver_runtime']
