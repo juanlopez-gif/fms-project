@@ -1,0 +1,306 @@
+"""Independent exhaustive joint production/movement oracle for tiny instances.
+
+One job with one operation (including alternatives), one or two unit vehicles.
+This deliberately bounded oracle is not the general scheduler. Graphs are data;
+no CP builder, scheduling constraints, or route search is imported. A budget or
+unsupported feature NEVER yields an optimality/infeasibility certificate.
+"""
+import itertools
+import math
+import time
+from fractions import Fraction
+
+
+def _ceil(value, unit):
+    ratio=Fraction(str(value))/Fraction(str(unit))
+    whole,remainder=divmod(ratio.numerator,ratio.denominator)
+    return whole+bool(remainder)
+
+
+def _motion_ticks(a,b,speed,unit):
+    # Independent binary search over exact squared decimal-input distances.
+    # No floating square root or rounded intermediate travel time is used.
+    offsets=[Fraction(str(y))-Fraction(str(x)) for x,y in zip(a,b)]
+    step=Fraction(str(speed))*Fraction(str(unit))
+    squared=sum(d*d for d in offsets)
+    lo=0;hi=_ceil(sum(abs(d) for d in offsets),step)
+    while lo<hi:
+        mid=(lo+hi)//2
+        if (mid*step)**2>=squared:hi=mid
+        else:lo=mid+1
+    return lo
+
+
+def _rotation_ticks(angle,seconds,unit):
+    ratio=Fraction(str(angle))*Fraction(str(seconds))/(Fraction(str(math.pi/2))*Fraction(str(unit)))
+    whole,remainder=divmod(ratio.numerator,ratio.denominator)
+    return whole+bool(remainder)
+
+
+def _fixed_layout_issues(instance):
+    """Independent preconditions for the declared fixed disk/rectangle layout."""
+    issues=[];tol=max(1e-8,instance.spatial_config.tolerance)
+    solids=[*instance.machines,*instance.arms,*instance.buffers]
+    def point_box(point,box):
+        return math.hypot(*[max(box.minimum[k]-point[k],0.,point[k]-box.maximum[k]) for k in range(2)])
+    for body in solids:
+        x,y=body.position
+        if not (body.radius+tol<x<instance.layout.width-body.radius-tol and body.radius+tol<y<instance.layout.height-body.radius-tol):
+            issues.append('fixed solid touches/crosses boundary: '+body.id)
+        for obstacle in instance.obstacles:
+            if point_box(body.position,obstacle)<=body.radius+tol:issues.append('fixed solid intersects obstacle: '+body.id+'/'+obstacle.id)
+    for a,b in itertools.combinations(solids,2):
+        if math.dist(a.position,b.position)<=a.radius+b.radius+tol:issues.append('fixed solids overlap/touch: '+a.id+'/'+b.id)
+    for obstacle in instance.obstacles:
+        if any(not 0<=obstacle.minimum[k]<obstacle.maximum[k]<=limit for k,limit in enumerate((instance.layout.width,instance.layout.height))):issues.append('obstacle outside layout: '+obstacle.id)
+    for a,b in itertools.combinations(instance.obstacles,2):
+        gaps=[max(a.minimum[k]-b.maximum[k],b.minimum[k]-a.maximum[k],0.) for k in range(2)]
+        if math.hypot(*gaps)<=tol:issues.append('obstacles overlap/touch: '+a.id+'/'+b.id)
+    parking={p.id:p for p in instance.parking_slots}
+    for v in instance.vehicles:
+        if v.profile.motion=='differential' and v.profile.turn_seconds<=0:issues.append('invalid differential turn duration: '+v.id)
+        if v.terminal_parking_id:
+            p=parking.get(v.terminal_parking_id)
+            if p is None or p.radius<v.profile.radius+v.profile.margin:issues.append('terminal parking missing or too small: '+v.id)
+    return issues
+
+
+def _delta(a,b):
+    return (b-a+math.pi)%(2*math.pi)-math.pi
+
+
+def _distance_point(p,a,b):
+    d=[b[k]-a[k] for k in range(2)];den=sum(x*x for x in d)
+    u=max(0,min(1,sum((p[k]-a[k])*d[k] for k in range(2))/den)) if den else 0
+    return math.dist(p,[a[k]+u*d[k] for k in range(2)])
+
+
+def _intersect(a,b,c,d):
+    def cross(p,q,r):return (q[0]-p[0])*(r[1]-p[1])-(q[1]-p[1])*(r[0]-p[0])
+    def on(p,q,r):return min(p[0],q[0])<=r[0]<=max(p[0],q[0]) and min(p[1],q[1])<=r[1]<=max(p[1],q[1])
+    x,y,z,w=cross(a,b,c),cross(a,b,d),cross(c,d,a),cross(c,d,b)
+    return x*y<0 and z*w<0 or x==0 and on(a,b,c) or y==0 and on(a,b,d) or z==0 and on(c,d,a) or w==0 and on(c,d,b)
+
+
+def _clear(instance,v,a,b):
+    radius=v.profile.radius+v.profile.margin+max(1e-8,instance.spatial_config.tolerance)
+    if any(min(p[0],p[1],instance.layout.width-p[0],instance.layout.height-p[1])<=radius for p in (a,b)):return False
+    if any(_distance_point(body.position,a,b)<=radius+body.radius for body in [*instance.machines,*instance.arms,*instance.buffers]):return False
+    for o in instance.obstacles:
+        lo,hi=o.minimum,o.maximum
+        if any(lo[0]<=p[0]<=hi[0] and lo[1]<=p[1]<=hi[1] for p in (a,b)):return False
+        corners=[lo,[hi[0],lo[1]],hi,[lo[0],hi[1]]]
+        for c,d in zip(corners,corners[1:]+corners[:1]):
+            if _intersect(a,b,c,d) or min(_distance_point(a,c,d),_distance_point(b,c,d),_distance_point(c,a,b),_distance_point(d,a,b))<=radius:return False
+    return True
+
+
+def _separated(a,b,c,d,distance):
+    # Exact minimum of squared relative linear displacement over the unit tick.
+    r=[a[k]-c[k] for k in range(2)]
+    u=[b[k]-a[k]-d[k]+c[k] for k in range(2)]
+    den=sum(x*x for x in u)
+    t=max(0,min(1,-sum(r[k]*u[k] for k in range(2))/den)) if den else 0
+    return sum((r[k]+t*u[k])**2 for k in range(2))>distance**2
+
+
+def _automaton(instance,v,g,deadline,max_states):
+    if g.get('status')!='OK':raise ValueError('graph is not complete/OK')
+    nodes=g['nodes']; endpoints=g['endpoints']; edges=g['edges']
+    for name,row in nodes.items():
+        pos=row.get('position',[])
+        if len(pos)!=2 or any(not isinstance(x,(int,float)) or not math.isfinite(x) for x in pos):raise ValueError('graph position must be finite 2D: '+name)
+    if any(a not in nodes or any(b not in nodes for b in bs) for a,bs in edges.items()):raise ValueError('graph adjacency refers to unknown node')
+    expected={'initial:'+v.id:v.initial_position,**{'dock:'+d.id:d.position for d in instance.docks},**{'parking:'+p.id:p.position for p in instance.parking_slots}}
+    for ref,node in endpoints.items():
+        if ref not in expected or node not in nodes or math.dist(nodes[node]['position'],expected[ref])>instance.spatial_config.tolerance:raise ValueError('graph endpoint does not match physical location: '+ref)
+    differential=v.profile.motion=='differential'
+    if differential and v.profile.turn_seconds<=0:raise ValueError('positive differential turn duration required')
+    locations=[*instance.docks,*instance.parking_slots]
+    for kind,items in [('dock',instance.docks),('parking',instance.parking_slots)]:
+        for location in items:
+            ref=kind+':'+location.id
+            if ref not in endpoints or math.dist(nodes[endpoints[ref]]['position'],location.position)>1e-9:
+                raise ValueError('graph endpoint does not match physical location: '+ref)
+    if not differential and any(x.yaw is not None for x in locations):
+        raise ValueError('oracle holonomic endpoint yaw constraints unsupported')
+    # Rounding headings can push an exact quarter-turn above one tick.
+    def yaw(x):return _delta(0,x)
+    headings={yaw(v.initial_yaw)}
+    if differential:
+        headings.update(yaw(math.atan2(nodes[b]['position'][1]-nodes[a]['position'][1],nodes[b]['position'][0]-nodes[a]['position'][0])) for a,bs in edges.items() for b in bs)
+        headings.update(yaw(x.yaw) for x in locations if x.yaw is not None)
+    headings=sorted(headings)
+    positions=[];angles=[];names=[];adj=[];base={}
+    def state(position,heading,name):
+        if len(positions)>=max_states or time.monotonic()>deadline:raise TimeoutError('automaton budget')
+        i=len(positions);positions.append(tuple(position));angles.append(heading);names.append(name);adj.append([]);return i
+    for n,row in nodes.items():
+        if not _clear(instance,v,row['position'],row['position']):raise ValueError('graph contains blocked node')
+        for h in headings:base[n,h]=state(row['position'],h,n)
+    def chain(a,b,duration,motion):
+        previous=a
+        for k in range(1,duration+1):
+            u=k/duration
+            pos=[positions[a][j]+u*(positions[b][j]-positions[a][j]) for j in range(2)]
+            angle=angles[a]+u*_delta(angles[a],angles[b])
+            target=b if k==duration else state(pos,angle,None)
+            adj[previous].append((target,motion));previous=target
+    unit=instance.time_unit.seconds_per_tick
+    for n,row in nodes.items():
+        for h in headings:
+            a=base[n,h]
+            if row.get('can_wait',False):adj[a].append((a,0))
+            if differential:
+                for h2 in headings:
+                    if abs(_delta(h,h2))>1e-10:chain(a,base[n,h2],max(1,_rotation_ticks(abs(_delta(h,h2)),v.profile.turn_seconds,unit)),1)
+            for dest in edges.get(n,[]):
+                p,q=row['position'],nodes[dest]['position']
+                if math.dist(p,q)<=1e-10:raise ValueError('graph edge below supported resolution')
+                if not _clear(instance,v,p,q):raise ValueError('graph contains blocked edge')
+                direction=yaw(math.atan2(q[1]-p[1],q[0]-p[0]))
+                if differential and abs(_delta(h,direction))>1e-10:continue
+                duration=max(1,_motion_ticks(p,q,v.profile.speed,unit))
+                chain(a,base[dest,h],duration,1)
+    if not any(adj):raise ValueError('empty graph transition relation')
+    initial=endpoints['initial:'+v.id]
+    if math.dist(nodes[initial]['position'],v.initial_position)>1e-9:raise ValueError('initial graph position mismatch')
+    return dict(positions=positions,angles=angles,names=names,adj=adj,base=base,endpoints=endpoints,initial=base[initial,yaw(v.initial_yaw)])
+
+
+def enumerate_joint(instance,graphs,*,max_seconds=10.,max_states=300000,max_transitions=3000000):
+    """Return exact lexicographic optimum only after all finite states explored.
+
+    Stage service starts and every vehicle transition are selected jointly at
+    each tick. Empty repositioning is allowed during L/PROCESS/U, and waits may
+    delay every stage. Vehicles occupy geometry through the common horizon.
+    """
+    started=time.monotonic();deadline=started+max_seconds
+    result=dict(status='UNKNOWN',exhaustive=False,objective=None,secondary_objective=None,
+                states=0,transitions=0,scope='one job/one operation; supplied finite graphs and horizon',
+                idle_policy='unused_stay_initial',final_policy='last_unload_or_configured_parking',diagnostics=[])
+    def done():result['runtime']=time.monotonic()-started;return result
+    if max_seconds<=0 or max_states<=0 or max_transitions<=0:
+        result['diagnostics']=['enumeration budget exhausted'];return done()
+    try:
+        instance=type(instance).model_validate(instance.model_dump())
+        issues=_fixed_layout_issues(instance)
+    except (ValueError,TypeError,AttributeError) as exc:
+        result.update(status='MODEL_INVALID',diagnostics=['instance domain invalid: '+str(exc)]);return done()
+    if issues:
+        result.update(status='MODEL_INVALID',diagnostics=issues);return done()
+    if len(instance.jobs)!=1 or len(instance.jobs[0].operations)!=1 or not 1<=len(instance.vehicles)<=2:
+        result.update(status='UNSUPPORTED_FEATURE',diagnostics=['tiny oracle requires one job/one operation and one or two vehicles']);return done()
+    vs=instance.vehicles;job=instance.jobs[0];operation=job.operations[0];unit=instance.time_unit.seconds_per_tick
+    try:
+        autos=[_automaton(instance,v,graphs[v.id],deadline,max_states) for v in vs]
+    except TimeoutError as e:result['diagnostics']=[str(e)];return done()
+    except (ValueError,KeyError,TypeError,OverflowError) as e:result.update(status='UNSUPPORTED_FEATURE',diagnostics=[str(e)]);return done()
+    docks={x.id:x for x in instance.docks};buffers={x.id:x for x in instance.buffers};machines={x.id:x for x in instance.machines}
+    source=instance.layout.source_dock_id;sink=instance.layout.sink_dock_id
+    if source not in docks or sink not in docks:
+        result.update(status='UNSUPPORTED_FEATURE',diagnostics=['explicit source and sink docks required']);return done()
+    compatible=[i for i,v in enumerate(vs) if job.load_class in v.compatible_load_classes]
+    release=_ceil(job.release,unit);availability=[_ceil(v.availability,unit) for v in vs]
+    tolerance=max(1e-8,instance.spatial_config.tolerance)
+    threshold=sum(v.profile.radius+v.profile.margin for v in vs)+tolerance
+    initial=tuple(a['initial'] for a in autos)
+    def at(vehicle,s,loc):
+        a=autos[vehicle];node=a['endpoints'].get(('dock:' if loc.id in docks else 'parking:')+loc.id)
+        return a['names'][s]==node and (loc.yaw is None or abs(_delta(a['angles'][s],loc.yaw))<=loc.yaw_tolerance+1e-10)
+    def collision(old,new):
+        return len(vs)>1 and not _separated(autos[0]['positions'][old[0]],autos[0]['positions'][new[0]],autos[1]['positions'][old[1]],autos[1]['positions'][new[1]],threshold)
+    if collision(initial,initial):
+        result.update(status='INFEASIBLE',exhaustive=True,diagnostics=['initial vehicles collide']);return done()
+    optimum=None;best_alternative=None
+    for alternative in operation.alternatives:
+        m=machines[alternative.machine_id];bi=buffers[m.in_buffer];bo=buffers[m.out_buffer];dock=docks[m.dock]
+        # A single piece never exceeds the positive supported IN/OUT capacities.
+        points=[(instance.layout.source,docks[source].position),(dock.position,bi.position),(bi.position,m.position),None,(m.position,bo.position),(bo.position,dock.position),(docks[sink].position,instance.layout.sink)]
+        durations=[]
+        for stage in range(7):
+            if stage==3:durations.append([_ceil(alternative.duration,unit)]);continue
+            eligible=[]
+            for arm in instance.arms:
+                allowed=arm.serves_source if stage==0 else arm.serves_sink if stage==6 else m.id in arm.compatible_machines
+                # The declared spatial arm profile requires the entire circular
+                # workspace to be clear of rectangular obstacles. Compute the
+                # center-to-box distance independently of the scheduler filter.
+                workspace_clear=all(math.hypot(*[max(o.minimum[k]-arm.position[k],0.,arm.position[k]-o.maximum[k]) for k in range(2)])>arm.reach+instance.spatial_config.tolerance for o in instance.obstacles)
+                if allowed and workspace_clear and all(math.dist(arm.position,p)<=arm.reach+1e-9 for p in points[stage]):eligible.append(_ceil(arm.service_duration,unit))
+            durations.append(sorted(set(eligible)))
+        if any(not row for row in durations):continue
+        # Masks preserve the contract that a vehicle never assigned a mission
+        # stays at its initial state for the entire horizon. Prepositioning a
+        # vehicle later assigned a mission remains legal.
+        # Unloaded/departed masks track movement since each carrier's latest
+        # unload. A subsequent load legitimately clears that departure history;
+        # after its final unload a no-parking carrier must stay at that pose.
+        states={(0,0,-1,initial,-1,0,0,0,0):0}
+        for tick in range(instance.horizon):
+            result['states']+=len(states)
+            if result['states']>max_states or time.monotonic()>deadline:
+                result['diagnostics']=['joint state/time budget exhausted'];return done()
+            future={}
+            for (stage,remaining,carrier,positions,completion,used,moved,unloaded,departed),movement in states.items():
+                choices=[(remaining,carrier,False)]
+                if remaining==0 and stage<7 and (stage!=0 or tick>=release):
+                    carriers=compatible if stage in (0,5) else [carrier]
+                    for cv in carriers:
+                        if stage in (0,1,5,6):
+                            location=docks[source] if stage==0 else docks[sink] if stage==6 else dock
+                            if cv<0 or tick<availability[cv] or not at(cv,positions[cv],location):continue
+                        for duration in durations[stage]:choices.append((duration,cv,True))
+                for active,cv,starting in choices:
+                    occupied_machine=(stage in (3,4) or stage==2 and active>0)
+                    if occupied_machine and any(w.start<tick+1 and tick<w.end for w in m.calendar):continue
+                    locked=cv if active>0 and stage in (0,1,5,6) else -1
+                    options=[]
+                    for vi,a in enumerate(autos):
+                        s=positions[vi]
+                        if vi==locked or tick<availability[vi] or vi not in compatible:
+                            # Immobilization is a constraint on an existing
+                            # transition, never permission to invent a WAIT.
+                            options.append([move for move in a['adj'][s] if move==(s,0)])
+                        else:options.append(a['adj'][s])
+                    for moves in itertools.product(*options):
+                        result['transitions']+=1
+                        if result['transitions']>max_transitions or (result['transitions']%2048==0 and time.monotonic()>deadline):
+                            result['diagnostics']=['joint transition/time budget exhausted'];return done()
+                        nxt=tuple(move[0] for move in moves)
+                        if collision(positions,nxt):continue
+                        newstage=stage;newremaining=max(0,active-1);newcarrier=cv;end=completion
+                        if active==1:
+                            newstage+=1
+                            if stage in (1,6):newcarrier=-1
+                            if stage==6:end=tick+1
+                        newused=used | (1<<cv if starting and stage in (0,5) else 0)
+                        newmoved=moved
+                        newunloaded=unloaded
+                        newdeparted=departed
+                        if starting and stage in (0,5):
+                            newunloaded &= ~(1<<cv)
+                            newdeparted &= ~(1<<cv)
+                        for vi,move in enumerate(moves):
+                            if move[1]:
+                                newmoved |= 1<<vi
+                                if newunloaded & (1<<vi):newdeparted |= 1<<vi
+                        if active==1 and stage in (1,6):
+                            newunloaded |= 1<<cv
+                            newdeparted &= ~(1<<cv)
+                        key=(newstage,newremaining,newcarrier,nxt,end,newused,newmoved,newunloaded,newdeparted)
+                        cost=movement+sum(move[1] for move in moves)
+                        if cost<future.get(key,math.inf):future[key]=cost
+            states=future
+            if not states:break
+        for (stage,remaining,carrier,positions,completion,used,moved,unloaded,departed),movement in states.items():
+            if stage!=7 or remaining:continue
+            if moved & ~used:continue
+            if any(used & (1<<vi) and not v.terminal_parking_id and departed & (1<<vi) for vi,v in enumerate(vs)):continue
+            if any(used & (1<<vi) and v.terminal_parking_id and not at(vi,positions[vi],next(p for p in instance.parking_slots if p.id==v.terminal_parking_id)) for vi,v in enumerate(vs)):continue
+            score=(completion,movement)
+            if optimum is None or score<optimum:optimum=score;best_alternative=m.id
+    result.update(exhaustive=True,status='OPTIMAL' if optimum is not None else 'INFEASIBLE',
+                  objective=optimum[0] if optimum else None,secondary_objective=optimum[1] if optimum else None,
+                  best_machine=best_alternative)
+    return done()

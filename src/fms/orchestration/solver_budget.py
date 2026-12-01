@@ -1,0 +1,179 @@
+"""Persistent, conservative CP-SAT leases for trusted local FMS processes.
+
+This is resource accounting, not a security sandbox for arbitrary shell code.
+Nested supervisors inherit every enclosing ledger. A lease is written before
+solver entry; an interrupted process never receives automatic unused credit.
+"""
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime,timezone
+import fcntl
+import json
+import math
+import os
+from pathlib import Path
+import uuid
+from fms.orchestration.state import atomic_json
+
+ENV='FMS_SOLVER_LEDGERS'
+
+
+def _now():return datetime.now(timezone.utc).isoformat()
+
+
+@contextmanager
+def _locks(paths):
+    streams=[]
+    try:
+        for path in sorted({Path(p).resolve() for p in paths}):
+            path.parent.mkdir(parents=True,exist_ok=True)
+            stream=path.with_suffix('.lock').open('a+')
+            fcntl.flock(stream,fcntl.LOCK_EX);streams.append(stream)
+        yield
+    finally:
+        for stream in reversed(streams):
+            fcntl.flock(stream,fcntl.LOCK_UN);stream.close()
+
+
+def _read(path):
+    data=json.loads(Path(path).read_text())
+    if data.get('schema_version')!='1' or not isinstance(data.get('leases'),dict):
+        raise ValueError('invalid solver budget ledger')
+    for key in ['limit_seconds','legacy_charge_seconds','measured_seconds']:
+        if isinstance(data.get(key),bool) or not isinstance(data.get(key),(int,float)) or not math.isfinite(data[key]) or data[key]<0:
+            raise ValueError('invalid solver ledger quantity')
+    measured=0.0
+    for ident,entry in data['leases'].items():
+        if not isinstance(ident,str) or not isinstance(entry,dict) or entry.get('status') not in {'running','settled'}:
+            raise ValueError('invalid solver lease')
+        for key in ['reserved_seconds','requested_seconds']:
+            value=entry.get(key)
+            if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or value<=0:
+                raise ValueError('invalid solver lease quantity')
+        if entry['reserved_seconds']>entry['requested_seconds']:
+            raise ValueError('lease reservation exceeds request')
+        if entry['status']=='settled':
+            value=entry.get('measured_seconds')
+            if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or value<0:
+                raise ValueError('invalid measured solver lease')
+            measured+=value
+    if not math.isclose(measured,data['measured_seconds'],rel_tol=1e-9,abs_tol=1e-9):
+        raise ValueError('inconsistent measured solver total')
+    return data
+
+
+def _summary(data):
+    reserved=sum(x['reserved_seconds'] for x in data['leases'].values() if x['status']!='settled')
+    return {'charged_seconds':data['legacy_charge_seconds']+data['measured_seconds']+reserved,
+            'measured_seconds':data['measured_seconds'],'reserved_seconds':reserved,
+            'legacy_charge_seconds':data['legacy_charge_seconds'],'denied_calls':data.get('denied_calls',0),
+            'limit_seconds':data['limit_seconds']}
+
+
+def initialize_ledger(root,state):
+    path=Path(root).resolve()/'state/solver_budget.json'
+    with _locks([path]):
+        if path.exists():
+            data=_read(path)
+            if data['limit_seconds']!=state['budget']['max_solver_seconds']:
+                data['limit_seconds']=state['budget']['max_solver_seconds']
+                data.setdefault('limit_history',[]).append({'at':_now(),'limit_seconds':data['limit_seconds']})
+                atomic_json(path,data)
+        else:
+            commands=list(state.get('commands',{}).values())
+            # Old supervised harnesses ran solver calls serially. Charge ALL
+            # recorded command wall time, including installation/non-solver work,
+            # as a conservative migration bound, not as measured solver time.
+            legacy=sum(max(0.0,c.get('runtime',0.0)) for c in commands)
+            uncertain=[c['id'] for c in commands if c.get('status') in {'running','uncertain'}]
+            if uncertain:legacy+=state['budget']['max_solver_seconds']
+            legacy=max(legacy,state.get('resources',{}).get('solver_seconds',0.0))
+            data={'schema_version':'1','limit_seconds':state['budget']['max_solver_seconds'],
+                  'legacy_charge_seconds':legacy,'measured_seconds':0.0,'leases':{},'denied_calls':0,
+                  'migration':{'at':_now(),'method':'all prior supervised command wall times; unknown in-flight work charged full allowance',
+                               'command_ids':[c['id'] for c in commands],'uncertain_command_ids':uncertain,
+                               'untracked_development_calls':'not measured historically; no claim of coverage outside supervisor receipts'}}
+            atomic_json(path,data)
+    return path
+
+
+def summary(path):
+    with _locks([path]):return _summary(_read(path))
+
+
+def inherited_paths():
+    raw=os.environ.get(ENV)
+    if raw is None:return []
+    paths=json.loads(raw)
+    if not isinstance(paths,list) or not all(isinstance(p,str) and Path(p).is_absolute() for p in paths):
+        raise ValueError('invalid inherited solver budget channel')
+    return list(dict.fromkeys(paths))
+
+
+def managed_paths(root=None):
+    paths=inherited_paths()
+    if paths:return paths
+    project=Path(root or Path.cwd()).resolve();checkpoint=project/'state/project_state.json'
+    if checkpoint.exists():
+        state=json.loads(checkpoint.read_text())
+        return [str(initialize_ledger(project,state))]
+    return []
+
+
+@dataclass
+class Lease:
+    paths:list[str]
+    lease_id:str
+    seconds:float
+
+
+def reserve(paths,requested):
+    if not math.isfinite(requested) or requested<=0:raise ValueError('positive finite solver allowance required')
+    paths=list(dict.fromkeys(str(Path(p).resolve()) for p in paths))
+    if not paths:return Lease([],uuid.uuid4().hex,requested)
+    with _locks(paths):
+        ledgers={p:_read(p) for p in paths}
+        allowance=min([requested]+[max(0.0,d['limit_seconds']-_summary(d)['charged_seconds']) for d in ledgers.values()])
+        if allowance<=0:
+            for p,d in ledgers.items():
+                d['denied_calls']=d.get('denied_calls',0)+1;atomic_json(Path(p),d)
+            return None
+        ident=uuid.uuid4().hex
+        for p,d in ledgers.items():
+            d['leases'][ident]={'status':'running','pid':os.getpid(),'reserved_seconds':allowance,
+                                'requested_seconds':requested,'started_at':_now()}
+            atomic_json(Path(p),d)
+    return Lease(paths,ident,allowance)
+
+
+def settle(lease,measured):
+    if not math.isfinite(measured) or measured<0:raise ValueError('invalid measured solver wall time')
+    with _locks(lease.paths):
+        for path in lease.paths:
+            data=_read(path);entry=data['leases'][lease.lease_id]
+            if entry['status']=='settled':raise ValueError('solver lease already settled')
+            entry.update(status='settled',measured_seconds=measured,finished_at=_now(),overrun_seconds=max(0.0,measured-lease.seconds))
+            data['measured_seconds']+=measured;atomic_json(Path(path),data)
+
+
+@dataclass
+class SolverOutcome:
+    status:int
+    invoked:bool
+    reason:str|None
+    allowance_seconds:float
+
+
+def budgeted_solve(solver,model,*,root=None):
+    """Bound CP-SAT search and settle only after a real solver response.
+
+    CP-SAT's time limit is a search limit; initialization may overrun slightly.
+    The observed wall time is always charged, including any such overrun.
+    """
+    from ortools.sat.python import cp_model
+    lease=reserve(managed_paths(root),solver.parameters.max_time_in_seconds)
+    if lease is None:return SolverOutcome(cp_model.UNKNOWN,False,'SOLVER_BUDGET_EXHAUSTED: no search invoked',0.0)
+    solver.parameters.max_time_in_seconds=lease.seconds
+    status=solver.solve(model)  # exception/crash deliberately leaves lease charged
+    settle(lease,solver.wall_time)
+    return SolverOutcome(status,True,None,lease.seconds)

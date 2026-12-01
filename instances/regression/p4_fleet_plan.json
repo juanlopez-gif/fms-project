@@ -1,0 +1,1223 @@
+{
+  "actions": [
+    {
+      "destination": {
+        "id": "v1",
+        "kind": "vehicle"
+      },
+      "destination_dock_id": null,
+      "end": 6,
+      "id": "action:[\"j1\",null,\"C_source\"]",
+      "job_id": "j1",
+      "machine_id": null,
+      "mission_id": "j1/mission/0",
+      "operation_id": null,
+      "origin": {
+        "id": "source",
+        "kind": "source"
+      },
+      "origin_dock_id": null,
+      "presence": true,
+      "resources": [
+        {
+          "id": "r_source",
+          "kind": "arm"
+        },
+        {
+          "id": "source_dock",
+          "kind": "dock"
+        },
+        {
+          "id": "v1",
+          "kind": "vehicle"
+        }
+      ],
+      "start": 5,
+      "type": "C_source",
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "in1",
+        "kind": "buffer"
+      },
+      "destination_dock_id": null,
+      "end": 9,
+      "id": "action:[\"j1\",\"o1\",\"D\"]",
+      "job_id": "j1",
+      "machine_id": "m1",
+      "mission_id": "j1/mission/0",
+      "operation_id": "o1",
+      "origin": {
+        "id": "v1",
+        "kind": "vehicle"
+      },
+      "origin_dock_id": null,
+      "presence": true,
+      "resources": [
+        {
+          "id": "r1",
+          "kind": "arm"
+        },
+        {
+          "id": "d1",
+          "kind": "dock"
+        },
+        {
+          "id": "v1",
+          "kind": "vehicle"
+        }
+      ],
+      "start": 8,
+      "type": "D",
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "m1",
+        "kind": "machine"
+      },
+      "destination_dock_id": null,
+      "end": 10,
+      "id": "action:[\"j1\",\"o1\",\"L\"]",
+      "job_id": "j1",
+      "machine_id": "m1",
+      "mission_id": null,
+      "operation_id": "o1",
+      "origin": {
+        "id": "in1",
+        "kind": "buffer"
+      },
+      "origin_dock_id": null,
+      "presence": true,
+      "resources": [
+        {
+          "id": "r1",
+          "kind": "arm"
+        },
+        {
+          "id": "m1",
+          "kind": "machine"
+        }
+      ],
+      "start": 9,
+      "type": "L",
+      "vehicle_id": null
+    },
+    {
+      "destination": {
+        "id": "out1",
+        "kind": "buffer"
+      },
+      "destination_dock_id": null,
+      "end": 14,
+      "id": "action:[\"j1\",\"o1\",\"U\"]",
+      "job_id": "j1",
+      "machine_id": "m1",
+      "mission_id": null,
+      "operation_id": "o1",
+      "origin": {
+        "id": "m1",
+        "kind": "machine"
+      },
+      "origin_dock_id": null,
+      "presence": true,
+      "resources": [
+        {
+          "id": "r1",
+          "kind": "arm"
+        },
+        {
+          "id": "m1",
+          "kind": "machine"
+        }
+      ],
+      "start": 13,
+      "type": "U",
+      "vehicle_id": null
+    },
+    {
+      "destination": {
+        "id": "v1",
+        "kind": "vehicle"
+      },
+      "destination_dock_id": null,
+      "end": 15,
+      "id": "action:[\"j1\",\"o1\",\"C\"]",
+      "job_id": "j1",
+      "machine_id": "m1",
+      "mission_id": "j1/mission/1",
+      "operation_id": "o1",
+      "origin": {
+        "id": "out1",
+        "kind": "buffer"
+      },
+      "origin_dock_id": null,
+      "presence": true,
+      "resources": [
+        {
+          "id": "r1",
+          "kind": "arm"
+        },
+        {
+          "id": "d1",
+          "kind": "dock"
+        },
+        {
+          "id": "v1",
+          "kind": "vehicle"
+        }
+      ],
+      "start": 14,
+      "type": "C",
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "m1",
+        "kind": "machine"
+      },
+      "destination_dock_id": null,
+      "end": 13,
+      "id": "action:[\"j1\",\"o1\",\"PROCESS\"]",
+      "job_id": "j1",
+      "machine_id": "m1",
+      "mission_id": null,
+      "operation_id": "o1",
+      "origin": {
+        "id": "m1",
+        "kind": "machine"
+      },
+      "origin_dock_id": null,
+      "presence": true,
+      "resources": [
+        {
+          "id": "m1",
+          "kind": "machine"
+        }
+      ],
+      "start": 10,
+      "type": "PROCESS",
+      "vehicle_id": null
+    },
+    {
+      "destination": {
+        "id": "v1",
+        "kind": "vehicle"
+      },
+      "destination_dock_id": "d1",
+      "end": 8,
+      "id": "action:[\"j1\",null,\"MOVE\",0]",
+      "job_id": "j1",
+      "machine_id": null,
+      "mission_id": "j1/mission/0",
+      "operation_id": null,
+      "origin": {
+        "id": "v1",
+        "kind": "vehicle"
+      },
+      "origin_dock_id": "source_dock",
+      "presence": true,
+      "resources": [
+        {
+          "id": "v1",
+          "kind": "vehicle"
+        }
+      ],
+      "start": 6,
+      "type": "MOVE",
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "sink",
+        "kind": "sink"
+      },
+      "destination_dock_id": null,
+      "end": 19,
+      "id": "action:[\"j1\",null,\"D_sink\"]",
+      "job_id": "j1",
+      "machine_id": null,
+      "mission_id": "j1/mission/1",
+      "operation_id": null,
+      "origin": {
+        "id": "v1",
+        "kind": "vehicle"
+      },
+      "origin_dock_id": null,
+      "presence": true,
+      "resources": [
+        {
+          "id": "r_sink",
+          "kind": "arm"
+        },
+        {
+          "id": "sink_dock",
+          "kind": "dock"
+        },
+        {
+          "id": "v1",
+          "kind": "vehicle"
+        }
+      ],
+      "start": 18,
+      "type": "D_sink",
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "v1",
+        "kind": "vehicle"
+      },
+      "destination_dock_id": "sink_dock",
+      "end": 18,
+      "id": "action:[\"j1\",null,\"MOVE\",1]",
+      "job_id": "j1",
+      "machine_id": null,
+      "mission_id": "j1/mission/1",
+      "operation_id": null,
+      "origin": {
+        "id": "v1",
+        "kind": "vehicle"
+      },
+      "origin_dock_id": "d1",
+      "presence": true,
+      "resources": [
+        {
+          "id": "v1",
+          "kind": "vehicle"
+        }
+      ],
+      "start": 15,
+      "type": "MOVE",
+      "vehicle_id": "v1"
+    }
+  ],
+  "approximation": "circular_arm_reach_without_obstacles; vehicle_directed_temporal_minima",
+  "assignments": [
+    {
+      "job_id": "j1",
+      "machine_id": "m1",
+      "operation_id": "o1"
+    }
+  ],
+  "best_bound": 19.0,
+  "build_runtime": 0.00454880204051733,
+  "code_snapshot": "282a41447e7d24349bb9a27fff095daaef9865b31b6278db1c40ea4131126072",
+  "converted_data": [
+    {
+      "arm_id": "r1",
+      "kind": "handling",
+      "original_seconds": 1.0,
+      "ticks": 1
+    },
+    {
+      "arm_id": "r_source",
+      "kind": "handling",
+      "original_seconds": 1.0,
+      "ticks": 1
+    },
+    {
+      "arm_id": "r_sink",
+      "kind": "handling",
+      "original_seconds": 1.0,
+      "ticks": 1
+    },
+    {
+      "kind": "process",
+      "machine_id": "m1",
+      "operation_id": "o1",
+      "original_seconds": 3.0,
+      "ticks": 3
+    },
+    {
+      "job_id": "j1",
+      "kind": "release",
+      "original_seconds": 0.0,
+      "ticks": 0
+    },
+    {
+      "destination": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "duration": 0.0,
+      "kind": "fleet_travel",
+      "mode": "loaded",
+      "origin": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "ticks": 0,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "source_dock",
+        "kind": "dock"
+      },
+      "duration": 3.0,
+      "kind": "fleet_travel",
+      "mode": "loaded",
+      "origin": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "ticks": 3,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "duration": 3.0,
+      "kind": "fleet_travel",
+      "mode": "loaded",
+      "origin": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "ticks": 3,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "duration": 2.0,
+      "kind": "fleet_travel",
+      "mode": "loaded",
+      "origin": {
+        "id": "source_dock",
+        "kind": "dock"
+      },
+      "ticks": 2,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "source_dock",
+        "kind": "dock"
+      },
+      "duration": 0.0,
+      "kind": "fleet_travel",
+      "mode": "loaded",
+      "origin": {
+        "id": "source_dock",
+        "kind": "dock"
+      },
+      "ticks": 0,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "duration": 2.0,
+      "kind": "fleet_travel",
+      "mode": "loaded",
+      "origin": {
+        "id": "source_dock",
+        "kind": "dock"
+      },
+      "ticks": 2,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "duration": 3.0,
+      "kind": "fleet_travel",
+      "mode": "loaded",
+      "origin": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "ticks": 3,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "source_dock",
+        "kind": "dock"
+      },
+      "duration": 3.0,
+      "kind": "fleet_travel",
+      "mode": "loaded",
+      "origin": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "ticks": 3,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "duration": 0.0,
+      "kind": "fleet_travel",
+      "mode": "loaded",
+      "origin": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "ticks": 0,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "duration": 0.0,
+      "kind": "fleet_travel",
+      "mode": "empty",
+      "origin": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "ticks": 0,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "source_dock",
+        "kind": "dock"
+      },
+      "duration": 3.0,
+      "kind": "fleet_travel",
+      "mode": "empty",
+      "origin": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "ticks": 3,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "duration": 3.0,
+      "kind": "fleet_travel",
+      "mode": "empty",
+      "origin": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "ticks": 3,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "v1",
+        "kind": "initial"
+      },
+      "duration": 3.0,
+      "kind": "fleet_travel",
+      "mode": "empty",
+      "origin": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "ticks": 3,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "duration": 2.0,
+      "kind": "fleet_travel",
+      "mode": "empty",
+      "origin": {
+        "id": "source_dock",
+        "kind": "dock"
+      },
+      "ticks": 2,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "source_dock",
+        "kind": "dock"
+      },
+      "duration": 0.0,
+      "kind": "fleet_travel",
+      "mode": "empty",
+      "origin": {
+        "id": "source_dock",
+        "kind": "dock"
+      },
+      "ticks": 0,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "duration": 2.0,
+      "kind": "fleet_travel",
+      "mode": "empty",
+      "origin": {
+        "id": "source_dock",
+        "kind": "dock"
+      },
+      "ticks": 2,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "v1",
+        "kind": "initial"
+      },
+      "duration": 2.0,
+      "kind": "fleet_travel",
+      "mode": "empty",
+      "origin": {
+        "id": "source_dock",
+        "kind": "dock"
+      },
+      "ticks": 2,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "duration": 3.0,
+      "kind": "fleet_travel",
+      "mode": "empty",
+      "origin": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "ticks": 3,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "source_dock",
+        "kind": "dock"
+      },
+      "duration": 3.0,
+      "kind": "fleet_travel",
+      "mode": "empty",
+      "origin": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "ticks": 3,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "duration": 0.0,
+      "kind": "fleet_travel",
+      "mode": "empty",
+      "origin": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "ticks": 0,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "v1",
+        "kind": "initial"
+      },
+      "duration": 3.0,
+      "kind": "fleet_travel",
+      "mode": "empty",
+      "origin": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "ticks": 3,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "duration": 3.0,
+      "kind": "fleet_travel",
+      "mode": "empty",
+      "origin": {
+        "id": "v1",
+        "kind": "initial"
+      },
+      "ticks": 3,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "source_dock",
+        "kind": "dock"
+      },
+      "duration": 3.0,
+      "kind": "fleet_travel",
+      "mode": "empty",
+      "origin": {
+        "id": "v1",
+        "kind": "initial"
+      },
+      "ticks": 3,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "duration": 3.0,
+      "kind": "fleet_travel",
+      "mode": "empty",
+      "origin": {
+        "id": "v1",
+        "kind": "initial"
+      },
+      "ticks": 3,
+      "vehicle_id": "v1"
+    },
+    {
+      "destination": {
+        "id": "v1",
+        "kind": "initial"
+      },
+      "duration": 0.0,
+      "kind": "fleet_travel",
+      "mode": "empty",
+      "origin": {
+        "id": "v1",
+        "kind": "initial"
+      },
+      "ticks": 0,
+      "vehicle_id": "v1"
+    }
+  ],
+  "diagnostics": [],
+  "effective_solver_time_limit": 5.0,
+  "execution_profile": "TEMPORAL_RELAXATION",
+  "gap": 0.0,
+  "horizon": 80,
+  "instance_hash": "5e138127f798cde0f299725a547168e0e660776664abd5df873fabb4a5336c24",
+  "lexicographic_optimal": true,
+  "model_profile": "FLEET_TEMPORAL",
+  "model_statistics": {
+    "constraints": 131,
+    "variables": 64
+  },
+  "movement_objective": 8,
+  "objective": 19,
+  "objective_scope": "final_sink_unload",
+  "omitted_constraints": [
+    "vehicle_kinematics",
+    "spatial_collisions",
+    "full_arm_kinematics"
+  ],
+  "optimization_passes": [
+    {
+      "best_bound": 19.0,
+      "effective_solver_time_limit": 5.0,
+      "gap": 0.0,
+      "objective": 19,
+      "runtime": 0.006872614000000001,
+      "solver_invoked": true,
+      "status": "OPTIMAL"
+    },
+    {
+      "best_bound": 8.0,
+      "effective_solver_time_limit": 5.0,
+      "gap": 0.0,
+      "objective": 8,
+      "runtime": 0.003964932,
+      "solver_invoked": true,
+      "status": "OPTIMAL"
+    }
+  ],
+  "resource_reservations": [
+    {
+      "demand": 1,
+      "end": 14,
+      "job_id": "j1",
+      "kind": "machine",
+      "mission_id": null,
+      "operation_id": "o1",
+      "resource_id": "m1",
+      "start": 9
+    },
+    {
+      "demand": 1,
+      "end": 10,
+      "job_id": "j1",
+      "kind": "buffer",
+      "mission_id": null,
+      "operation_id": "o1",
+      "resource_id": "in1",
+      "start": 8
+    },
+    {
+      "demand": 1,
+      "end": 15,
+      "job_id": "j1",
+      "kind": "buffer",
+      "mission_id": null,
+      "operation_id": "o1",
+      "resource_id": "out1",
+      "start": 13
+    }
+  ],
+  "runtime": 0.010837546,
+  "schema_version": "1",
+  "seeds": {
+    "scenario": 0,
+    "solver": 0
+  },
+  "solver_config": {
+    "max_time_seconds": 5.0,
+    "random_seed": 0,
+    "workers": 1
+  },
+  "solver_invoked": true,
+  "solver_version": "9.14.6206",
+  "status": "OPTIMAL",
+  "terminal_states": [
+    {
+      "end": 19,
+      "job_id": "j1",
+      "location": {
+        "id": "sink",
+        "kind": "sink"
+      },
+      "state": "sink_unloaded"
+    }
+  ],
+  "time_unit": {
+    "rounding": "ceil",
+    "seconds_per_tick": 1.0
+  },
+  "trajectories": [],
+  "validation_report": {
+    "executable": false,
+    "piece_states": [
+      {
+        "dock_id": null,
+        "end": 5,
+        "job_id": "j1",
+        "location": {
+          "id": "source",
+          "kind": "source"
+        },
+        "start": 0,
+        "state": "source"
+      },
+      {
+        "action_id": "action:[\"j1\",null,\"C_source\"]",
+        "end": 6,
+        "job_id": "j1",
+        "location": {
+          "id": "source",
+          "kind": "source"
+        },
+        "start": 5,
+        "state": "transfer"
+      },
+      {
+        "action_id": "action:[\"j1\",null,\"MOVE\",0]",
+        "end": 8,
+        "job_id": "j1",
+        "location": {
+          "id": "v1",
+          "kind": "vehicle"
+        },
+        "start": 6,
+        "state": "moving_abstract_carrier"
+      },
+      {
+        "action_id": "action:[\"j1\",\"o1\",\"D\"]",
+        "end": 9,
+        "job_id": "j1",
+        "location": {
+          "id": "v1",
+          "kind": "vehicle"
+        },
+        "start": 8,
+        "state": "transfer"
+      },
+      {
+        "action_id": "action:[\"j1\",\"o1\",\"L\"]",
+        "end": 10,
+        "job_id": "j1",
+        "location": {
+          "id": "in1",
+          "kind": "buffer"
+        },
+        "start": 9,
+        "state": "transfer"
+      },
+      {
+        "action_id": "action:[\"j1\",\"o1\",\"PROCESS\"]",
+        "end": 13,
+        "job_id": "j1",
+        "location": {
+          "id": "m1",
+          "kind": "machine"
+        },
+        "start": 10,
+        "state": "machine"
+      },
+      {
+        "action_id": "action:[\"j1\",\"o1\",\"U\"]",
+        "end": 14,
+        "job_id": "j1",
+        "location": {
+          "id": "m1",
+          "kind": "machine"
+        },
+        "start": 13,
+        "state": "transfer"
+      },
+      {
+        "action_id": "action:[\"j1\",\"o1\",\"C\"]",
+        "end": 15,
+        "job_id": "j1",
+        "location": {
+          "id": "out1",
+          "kind": "buffer"
+        },
+        "start": 14,
+        "state": "transfer"
+      },
+      {
+        "action_id": "action:[\"j1\",null,\"MOVE\",1]",
+        "end": 18,
+        "job_id": "j1",
+        "location": {
+          "id": "v1",
+          "kind": "vehicle"
+        },
+        "start": 15,
+        "state": "moving_abstract_carrier"
+      },
+      {
+        "action_id": "action:[\"j1\",null,\"D_sink\"]",
+        "end": 19,
+        "job_id": "j1",
+        "location": {
+          "id": "v1",
+          "kind": "vehicle"
+        },
+        "start": 18,
+        "state": "transfer"
+      },
+      {
+        "end": 80,
+        "job_id": "j1",
+        "location": {
+          "id": "sink",
+          "kind": "sink"
+        },
+        "start": 19,
+        "state": "sink"
+      }
+    ],
+    "scope": "FLEET_TEMPORAL",
+    "valid": true,
+    "violations": []
+  },
+  "vehicle_reservations": [
+    {
+      "demand": 1,
+      "end": 9,
+      "kind": "vehicle",
+      "mission_id": "j1/mission/0",
+      "resource_id": "v1",
+      "start": 5,
+      "vehicle_id": "v1"
+    },
+    {
+      "demand": 1,
+      "end": 6,
+      "kind": "dock",
+      "mission_id": null,
+      "resource_id": "source_dock",
+      "start": 5,
+      "vehicle_id": "v1"
+    },
+    {
+      "demand": 1,
+      "end": 9,
+      "kind": "dock",
+      "mission_id": null,
+      "resource_id": "d1",
+      "start": 8,
+      "vehicle_id": "v1"
+    },
+    {
+      "demand": 1,
+      "end": 19,
+      "kind": "vehicle",
+      "mission_id": "j1/mission/1",
+      "resource_id": "v1",
+      "start": 14,
+      "vehicle_id": "v1"
+    },
+    {
+      "demand": 1,
+      "end": 15,
+      "kind": "dock",
+      "mission_id": null,
+      "resource_id": "d1",
+      "start": 9,
+      "vehicle_id": "v1"
+    },
+    {
+      "demand": 1,
+      "end": 80,
+      "kind": "dock",
+      "mission_id": null,
+      "resource_id": "sink_dock",
+      "start": 18,
+      "vehicle_id": "v1"
+    }
+  ],
+  "vehicle_sequences": [
+    {
+      "mission_ids": [
+        "j1/mission/0",
+        "j1/mission/1"
+      ],
+      "vehicle_id": "v1"
+    }
+  ],
+  "vehicle_terminal_states": [
+    {
+      "end": 80,
+      "loaded": false,
+      "location": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "start": 19,
+      "vehicle_id": "v1"
+    }
+  ],
+  "vehicle_timeline": [
+    {
+      "action_id": null,
+      "destination": {
+        "id": "v1",
+        "kind": "initial"
+      },
+      "end": 2,
+      "id": "timeline:0",
+      "loaded": false,
+      "mission_id": null,
+      "origin": {
+        "id": "v1",
+        "kind": "initial"
+      },
+      "start": 0,
+      "type": "WAIT",
+      "vehicle_id": "v1"
+    },
+    {
+      "action_id": null,
+      "destination": {
+        "id": "source_dock",
+        "kind": "dock"
+      },
+      "end": 5,
+      "id": "timeline:1",
+      "loaded": false,
+      "mission_id": "j1/mission/0",
+      "origin": {
+        "id": "v1",
+        "kind": "initial"
+      },
+      "start": 2,
+      "type": "EMPTY_MOVE",
+      "vehicle_id": "v1"
+    },
+    {
+      "action_id": "action:[\"j1\",null,\"C_source\"]",
+      "destination": {
+        "id": "source_dock",
+        "kind": "dock"
+      },
+      "end": 6,
+      "id": "timeline:2",
+      "loaded": false,
+      "mission_id": "j1/mission/0",
+      "origin": {
+        "id": "source_dock",
+        "kind": "dock"
+      },
+      "start": 5,
+      "type": "C_source",
+      "vehicle_id": "v1"
+    },
+    {
+      "action_id": "action:[\"j1\",null,\"MOVE\",0]",
+      "destination": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "end": 8,
+      "id": "timeline:3",
+      "loaded": true,
+      "mission_id": "j1/mission/0",
+      "origin": {
+        "id": "source_dock",
+        "kind": "dock"
+      },
+      "start": 6,
+      "type": "MOVE",
+      "vehicle_id": "v1"
+    },
+    {
+      "action_id": "action:[\"j1\",\"o1\",\"D\"]",
+      "destination": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "end": 9,
+      "id": "timeline:4",
+      "loaded": true,
+      "mission_id": "j1/mission/0",
+      "origin": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "start": 8,
+      "type": "D",
+      "vehicle_id": "v1"
+    },
+    {
+      "action_id": null,
+      "destination": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "end": 9,
+      "id": "timeline:5",
+      "loaded": false,
+      "mission_id": "j1/mission/1",
+      "origin": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "start": 9,
+      "type": "EMPTY_MOVE",
+      "vehicle_id": "v1"
+    },
+    {
+      "action_id": null,
+      "destination": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "end": 14,
+      "id": "timeline:6",
+      "loaded": false,
+      "mission_id": null,
+      "origin": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "start": 9,
+      "type": "WAIT",
+      "vehicle_id": "v1"
+    },
+    {
+      "action_id": "action:[\"j1\",\"o1\",\"C\"]",
+      "destination": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "end": 15,
+      "id": "timeline:7",
+      "loaded": false,
+      "mission_id": "j1/mission/1",
+      "origin": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "start": 14,
+      "type": "C",
+      "vehicle_id": "v1"
+    },
+    {
+      "action_id": "action:[\"j1\",null,\"MOVE\",1]",
+      "destination": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "end": 18,
+      "id": "timeline:8",
+      "loaded": true,
+      "mission_id": "j1/mission/1",
+      "origin": {
+        "id": "d1",
+        "kind": "dock"
+      },
+      "start": 15,
+      "type": "MOVE",
+      "vehicle_id": "v1"
+    },
+    {
+      "action_id": "action:[\"j1\",null,\"D_sink\"]",
+      "destination": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "end": 19,
+      "id": "timeline:9",
+      "loaded": true,
+      "mission_id": "j1/mission/1",
+      "origin": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "start": 18,
+      "type": "D_sink",
+      "vehicle_id": "v1"
+    },
+    {
+      "action_id": null,
+      "destination": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "end": 80,
+      "id": "timeline:10",
+      "loaded": false,
+      "mission_id": null,
+      "origin": {
+        "id": "sink_dock",
+        "kind": "dock"
+      },
+      "start": 19,
+      "type": "WAIT",
+      "vehicle_id": "v1"
+    }
+  ],
+  "workers": 1
+}

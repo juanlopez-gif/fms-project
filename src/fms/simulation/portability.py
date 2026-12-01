@@ -1,0 +1,79 @@
+"""Data-only simulated mobile profile substitution and reproducible comparison."""
+from copy import deepcopy
+from pathlib import Path
+from typing import Annotated
+from pydantic import Field,StrictInt
+from fms.domain.schemas import StrictModel,MobileProfile,Instance,load_instance
+from fms.simulation.perturbations import PerturbationConfig
+from fms.validation.spacetime import digest
+
+class ProfileCase(StrictModel):
+    name: str=Field(min_length=1)
+    profile: MobileProfile
+
+class PortabilityConfig(StrictModel):
+    instance: str
+    profiles: Annotated[list[ProfileCase],Field(min_length=2)]
+    seeds: Annotated[list[StrictInt],Field(min_length=1)] = [0]
+    perturbations: PerturbationConfig=Field(default_factory=PerturbationConfig)
+    max_seconds: float=Field(default=10.,gt=0,allow_inf_nan=False)
+    incompatible_instances: list[str]=[]
+
+
+def apply_profile(instance,profile):
+    """Full schema validation plus profile-sensitive graph keys; no brand branch."""
+    profile=MobileProfile.model_validate(profile)
+    raw=instance.model_dump(mode='json')
+    for vehicle in raw['vehicles']:vehicle['profile']=profile.model_dump(mode='json')
+    return Instance.model_validate(raw)
+
+
+def export_run(receipt,out):
+    from fms.orchestration.state import atomic_json
+    out=Path(out);out.mkdir(parents=True,exist_ok=True)
+    for name,key in [('actual_trace','actual_trace'),('checkpoint','checkpoint'),('metrics','metrics'),('replay_report','safe_stop_report')]:
+        if key in receipt:atomic_json(out/(name+'.json'),receipt[key])
+    for name in ['observations','commands','acknowledgements','replans','safe_stops','retries']:
+        (out/(name+'.jsonl')).write_text(''.join(__import__('json').dumps(r,sort_keys=True)+'\n' for r in receipt.get(name,[])))
+    if 'bundle' in receipt:
+        bundle=receipt['bundle'];atomic_json(out/'perturbation_bundle.json',bundle)
+        for key in ['plan','trajectories','report']:atomic_json(out/(key+'.json'),bundle[key])
+        from fms.visualization.spatial import export_spatial
+        export_spatial(Instance.model_validate(bundle['instance']),bundle['trajectories'],bundle['trace'],bundle['report'],out)
+    atomic_json(out/'receipt.json',receipt)
+    return str(out/'receipt.json')
+
+
+def compare(config,out,*,root=None,code_snapshot=None):
+    from fms.simulation.controller import run
+    from fms.routing.graph import build_graph,clear_cache
+    from fms.orchestration.state import atomic_json
+    config=PortabilityConfig.model_validate(config);root=Path(root or Path.cwd());out=Path(out)
+    if out.exists() and any(out.iterdir()):raise ValueError('portability output must be empty; prior evidence is retained')
+    out.mkdir(parents=True,exist_ok=True)
+    names=[p.name for p in config.profiles]
+    if len(set(names))!=len(names) or len(set(config.seeds))!=len(config.seeds) or any(s<0 for s in config.seeds):raise ValueError('profile names/seeds must be unique and seeds nonnegative')
+    if len({digest(p.profile) for p in config.profiles})!=len(config.profiles):raise ValueError('profiles must differ')
+    rows=[]
+    for index,case in enumerate(config.profiles):
+        for scenario,path in enumerate([config.instance]+config.incompatible_instances):
+            instance=apply_profile(load_instance(root/path),case.profile)
+            graphs={v.id:build_graph(instance,v,use_cache=False) for v in instance.vehicles}
+            for seed in config.seeds:
+                cfg=config.perturbations.model_copy(update={'seed':seed})
+                clear_cache()
+                result=run(instance,cfg,max_seconds=config.max_seconds,code_snapshot=code_snapshot)
+                folder=out/f'profile-{index}'/f'scenario-{scenario}'/f'seed-{seed}'
+                evidence=export_run(result,folder)
+                rows.append(dict(profile=case.name,profile_data=case.profile.model_dump(mode='json'),scenario=path,seed=seed,
+                    status=result['status'],executable=result.get('executable',False),metrics=result.get('metrics'),
+                    instance_hash=instance.content_hash(),config_hash=digest(cfg),graph_keys={v:g['cache_key'] for v,g in graphs.items()},
+                    graph_statuses={v:g['status'] for v,g in graphs.items()},evidence=evidence,
+                    expected_compatible=scenario==0,diagnostics=result.get('diagnostics',[])))
+                atomic_json(out/'rows.json',rows)
+    compatible=[r for r in rows if r['expected_compatible']]
+    report=dict(status='SIMULATED_PORTABILITY_COMPLETED' if all(r['executable'] for r in compatible) else 'PORTABILITY_INCOMPLETE',
+        simulated=True,hardware_validated=False,rows=rows,config=config.model_dump(mode='json'),
+        scope='same serial residual controller and adapters; regenerated finite disk graphs, speed and turn timing; hypothetical profiles, no hardware certification')
+    atomic_json(out/'portability_report.json',report)
+    return report

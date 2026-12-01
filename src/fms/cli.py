@@ -1,0 +1,346 @@
+"""Local FMS commands with typed artifact boundaries and explicit result codes."""
+import argparse
+import json
+from pathlib import Path
+import sys
+
+import yaml
+from pydantic import ValidationError
+from fms.domain.schemas import Instance, load_instance
+from fms.domain.solution import Solution
+from fms.domain.handling_solution import HandlingSolution
+from fms.domain.fleet_solution import FleetSolution
+from fms.domain.spatial_solution import SpatialSolution
+from fms.validation.fleet import verify as verify_fleet
+from fms.validation.handling import verify as verify_handling
+from fms.validation.jobshop import verify
+from fms.orchestration.schemas import Budget, Decision, ExecutionReport, ReviewReport, TaskSpec
+from fms.orchestration.snapshot import snapshot
+from fms.orchestration.state import atomic_json
+from fms.orchestration.supervisor import Supervisor
+
+
+def _object(value, label):
+    if type(value) is not dict:
+        raise ValueError(f'{label} must be a JSON object')
+    return value
+
+
+def _read_object(path, label):
+    return _object(json.loads(path.read_text()), label)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="fms")
+    parser.add_argument("--root", type=Path, default=Path.cwd())
+    commands = parser.add_subparsers(dest="command", required=True)
+    validate = commands.add_parser("validate-instance")
+    validate.add_argument("--instance", type=Path, required=True)
+    solve_parser = commands.add_parser("solve")
+    solve_parser.add_argument("--profile", choices=["auto", "processing", "handling", "fleet", "spatial-reference", "spatial-decomposed"], default="auto")
+    solve_parser.add_argument("--instance", type=Path, required=True)
+    solve_parser.add_argument("--out", type=Path, required=True)
+    solve_parser.add_argument("--graphs", type=Path, help="JSON mapping vehicle ID to explicit P5 finite graph")
+    solve_parser.add_argument("--routing-seconds", type=float, default=None)
+    solve_parser.add_argument("--max-iterations", type=int, default=3)
+    verify_parser = commands.add_parser("verify")
+    verify_parser.add_argument("--instance", type=Path, required=True)
+    verify_parser.add_argument("--plan", type=Path, required=True)
+    simulation = commands.add_parser("simulate")
+    simulation.add_argument("--instance", type=Path, required=True)
+    simulation.add_argument("--plan", type=Path)
+    simulation.add_argument("--mode", choices=["replay", "policy"], default="replay")
+    simulation.add_argument("--max-events", type=int, default=100000)
+    simulation.add_argument("--out", type=Path, required=True)
+    simulation.add_argument('--perturbations',type=Path,help='seeded controller configuration JSON/YAML')
+    simulation.add_argument('--replan',action='store_true',help='execute serial spatial residual control from authenticated state')
+    simulation.add_argument('--repair',action='store_true',help='explicit simulated repair before checkpoint resumption')
+    simulation.add_argument('--checkpoint',type=Path,help='resume a replay-authenticated controller checkpoint')
+    simulation.add_argument('--routing-seconds',type=float,default=10.)
+    portability=commands.add_parser('portability')
+    portability.add_argument('--config',type=Path,required=True)
+    portability.add_argument('--out',type=Path,required=True)
+    perturbation_check=commands.add_parser('verify-perturbation')
+    perturbation_check.add_argument('--bundle',type=Path,required=True)
+    spatial = commands.add_parser("spatial-replay")
+    spatial.add_argument("--instance", type=Path, required=True)
+    spatial.add_argument("--plan", type=Path, required=True)
+    spatial.add_argument("--out", type=Path, required=True)
+    spatial.add_argument("--max-events", type=int, default=100000)
+    visualize = commands.add_parser("visualize")
+    visualize.add_argument("--trace", type=Path, required=True)
+    visualize.add_argument("--out", type=Path, required=True)
+    route_parser = commands.add_parser("route")
+    route_parser.add_argument("--instance", type=Path, required=True)
+    route_parser.add_argument("--vehicle", required=True)
+    route_parser.add_argument("--origin", required=True, help="kind:id, e.g. initial:v1")
+    route_parser.add_argument("--destination", required=True, help="kind:id, e.g. dock:d1")
+    route_parser.add_argument("--out", type=Path, required=True)
+    layout_parser = commands.add_parser("optimize-layout")
+    layout_parser.add_argument("--config", type=Path, required=True)
+    layout_parser.add_argument("--out", type=Path, required=True)
+    benchmark = commands.add_parser("benchmark")
+    benchmark.add_argument("--config", type=Path, required=True)
+    benchmark.add_argument("--out", type=Path, required=True)
+    analysis = commands.add_parser("analyze-benchmark")
+    analysis.add_argument("--rows", type=Path, required=True)
+    analysis.add_argument("--out", type=Path, required=True)
+    analysis.add_argument("--baseline", default="A")
+    analysis.add_argument("--bootstrap-seed", type=int, default=0)
+    analysis.add_argument("--bootstrap-samples", type=int, default=2000)
+    commands.add_parser("status")
+    commands.add_parser("snapshot")
+    schemas = commands.add_parser("export-schemas")
+    schemas.add_argument("--out", type=Path, required=True)
+    orchestrate = commands.add_parser("orchestrate")
+    orchestrate.add_argument("--config", type=Path, required=True)
+    orchestrate.add_argument("--resume", action="store_true")
+    orchestrate.add_argument("--runtime-cycle", type=Path, help="isolated real Codex fixture proof output")
+    orchestrate.add_argument("--task-id", default="P10-final-automation-audit")
+    orchestrate.add_argument("--interrupt-after-review", action="store_true")
+    orchestrate.add_argument("--provider-timeout", type=float, default=300)
+    acceptance = commands.add_parser("acceptance")
+    acceptance.add_argument("--out", type=Path, required=True)
+    acceptance.add_argument("--evidence", type=Path, help="register precomputed final engineering manifest")
+    args = parser.parse_args(argv)
+    try:
+        supervisor = Supervisor(args.root)
+        if args.command == "benchmark":
+            from fms.experiments.config import load_config
+            from fms.experiments.runner import run
+            result = run(load_config(args.config), args.out, args.root)
+            print(json.dumps(dict(attempted=result["manifest"]["attempted"], completed=result["manifest"]["completed"], artifacts=str(args.out)), indent=2))
+            return 0
+        elif args.command == "analyze-benchmark":
+            from fms.experiments.analysis import export_analysis
+            text = args.rows.read_text()
+            rows = json.loads(text) if args.rows.suffix == ".json" else [json.loads(line) for line in text.splitlines() if line.strip()]
+            if type(rows) is not list:raise ValueError('benchmark rows must be a JSON array')
+            export_analysis(rows, args.out, baseline=args.baseline, bootstrap_seed=args.bootstrap_seed, bootstrap_samples=args.bootstrap_samples)
+            print(json.dumps(dict(artifacts=str(args.out), solver_invoked=False)))
+            return 0
+        elif args.command == "optimize-layout":
+            from fms.layout.config import load_config
+            from fms.layout.search import optimize
+            result = optimize(load_config(args.config), args.out, args.root)
+            print(json.dumps(dict(selected_candidate_id=result["selected_candidate_id"], selection_status=result["selection_status"], certificate=result["certificate"], artifacts=str(args.out)), indent=2))
+            return 0 if result["selected_candidate_id"] is not None else 4
+        elif args.command == "validate-instance":
+            instance = load_instance(args.instance)
+            result = {"valid": True, "instance_id": instance.instance_id, "instance_hash": instance.content_hash(),
+                      "scope": "schema_only; physical feasibility not certified"}
+        elif args.command == "route":
+            from fms.routing.pathfinding import route
+            instance = load_instance(args.instance)
+            vehicle = next((v for v in instance.vehicles if v.id == args.vehicle), None)
+            if vehicle is None: raise ValueError("unknown vehicle")
+            result = route(instance, vehicle, args.origin, args.destination)
+            atomic_json(args.out, result)
+            print(json.dumps(result, indent=2))
+            return 0 if result['status'] == 'FOUND' else 4
+        elif args.command == "spatial-replay":
+            from fms.simulation.spatial_replay import spatial_replay
+            from fms.visualization.spatial import export_spatial
+            from fms.visualization.metrics import metrics, bundle_metrics
+            if args.max_events < 0: raise ValueError("max-events must be nonnegative")
+            instance = load_instance(args.instance)
+            raw_plan = _read_object(args.plan, 'plan')
+            if raw_plan.get('model_profile') == 'FLEET_SPATIAL':
+                from fms.simulation.spacetime_replay import verify_bundle as spatial_replay
+            bundle = spatial_replay(instance, raw_plan,
+                code_snapshot=snapshot(args.root.resolve()), max_events=args.max_events)
+            atomic_json(args.out / 'trace.json', bundle['trace'])
+            atomic_json(args.out / 'trajectories.json', bundle['trajectories'])
+            atomic_json(args.out / 'spatial_report.json', bundle['report'])
+            atomic_json(args.out / 'metrics.json', bundle_metrics(bundle))
+            # Self-contained data manifest permits visualize --trace without
+            # guessing the instance or attaching unrelated trajectory evidence.
+            atomic_json(args.out / 'spatial_bundle.json', dict(instance=instance.model_dump(), **dict({'plan': raw_plan}, **bundle)))
+            paths = export_spatial(instance, bundle['trajectories'], bundle['trace'], bundle['report'], args.out)
+            result = dict(bundle['report'], artifacts=paths)
+            print(json.dumps(result, indent=2))
+            return 0 if result['executable'] else 4
+        elif args.command == "visualize":
+            from fms.visualization.spatial import export_spatial
+            perturbation_path=args.trace if args.trace.name=='perturbation_bundle.json' else args.trace.parent/'perturbation_bundle.json'
+            if perturbation_path.exists():
+                from fms.validation.perturbations import verify_execution
+                bundle=json.loads(perturbation_path.read_text())
+                if type(bundle) is not dict or type(bundle.get('instance')) is not dict:raise ValueError('perturbation visualization requires a bundle and instance object')
+                instance=Instance.model_validate(bundle['instance'])
+                report=verify_execution(instance,bundle)
+                if not report['executable']:raise ValueError('perturbed visualization requires a passing independent history check')
+                if args.trace.name!='perturbation_bundle.json' and json.loads(args.trace.read_text())!=bundle['trace']:raise ValueError('trace differs from perturbation bundle')
+                outdir=args.out.parent if args.out.suffix=='.html' else args.out
+                paths=export_spatial(instance,bundle['trajectories'],bundle['trace'],report,outdir)
+                if args.out.suffix=='.html':args.out.write_text(Path(paths['html']).read_text())
+                print(json.dumps(dict(artifacts=paths,executable=True),indent=2));return 0
+            bundle_path = args.trace if args.trace.name == 'spatial_bundle.json' else args.trace.parent / 'spatial_bundle.json'
+            if not bundle_path.exists(): raise ValueError("spatial visualization requires spatial-replay bundle alongside trace")
+            bundle = _read_object(bundle_path, 'spatial bundle')
+            for field in ('instance','plan','trace','trajectories','report'):
+                _object(bundle.get(field), 'spatial bundle '+field)
+            if args.trace.name != 'spatial_bundle.json' and json.loads(args.trace.read_text()) != bundle['trace']:
+                raise ValueError("trace differs from spatial bundle")
+            from fms.simulation.spatial_replay import validate_bundle
+            if bundle['plan'].get('model_profile') == 'FLEET_SPATIAL':
+                from fms.simulation.spacetime_replay import validate_bundle
+            instance = validate_bundle(bundle)
+            outdir = args.out.parent if args.out.suffix == '.html' else args.out
+            paths = export_spatial(instance, bundle['trajectories'], bundle['trace'], bundle['report'], outdir)
+            if args.out.suffix == '.html':
+                source = Path(paths['html'])
+                if source != args.out: args.out.write_text(source.read_text())
+                paths['html'] = str(args.out)
+            result = dict(artifacts=paths, executable=bundle['report']['executable'])
+        elif args.command == 'portability':
+            from fms.simulation.portability import compare
+            result=compare(yaml.safe_load(args.config.read_text()),args.out,root=args.root,code_snapshot=snapshot(args.root.resolve()))
+            print(json.dumps(result,indent=2))
+            return 0 if result['status']=='SIMULATED_PORTABILITY_COMPLETED' else 4
+        elif args.command == 'verify-perturbation':
+            from fms.validation.perturbations import verify_execution
+            bundle=json.loads(args.bundle.read_text())
+            if type(bundle) is not dict:raise ValueError('perturbation bundle must be a JSON object')
+            if type(bundle.get('instance')) is not dict:raise ValueError('perturbation bundle requires an instance object')
+            result=verify_execution(Instance.model_validate(bundle['instance']),bundle)
+            print(json.dumps(result,indent=2))
+            return 0 if result['executable'] else 4
+        elif args.command == "simulate":
+            from fms.simulation import replay, dispatch
+            from fms.visualization.metrics import metrics, bundle_metrics
+            from fms.visualization.gantt import gantt
+            if args.max_events < 0: raise ValueError("max-events must be nonnegative")
+            instance = load_instance(args.instance)
+            if args.perturbations or args.checkpoint or args.replan:
+                if not args.replan:raise ValueError('perturbed control requires explicit --replan')
+                if args.plan is not None:raise ValueError('residual policy builds intents from physical state; --plan is only for exact nominal replay')
+                if args.checkpoint and args.perturbations:raise ValueError('checkpoint contains its immutable perturbation scenario')
+                from fms.simulation.controller import run
+                from fms.simulation.portability import export_run
+                config=yaml.safe_load(args.perturbations.read_text()) if args.perturbations else {}
+                if type(config) is not dict:raise ValueError('perturbations must be a configuration object')
+                checkpoint=json.loads(args.checkpoint.read_text()) if args.checkpoint else None
+                if args.checkpoint and type(checkpoint) is not dict:raise ValueError('checkpoint must be a JSON object')
+                result=run(instance,config,max_seconds=args.routing_seconds,max_events=args.max_events,code_snapshot=snapshot(args.root.resolve()),checkpoint=checkpoint,repair=args.repair)
+                if checkpoint is None:
+                    nominal=run(instance,{},max_seconds=args.routing_seconds,max_events=args.max_events,code_snapshot=snapshot(args.root.resolve()))
+                    export_run(nominal,args.out/'nominal')
+                    result['nominal_comparison']=dict(nominal_status=nominal['status'],actual_status=result['status'],nominal_metrics=nominal.get('metrics'),actual_metrics=result.get('metrics'))
+                export_run(result,args.out)
+                print(json.dumps(dict(status=result['status'],executable=result.get('executable',False),out=str(args.out)),indent=2))
+                return 0 if result.get('executable') else 4
+            if args.mode == "replay" and args.plan is None: raise ValueError("replay requires --plan")
+            if args.mode == "policy" and args.plan is not None: raise ValueError("policy does not consume a plan")
+            raw_plan=_read_object(args.plan, 'plan') if args.plan is not None else None
+            if raw_plan is not None and raw_plan.get('model_profile')=='FLEET_SPATIAL':
+                from fms.simulation.spacetime_replay import verify_bundle
+                from fms.visualization.spatial import export_spatial
+                bundle=verify_bundle(instance,raw_plan,code_snapshot=snapshot(args.root.resolve()),max_events=args.max_events)
+                atomic_json(args.out / 'spatial_bundle.json',dict(instance=instance.model_dump(),**bundle))
+                for name,key in [('trace','trace'),('trajectories','trajectories'),('replay_report','report'),('spatial_report','report')]:atomic_json(args.out / (name+'.json'),bundle[key])
+                atomic_json(args.out / 'metrics.json',bundle_metrics(bundle))
+                export_spatial(instance,bundle['trajectories'],bundle['trace'],bundle['report'],args.out)
+                print(json.dumps(bundle['report'],indent=2))
+                return 0 if bundle['report']['executable'] else 4
+            kw = dict(code_snapshot=snapshot(args.root.resolve()), max_events=args.max_events)
+            trace = replay(instance, raw_plan, **kw) if args.mode == "replay" else dispatch(instance, **kw)
+            atomic_json(args.out / "trace.json", trace.model_dump())
+            atomic_json(args.out / "metrics.json", metrics(trace))
+            result = dict(status=trace.status, diagnostics=trace.diagnostics, geometry_validated=False, trace=str(args.out / "trace.json"))
+            atomic_json(args.out / "replay_report.json", result)
+            (args.out / "gantt.svg").write_text(gantt(trace))
+            print(json.dumps(result, indent=2))
+            return 0 if trace.status == "COMPLETED" else 4
+        elif args.command == "solve":
+            from fms.scheduling.fleet_model import solve as solve_fleet
+            from fms.scheduling.handling_model import solve as solve_handling
+            from fms.scheduling.model_builder import solve
+            instance = load_instance(args.instance)
+            if args.profile == 'auto':args.profile=instance.default_solver_profile
+            if args.profile.startswith('spatial-'):
+                from fms.routing.spacetime_model import solve as solve_reference
+                from fms.routing.decomposed import solve as solve_decomposed
+                from fms.simulation.spacetime_replay import verify_bundle
+                from fms.visualization.spatial import export_spatial
+                from fms.visualization.metrics import metrics, bundle_metrics
+                if args.routing_seconds is not None and args.routing_seconds < 0:raise ValueError('routing-seconds must be nonnegative')
+                if args.max_iterations < 1:raise ValueError('max-iterations must be positive')
+                if args.profile == 'spatial-reference':
+                    graphs=_read_object(args.graphs, 'graphs') if args.graphs else None
+                    plan=solve_reference(instance,root=args.root,graphs=graphs,max_build_seconds=args.routing_seconds)
+                else:
+                    if args.graphs:raise ValueError('--graphs applies to spatial-reference')
+                    plan=solve_decomposed(instance,root=args.root,max_seconds=args.routing_seconds,max_iterations=args.max_iterations)
+                atomic_json(args.out / 'plan.json',plan.model_dump())
+                executable=False
+                if plan.status in {'OPTIMAL','FEASIBLE'}:
+                    bundle=verify_bundle(instance,plan)
+                    atomic_json(args.out / 'spatial_bundle.json',dict(instance=instance.model_dump(),**bundle))
+                    for name,key in [('trace','trace'),('trajectories','trajectories'),('spatial_report','report')]:atomic_json(args.out / (name+'.json'),bundle[key])
+                    atomic_json(args.out / 'metrics.json',bundle_metrics(bundle))
+                    export_spatial(instance,bundle['trajectories'],bundle['trace'],bundle['report'],args.out)
+                    executable=bundle['report']['executable']
+                print(json.dumps(dict(status=plan.status,objective=plan.objective,best_bound=plan.best_bound,movement_objective=plan.movement_objective,profile=plan.model_profile,method=plan.method,executable=executable,plan=str(args.out / 'plan.json')),indent=2))
+                return 0 if executable else 5 if plan.status=='MODEL_INVALID' else 4
+            selected_solve = solve_fleet if args.profile == "fleet" else solve_handling if args.profile == "handling" else solve
+            selected_verify = verify_fleet if args.profile == "fleet" else verify_handling if args.profile == "handling" else verify
+            plan = selected_solve(instance, root=args.root)
+            if plan.status in {"OPTIMAL", "FEASIBLE"}:
+                report = selected_verify(instance, plan)
+                plan.validation_report = report
+                if not report["valid"]:
+                    atomic_json(args.out / "plan.json", plan.model_dump())
+                    print(json.dumps(report, indent=2))
+                    return 4
+            atomic_json(args.out / "plan.json", plan.model_dump())
+            result = {"status": plan.status, "objective": plan.objective, "best_bound": plan.best_bound,
+                      "profile": plan.model_profile, "executable": False, "plan": str(args.out / "plan.json")}
+            print(json.dumps(result, indent=2))
+            return 0 if plan.status in {"OPTIMAL", "FEASIBLE"} else 5 if plan.status == "MODEL_INVALID" else 4
+        elif args.command == "verify":
+            raw = _read_object(args.plan, 'plan')
+            selected_verify = verify_fleet if raw.get("model_profile") == "FLEET_TEMPORAL" else verify_handling if raw.get("model_profile") == "HANDLING_ABSTRACT_TRANSPORT" else verify
+            if raw.get('model_profile') == 'FLEET_SPATIAL':
+                from fms.validation.spacetime import verify as selected_verify
+            report = selected_verify(load_instance(args.instance), raw)
+            print(json.dumps(report, indent=2))
+            return 0 if report["valid"] else 4
+        elif args.command == "snapshot":
+            result = {"snapshot": snapshot(args.root.resolve())}
+        elif args.command == "export-schemas":
+            from fms.domain.trace import SimulationTrace
+            from fms.domain.spatial import SpatialSegment, Trajectories
+            for model in [SpatialSegment, Trajectories, SpatialSolution, SimulationTrace, Instance, Solution, HandlingSolution, FleetSolution, TaskSpec, Decision, ExecutionReport, ReviewReport, Budget]:
+                atomic_json(args.out / f"{model.__name__}.v1.json", model.model_json_schema())
+            result = {"schemas": str(args.out), "schema_version": "1"}
+        elif args.command == "orchestrate":
+            budget = Budget.model_validate(yaml.safe_load(args.config.read_text()))
+            supervisor = Supervisor(args.root, budget)
+            supervisor.initialize()
+            if args.runtime_cycle:
+                from fms.orchestration.runtime_cycle import run_cycle
+                result = run_cycle(supervisor, args.task_id, args.runtime_cycle, resume=args.resume,
+                    interrupt_after_review=args.interrupt_after_review, timeout=args.provider_timeout)
+                print(json.dumps(result, indent=2))
+                return 0 if result["status"]=="REAL_CYCLE_VERIFIED" else 4
+            else:
+                result = supervisor.resume() if args.resume else supervisor.status()
+        elif args.command == "status":
+            result = supervisor.status()
+        else:
+            if args.evidence:
+                supervisor.register_final_evidence(args.evidence)
+            result = supervisor.acceptance()
+            atomic_json(args.out / "acceptance.json", result)
+            print(json.dumps(result, indent=2))
+            return 0 if result["completed"] else 3
+        print(json.dumps(result, indent=2))
+        return 0
+    except (ValueError, RuntimeError, OSError, KeyError, yaml.YAMLError) as exc:
+        print(json.dumps({"error": type(exc).__name__, "detail": str(exc)}), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

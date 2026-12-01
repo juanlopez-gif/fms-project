@@ -1,0 +1,1133 @@
+{
+  "schema_version": "1",
+  "instance_id": "p3_single",
+  "time_unit": {
+    "seconds_per_tick": 1.0,
+    "rounding": "ceil"
+  },
+  "horizon": 80,
+  "layout": {
+    "width": 20.0,
+    "height": 10.0,
+    "source": [
+      1.0,
+      5.0
+    ],
+    "sink": [
+      19.0,
+      5.0
+    ],
+    "source_dock_id": "source_dock",
+    "sink_dock_id": "sink_dock"
+  },
+  "obstacles": [],
+  "machines": [
+    {
+      "id": "m1",
+      "position": [
+        10.0,
+        7.0
+      ],
+      "radius": 0.5,
+      "capacity": 1,
+      "in_buffer": "in1",
+      "out_buffer": "out1",
+      "dock": "d1",
+      "calendar": []
+    }
+  ],
+  "arms": [
+    {
+      "id": "r1",
+      "position": [
+        10.0,
+        6.0
+      ],
+      "radius": 0.2,
+      "capacity": 1,
+      "reach": 3.0,
+      "initial_pose": "home",
+      "profile": "home",
+      "service_duration": 1.0,
+      "compatible_machines": [
+        "m1"
+      ],
+      "serves_source": false,
+      "serves_sink": false
+    },
+    {
+      "id": "r_source",
+      "position": [
+        1.0,
+        6.0
+      ],
+      "radius": 0.2,
+      "capacity": 1,
+      "reach": 2.0,
+      "initial_pose": "home",
+      "profile": "home",
+      "service_duration": 1.0,
+      "compatible_machines": [],
+      "serves_source": true,
+      "serves_sink": false
+    },
+    {
+      "id": "r_sink",
+      "position": [
+        19.0,
+        6.0
+      ],
+      "radius": 0.2,
+      "capacity": 1,
+      "reach": 2.0,
+      "initial_pose": "home",
+      "profile": "home",
+      "service_duration": 1.0,
+      "compatible_machines": [],
+      "serves_source": false,
+      "serves_sink": true
+    }
+  ],
+  "vehicles": [
+    {
+      "id": "v1",
+      "initial_position": [
+        2.0,
+        2.0
+      ],
+      "capacity": 1,
+      "profile": {
+        "radius": 0.2,
+        "speed": 10.0,
+        "turn_seconds": 0.0,
+        "motion": "holonomic",
+        "margin": 0.1
+      },
+      "availability": 0.0,
+      "initial_load": null,
+      "compatible_load_classes": [
+        "general"
+      ],
+      "initial_location_ref": {
+        "kind": "parking",
+        "id": "park1"
+      },
+      "terminal_parking_id": null
+    },
+    {
+      "id": "idle",
+      "initial_position": [
+        2.0,
+        2.0
+      ],
+      "capacity": 1,
+      "profile": {
+        "radius": 0.2,
+        "speed": 10.0,
+        "turn_seconds": 0.0,
+        "motion": "holonomic",
+        "margin": 0.1
+      },
+      "availability": 0.0,
+      "initial_load": null,
+      "compatible_load_classes": [
+        "incompatible"
+      ],
+      "initial_location_ref": {
+        "kind": "parking",
+        "id": "park1"
+      },
+      "terminal_parking_id": null
+    }
+  ],
+  "buffers": [
+    {
+      "id": "in1",
+      "position": [
+        9.0,
+        6.0
+      ],
+      "radius": 0.2,
+      "capacity": 1,
+      "machine_id": "m1",
+      "kind": "IN",
+      "initial_jobs": []
+    },
+    {
+      "id": "out1",
+      "position": [
+        11.0,
+        6.0
+      ],
+      "radius": 0.2,
+      "capacity": 1,
+      "machine_id": "m1",
+      "kind": "OUT",
+      "initial_jobs": []
+    }
+  ],
+  "docks": [
+    {
+      "id": "d1",
+      "position": [
+        10.0,
+        5.0
+      ],
+      "radius": 0.3,
+      "capacity": 1
+    },
+    {
+      "id": "source_dock",
+      "position": [
+        1.0,
+        5.0
+      ],
+      "radius": 0.3,
+      "capacity": 1
+    },
+    {
+      "id": "sink_dock",
+      "position": [
+        19.0,
+        5.0
+      ],
+      "radius": 0.3,
+      "capacity": 1
+    }
+  ],
+  "parking_slots": [
+    {
+      "id": "park1",
+      "position": [
+        2.0,
+        2.0
+      ],
+      "radius": 0.4,
+      "capacity": 1
+    }
+  ],
+  "jobs": [
+    {
+      "load_class": "general",
+      "id": "j1",
+      "release": 0.0,
+      "operations": [
+        {
+          "id": "o1",
+          "alternatives": [
+            {
+              "machine_id": "m1",
+              "duration": 3.0
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "policies": {
+    "buffer_reservation": "deposit_start_to_withdrawal_end",
+    "delivery": "final_sink_unload",
+    "arm_pose": "home_return_included",
+    "initial_state": "all_jobs_at_source",
+    "buffer_layout": "attached_to_machine"
+  },
+  "solver_config": {
+    "max_time_seconds": 5.0,
+    "workers": 1,
+    "random_seed": 0
+  },
+  "seeds": {
+    "scenario": 0,
+    "solver": 0
+  },
+  "handling_transport": null,
+  "fleet_transport": {
+    "profile": "directed_temporal_minima",
+    "travel_times": [
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "destination": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "destination": {
+          "kind": "initial",
+          "id": "v1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "destination": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "destination": {
+          "kind": "initial",
+          "id": "v1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "destination": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "destination": {
+          "kind": "initial",
+          "id": "v1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "destination": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "destination": {
+          "kind": "initial",
+          "id": "v1"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "initial",
+          "id": "v1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "initial",
+          "id": "v1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "initial",
+          "id": "v1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "initial",
+          "id": "v1"
+        },
+        "destination": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "empty",
+        "origin": {
+          "kind": "initial",
+          "id": "v1"
+        },
+        "destination": {
+          "kind": "initial",
+          "id": "v1"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "loaded",
+        "origin": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "loaded",
+        "origin": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "loaded",
+        "origin": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "loaded",
+        "origin": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "loaded",
+        "origin": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "loaded",
+        "origin": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "loaded",
+        "origin": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "loaded",
+        "origin": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "v1",
+        "mode": "loaded",
+        "origin": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "destination": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "destination": {
+          "kind": "initial",
+          "id": "idle"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "destination": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "destination": {
+          "kind": "initial",
+          "id": "idle"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "destination": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "destination": {
+          "kind": "initial",
+          "id": "idle"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "destination": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "destination": {
+          "kind": "initial",
+          "id": "idle"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "initial",
+          "id": "idle"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "initial",
+          "id": "idle"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "initial",
+          "id": "idle"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "initial",
+          "id": "idle"
+        },
+        "destination": {
+          "kind": "parking",
+          "id": "park1"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "empty",
+        "origin": {
+          "kind": "initial",
+          "id": "idle"
+        },
+        "destination": {
+          "kind": "initial",
+          "id": "idle"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "loaded",
+        "origin": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "loaded",
+        "origin": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "loaded",
+        "origin": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "loaded",
+        "origin": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "loaded",
+        "origin": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "duration": 0.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "loaded",
+        "origin": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "loaded",
+        "origin": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "d1"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "loaded",
+        "origin": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "source_dock"
+        },
+        "duration": 3.0
+      },
+      {
+        "vehicle_id": "idle",
+        "mode": "loaded",
+        "origin": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "destination": {
+          "kind": "dock",
+          "id": "sink_dock"
+        },
+        "duration": 0.0
+      }
+    ]
+  }
+}

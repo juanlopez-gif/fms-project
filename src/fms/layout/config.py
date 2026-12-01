@@ -1,0 +1,55 @@
+"""Strict experiment declarations; held-out membership is fixed before search."""
+from pathlib import Path
+from typing import Annotated, Literal
+import yaml
+from pydantic import Field, model_validator
+from fms.domain.schemas import StrictModel, Identifier, Positive, Nonnegative
+from fms.layout.candidates import LayoutCandidate
+
+
+class Scenario(StrictModel):
+    id: Identifier
+    instance: Identifier
+
+
+class EvaluatorConfig(StrictModel):
+    profile: Literal['spatial-reference','spatial-decomposed']='spatial-reference'
+    solver_seconds: Positive=2.0
+    routing_seconds: Nonnegative=2.0
+    max_iterations: Annotated[int,Field(ge=1)]=3
+    workers: Annotated[int,Field(ge=1)]=1
+    seed: Annotated[int,Field(ge=0,le=2147483647)]=0
+
+
+class SearchConfig(StrictModel):
+    method: Literal['enumeration','local']='enumeration'
+    max_evaluations: Annotated[int,Field(ge=1)]=100
+    seed: Annotated[int,Field(ge=0)]=0
+    start_candidate_id: str | None=None
+    neighbor_count: Annotated[int,Field(ge=1)]=2
+
+
+class LayoutConfig(StrictModel):
+    schema_version: Literal['1']='1'
+    scenarios: Annotated[list[Scenario],Field(min_length=1)]
+    design_scenario_ids: Annotated[list[Identifier],Field(min_length=1)]
+    evaluation_scenario_ids: list[Identifier]
+    candidates: Annotated[list[LayoutCandidate],Field(min_length=1)]
+    search: SearchConfig=Field(default_factory=SearchConfig)
+    evaluator: EvaluatorConfig=Field(default_factory=EvaluatorConfig)
+
+    @model_validator(mode='after')
+    def partitions(self):
+        ids=[s.id for s in self.scenarios];cids=[c.id for c in self.candidates]
+        if len(ids)!=len(set(ids)) or len(cids)!=len(set(cids)):raise ValueError('duplicate scenario/candidate ID')
+        design=self.design_scenario_ids;heldout=self.evaluation_scenario_ids
+        if len(set(design))!=len(design) or len(set(heldout))!=len(heldout):raise ValueError('duplicate partition ID')
+        if set(design)&set(heldout):raise ValueError('design and evaluation IDs must be disjoint')
+        if set(design+heldout)!=set(ids):raise ValueError('scenario partitions must exactly cover scenarios')
+        if self.search.start_candidate_id is not None and self.search.start_candidate_id not in cids:raise ValueError('unknown start candidate')
+        if self.search.method=='enumeration' and self.search.max_evaluations<len(cids):raise ValueError('enumeration budget must cover every candidate')
+        return self
+
+
+def load_config(path):
+    return LayoutConfig.model_validate(yaml.safe_load(Path(path).read_text()))

@@ -1,0 +1,46 @@
+"""Replay a supplied coordinated solution, never silently reroute or retime it."""
+from fms.simulation.replay import replay
+from fms.validation.spacetime import verify,raw,digest,trajectory_export
+
+
+def verify_bundle(instance,plan,trajectories=None,*,code_snapshot=None,max_events=100000):
+    plan=raw(plan)
+    if not isinstance(plan,dict):raise ValueError('spatial plan must be an object')
+    code=code_snapshot or plan.get('code_snapshot','unversioned')
+    trace=replay(instance,plan,code_snapshot=code,max_events=max_events)
+    exported=raw(trajectories) if trajectories is not None else trajectory_export(instance,plan,trace=trace,code_snapshot=code)
+    validation=verify(instance,plan,exported,trace=trace)
+    diagnostics=list(validation['diagnostics'])
+    if trace.status!='COMPLETED':
+        diagnostics.extend(trace.diagnostics)
+        diagnostics.append(dict(code='EVENT_REPLAY',detail='independent event replay did not complete: '+trace.status,action_id='plan',resource_id='trace',timestamp=0))
+    valid=validation['valid'] and trace.status=='COMPLETED'
+    report=dict(status='SPATIOTEMPORAL_VALIDATED' if valid else 'SPATIAL_INVALID',
+        executable=valid,execution_profile='SPATIOTEMPORAL_VALIDATED' if valid else 'TEMPORAL_RELAXATION',
+        geometry_validated=valid,trace_status=trace.status,instance_hash=instance.content_hash(),
+        plan_hash=digest(plan),trace_hash=digest(trace),code_snapshot=code,
+        temporal_report=validation.get('temporal_report'),spatial_report=validation.get('spatial_report'),
+        diagnostics=diagnostics,scope='simulated coordinated fleet with continuous conservative disks and circular clear-workspace arms; not hardware certification')
+    return dict(plan=plan,trajectories=exported,trace=trace.model_dump(),report=report)
+
+
+def validate_bundle(bundle):
+    """Authenticate saved relationships and independently reproduce positives."""
+    from fms.domain.schemas import Instance
+    instance=Instance.model_validate(bundle['instance'])
+    plan=bundle['plan'];trace=bundle['trace'];trajectories=bundle['trajectories'];report=bundle['report']
+    if plan.get('model_profile')!='FLEET_SPATIAL':raise ValueError('coordinated bundle needs FLEET_SPATIAL')
+    for field,expected in [('instance_hash',instance.content_hash()),('plan_hash',digest(plan)),('trace_hash',digest(trace))]:
+        if trajectories.get(field)!=expected or report.get(field)!=expected:
+            raise ValueError('coordinated bundle evidence differs: '+field)
+    if trace.get('instance_hash')!=instance.content_hash() or trace.get('plan_hash')!=digest(plan):
+        raise ValueError('coordinated bundle trace identities differ')
+    if trace.get('code_snapshot')!=trajectories.get('code_snapshot') or report.get('code_snapshot')!=trajectories.get('code_snapshot'):
+        raise ValueError('coordinated bundle code snapshots differ')
+    claims=report.get('geometry_validated') or report.get('status')=='SPATIOTEMPORAL_VALIDATED' or report.get('execution_profile')=='SPATIOTEMPORAL_VALIDATED'
+    if claims and not report.get('executable'):raise ValueError('inconsistent coordinated certificate')
+    if report.get('executable'):
+        regenerated=verify_bundle(instance,plan,trajectories,code_snapshot=trace['code_snapshot'])
+        if not regenerated['report']['executable'] or digest(regenerated['trace'])!=digest(trace):
+            raise ValueError('coordinated bundle cannot reproduce executable certificate')
+    return instance

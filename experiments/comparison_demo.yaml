@@ -1,0 +1,37 @@
+schema_version: '1'
+scenarios:
+- id: design_cell
+  instance: instances/demo/cell.yaml
+  jobs: 3
+  process_scale: 0.8
+  scenario_seed: 110
+- id: cell
+  instance: instances/demo/cell.yaml
+  scenario_seed: 120
+- id: expanded
+  instance: instances/demo/expanded.yaml
+  scenario_seed: 130
+design_scenario_ids:
+- design_cell
+evaluation_scenario_ids:
+- cell
+- expanded
+candidates:
+- id: declared_demo_layout
+evaluator:
+  profile: spatial-decomposed
+  solver_seconds: 3.0
+  routing_seconds: 30.0
+  max_iterations: 2
+  workers: 1
+  seed: 0
+replicate_seeds:
+- 0
+- 1
+- 2
+bootstrap_seed: 2026
+bootstrap_samples: 1000
+methods:
+- A
+- B
+- C

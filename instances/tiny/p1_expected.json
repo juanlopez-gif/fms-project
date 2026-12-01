@@ -1,0 +1,21 @@
+{
+  "profile": "PROCESSING_ONLY",
+  "cases": {
+    "p1_single": {
+      "objective": 7,
+      "reason": "release 2 + sequential durations 3+2 on m1; processing [2,5),[5,7)."
+    },
+    "p1_competing": {
+      "objective": 5,
+      "reason": "unit m1 must execute 3+2 ticks; schedule [0,3),[3,5)."
+    },
+    "p1_alternatives": {
+      "objective": 5,
+      "reason": "j1 lower bound release1+minimum2+2=5. Witness o1:m2[1,3), o2:m1[3,5), o3:m1[0,2)."
+    },
+    "p1_calendar": {
+      "objective": 10,
+      "reason": "unavailability union[0,5); two consecutive processes 3+2 finish10."
+    }
+  }
+}

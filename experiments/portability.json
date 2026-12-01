@@ -1,0 +1,53 @@
+{
+  "instance": "instances/perturbations/portable_cell.json",
+  "profiles": [
+    {
+      "name": "compact_fast",
+      "profile": {
+        "radius": 0.1,
+        "speed": 1.0,
+        "turn_seconds": 1.0,
+        "motion": "holonomic",
+        "margin": 0.01
+      }
+    },
+    {
+      "name": "wide_slow",
+      "profile": {
+        "radius": 0.22,
+        "speed": 0.5,
+        "turn_seconds": 2.0,
+        "motion": "differential",
+        "margin": 0.01
+      }
+    }
+  ],
+  "seeds": [
+    3,
+    17,
+    29
+  ],
+  "perturbations": {
+    "handling": {
+      "distribution": "uniform",
+      "minimum": 0,
+      "maximum": 2
+    },
+    "process": {
+      "distribution": "uniform",
+      "minimum": 1,
+      "maximum": 3
+    },
+    "observation": {
+      "distribution": "uniform",
+      "minimum": 0,
+      "maximum": 8
+    },
+    "lost_ack": true
+  },
+  "max_seconds": 10.0,
+  "incompatible_instances": [
+    "instances/perturbations/narrow_access.json",
+    "instances/perturbations/blocked_access.json"
+  ]
+}

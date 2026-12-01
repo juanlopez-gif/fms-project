@@ -1,0 +1,103 @@
+schema_version: '1'
+scenarios:
+- id: design
+  instance: instances/tiny/p6_joint.json
+  scenario_seed: 10
+- id: processing_heavy
+  instance: instances/tiny/p6_joint.json
+  process_scale: 2.0
+  scenario_seed: 20
+  horizon: 20
+- id: transport_heavy
+  instance: instances/tiny/p6_joint.json
+  process_scale: 0.5
+  scenario_seed: 21
+  horizon: 16
+- id: two_jobs
+  instance: instances/tiny/p6_joint.json
+  jobs: 2
+  scenario_seed: 22
+  horizon: 40
+- id: two_vehicles
+  instance: instances/tiny/p6_joint.json
+  vehicles: 2
+  process_scale: 1.5
+  scenario_seed: 23
+  horizon: 24
+- id: larger_buffers
+  instance: instances/tiny/p6_joint.json
+  jobs: 2
+  buffer_capacity: 2
+  process_scale: 1.5
+  scenario_seed: 24
+  horizon: 48
+- id: mixed_revisits
+  instance: instances/benchmarks/route_templates.json
+  jobs: 2
+  route_mix:
+  - 0
+  - 1
+  scenario_seed: 25
+  horizon: 60
+design_scenario_ids:
+- design
+evaluation_scenario_ids:
+- processing_heavy
+- transport_heavy
+- two_jobs
+- two_vehicles
+- larger_buffers
+- mixed_revisits
+candidates:
+- id: a_left
+  machine_positions:
+    M0:
+    - 2.5
+    - 3.0
+  arm_positions:
+    R0:
+    - 2.5
+    - 2.3
+  parking_positions:
+    park0:
+    - 1.0
+    - 3.0
+- id: b_center
+  machine_positions:
+    M0:
+    - 3.0
+    - 3.0
+  arm_positions:
+    R0:
+    - 3.0
+    - 2.3
+  parking_positions:
+    park0:
+    - 1.0
+    - 3.0
+- id: c_right
+  machine_positions:
+    M0:
+    - 3.5
+    - 3.0
+  arm_positions:
+    R0:
+    - 3.5
+    - 2.3
+  parking_positions:
+    park0:
+    - 1.0
+    - 3.0
+evaluator:
+  profile: spatial-reference
+  solver_seconds: 1.0
+  routing_seconds: 2.0
+  max_iterations: 2
+  workers: 1
+  seed: 0
+replicate_seeds:
+- 0
+- 1
+- 2
+bootstrap_seed: 2026
+bootstrap_samples: 1000

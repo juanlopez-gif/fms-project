@@ -1,0 +1,239 @@
+"""Analytical examples independent of routing output and solver decisions."""
+from copy import deepcopy
+from math import pi
+from types import SimpleNamespace as N
+
+import pytest
+
+from fms.validation.spatial import verify
+
+
+def vehicle(vid, position, **profile):
+    return N(id=vid, initial_position=position, initial_yaw=0.,availability=0.,
+        initial_location_ref=None,terminal_parking_id=None,
+        profile=N(radius=.2,margin=0.,speed=3.,motion='holonomic',turn_seconds=1.,**profile))
+
+
+def case(*vehicles):
+    return N(vehicles=list(vehicles),layout=N(width=12.,height=12.),obstacles=[],
+        machines=[],arms=[],buffers=[],parking_slots=[],docks=[],horizon=10,
+        time_unit=N(seconds_per_tick=1.),content_hash=lambda:'analytical-fixture')
+
+
+def segment(vid,a,b,start=0.,end=4.,kind='EMPTY_MOVE',**kw):
+    return dict(vehicle_id=vid,type=kind,start=start,end=end,start_position=a,
+        end_position=b,start_yaw=0.,end_yaw=0.,action_id=None,job_id=None,loaded=False,**kw)
+
+
+def trajectory(*ss,horizon=4.):
+    return dict(segments=list(ss),horizon=horizon,instance_hash='analytical-fixture',code_snapshot='unit')
+
+
+def codes(result):return {d['code'] for d in result['diagnostics']}
+
+
+def test_free_motion_and_scope():
+    i=case(vehicle('a',[1.,5.]));r=verify(i,trajectory(segment('a',[1.,5.],[9.,5.])))
+    assert r['valid'] and r['geometry_validated']
+    assert r['scope']=='continuous_circumscribed_disks_only'
+
+
+@pytest.mark.parametrize('second',[
+    segment('b',[9.,5.],[1.,5.]),
+    segment('b',[5.,1.],[5.,9.]),
+    segment('b',[1.,1.],[9.,9.]),
+    segment('b',[5.,5.],[5.,5.],kind='WAIT'),
+])
+def test_between_tick_collision_analytic(second):
+    # A collision exactly at t=2, halfway inside each four-tick edge. Endpoints
+    # are clear; a vertex-only or endpoint-only test would miss it.
+    i=case(vehicle('a',[1.,5.]),vehicle('b',second['start_position']))
+    r=verify(i,trajectory(segment('a',[1.,5.],[9.,5.]),second))
+    found=[d for d in r['diagnostics'] if d['code']=='VEHICLE_COLLISION']
+    assert found and found[0]['timestamp']==pytest.approx(2.)
+    assert found[0]['separation']==pytest.approx(0.)
+
+
+def test_fractional_collision_without_shared_integer_position():
+    i=case(vehicle('a',[1.,5.]),vehicle('b',[4.,1.]))
+    r=verify(i,trajectory(segment('a',[1.,5.],[9.,5.]),segment('b',[4.,1.],[4.,9.]),horizon=4))
+    # closest approach is t=1.75 with separation sqrt(.5); enlarge disk sum.
+    assert r['valid']
+    for v in i.vehicles:v.profile.radius=.4
+    r=verify(i,trajectory(segment('a',[1.,5.],[9.,5.]),segment('b',[4.,1.],[4.,9.])))
+    d=next(d for d in r['diagnostics'] if d['code']=='VEHICLE_COLLISION')
+    assert d['timestamp']==pytest.approx(1.75)
+
+
+def test_idle_and_completed_vehicle_remain_to_common_horizon():
+    i=case(vehicle('a',[1.,5.]),vehicle('b',[5.,5.]))
+    r=verify(i,trajectory(segment('a',[1.,5.],[9.,5.])))
+    assert 'COVERAGE' in codes(r)
+    r=verify(i,trajectory(segment('a',[1.,5.],[9.,5.]),segment('b',[5.,5.],[5.,5.],end=1,kind='WAIT')))
+    assert 'COVERAGE' in codes(r)
+
+
+@pytest.mark.parametrize('mutation,expected',[
+    ('gap','CONTINUITY'),('overlap','CONTINUITY'),('teleport','CONTINUITY'),
+    ('speed','SPEED'),('service_moves','STATIONARY'),('yaw_jump','YAW'),
+    ('load','LOAD'),('initial','INITIAL_POSE'),('nan','FORMAT'),('negative','FORMAT')])
+def test_trajectory_mutations(mutation,expected):
+    i=case(vehicle('a',[1.,5.]))
+    a=segment('a',[1.,5.],[5.,5.],end=2)
+    b=segment('a',[5.,5.],[9.,5.],start=2)
+    if mutation=='gap':b['start']=2.2
+    elif mutation=='overlap':b['start']=1.8
+    elif mutation=='teleport':b['start_position']=[6.,5.]
+    elif mutation=='speed':i.vehicles[0].profile.speed=1
+    elif mutation=='service_moves':a['type']='SERVICE'
+    elif mutation=='yaw_jump':a['end_yaw']=1
+    elif mutation=='load':a['loaded']=True
+    elif mutation=='initial':a['start_position']=[2.,5.]
+    elif mutation=='nan':a['end_position']=[float('nan'),5.]
+    elif mutation=='negative':a['start']=-1
+    assert expected in codes(verify(i,trajectory(a,b)))
+
+
+def test_rectangle_segment_crossing_and_corner_clearance():
+    i=case(vehicle('a',[1.,5.]));i.obstacles=[N(id='box',minimum=[4.,4.],maximum=[6.,6.])]
+    assert 'OBSTACLE' in codes(verify(i,trajectory(segment('a',[1.,5.],[9.,5.]))))
+    i.vehicles[0].initial_position=[3.,6.1]
+    r=verify(i,trajectory(segment('a',[3.,6.1],[7.,6.1])))
+    assert 'OBSTACLE' in codes(r)  # center line outside, swept disk intersects.
+    i.vehicles[0].initial_position=[3.,6.3]
+    assert verify(i,trajectory(segment('a',[3.,6.3],[7.,6.3])))['valid']
+
+
+@pytest.mark.parametrize('family',['machines','arms','buffers'])
+def test_every_fixed_body_is_solid(family):
+    i=case(vehicle('a',[1.,5.]));setattr(i,family,[N(id='body',position=[5.,5.],radius=.4)])
+    assert 'SOLID_BODY' in codes(verify(i,trajectory(segment('a',[1.,5.],[9.,5.]))))
+
+
+def test_tangency_margin_border_and_unit_speed():
+    i=case(vehicle('a',[1.,1.]));i.machines=[N(id='body',position=[5.,1.6],radius=.4)]
+    s=segment('a',[1.,1.],[9.,1.]);assert 'SOLID_BODY' in codes(verify(i,trajectory(s)))
+    i.machines=[];i.vehicles[0].profile.margin=.8
+    assert 'BORDER' in codes(verify(i,trajectory(s)))
+    i.vehicles[0].profile.margin=0;i.time_unit.seconds_per_tick=.5
+    assert 'SPEED' in codes(verify(i,trajectory(s)))
+
+
+def test_differential_turn_and_heading():
+    v=vehicle('a',[2.,2.]);v.profile.motion='differential';v.profile.turn_seconds=2
+    i=case(v)
+    turn=segment('a',[2.,2.],[2.,2.],end=2,kind='TURN');turn['end_yaw']=pi/2
+    move=segment('a',[2.,2.],[2.,6.],start=2);move['start_yaw']=move['end_yaw']=pi/2
+    assert verify(i,trajectory(turn,move))['valid']
+    turn['end']=1;move['start']=1
+    assert 'ANGULAR_SPEED' in codes(verify(i,trajectory(turn,move)))
+    turn['end']=2;move['start']=2;move['start_yaw']=move['end_yaw']=0
+    assert 'HEADING' in codes(verify(i,trajectory(turn,move)))
+    v.profile.turn_seconds=0
+    assert 'INVALID_GEOMETRY' in codes(verify(i,trajectory(turn,move)))
+
+
+def test_availability_and_terminal_parking():
+    v=vehicle('a',[1.,5.]);v.availability=2;i=case(v)
+    assert 'AVAILABILITY' in codes(verify(i,trajectory(segment('a',[1.,5.],[9.,5.]))))
+    v.availability=0;v.terminal_parking_id='p';i.parking_slots=[N(id='p',position=[9.,5.],radius=1.,yaw=0.)]
+    s=segment('a',[1.,5.],[8.,5.]);s['action_id']='trip'
+    assert 'TERMINAL_PARKING' in codes(verify(i,trajectory(s)))
+    s['end_position']=[9.,5.]
+    assert verify(i,trajectory(s))['valid']
+    i.parking_slots[0].radius=.1
+    assert 'PARKING_FIT' in codes(verify(i,trajectory(s)))
+
+
+def test_service_link_mutation_and_unknown_action():
+    i=case(vehicle('a',[2.,2.]));i.horizon=4;i.docks=[N(id='d',position=[2.,2.],yaw=0.)]
+    s=segment('a',[2.,2.],[2.,2.],kind='SERVICE');s.update(action_id='load',job_id='j')
+    a=dict(id='load',type='C_source',start=0.,end=4.,vehicle_id='a',job_id='j',resources=[dict(kind='dock',id='d')])
+    p=dict(instance_hash=i.content_hash(),actions=[a],vehicle_timeline=[])
+    assert verify(i,trajectory(s),plan=p)['valid']
+    s['loaded']=True
+    assert 'SERVICE_CARGO' in codes(verify(i,trajectory(s),plan=p))
+    s['loaded']=False;s['action_id']='unknown'
+    assert 'ACTION_LINK' in codes(verify(i,trajectory(s),plan=p))
+
+
+def test_empty_endpoints_and_action_coverage():
+    i=case(vehicle('a',[1.,5.]));i.horizon=4;i.docks=[N(id='d',position=[9.,5.],yaw=None)]
+    s=segment('a',[1.,5.],[8.,5.]);s['action_id']='timeline/e'
+    a=dict(id='e',type='EMPTY_MOVE',start=0.,end=4.,vehicle_id='a',origin=dict(kind='initial',id='a'),destination=dict(kind='dock',id='d'))
+    p=dict(instance_hash=i.content_hash(),actions=[],vehicle_timeline=[a])
+    assert 'MOVE_ENDPOINT' in codes(verify(i,trajectory(s),plan=p))
+    s['end_position']=[9.,5.];assert verify(i,trajectory(s),plan=p)['valid']
+    s['action_id']=None
+    assert 'ACTION_COVERAGE' in codes(verify(i,trajectory(s),plan=p))
+
+
+def test_checker_has_no_routing_or_solver_dependency():
+    import ast,inspect
+    import fms.validation.spatial as module
+    imports=[n.module for n in ast.walk(ast.parse(inspect.getsource(module))) if isinstance(n,ast.ImportFrom)]
+    assert all(not name.startswith(('fms.routing','fms.scheduling','ortools')) for name in imports if name)
+
+
+@pytest.mark.parametrize('profile',['spatial','differential'])
+def test_real_export_and_independent_mutations(profile):
+    import json
+    from pathlib import Path
+    from fms.domain.schemas import load_instance
+    from fms.simulation.spatial_replay import spatial_replay
+    root=Path(__file__).resolve().parents[2]
+    i=load_instance(root/f'instances/tiny/p5_{profile}.yaml')
+    p=json.loads((root/f'instances/regression/p5_{profile}_plan.json').read_text())
+    output=spatial_replay(i,p)
+    assert output['report']['status']=='SPATIOTEMPORAL_VALIDATED',output['report']
+    tr=output['trajectories'];trace=output['trace']
+    assert verify(i,tr,plan=p,trace=trace)['valid']
+    for field,code in [('instance_hash','INSTANCE_HASH'),('plan_hash','PLAN_HASH'),('trace_hash','TRACE_HASH')]:
+        wrong=deepcopy(tr);wrong[field]='not-the-evidence'
+        assert code in codes(verify(i,wrong,plan=p,trace=trace))
+    wrong=deepcopy(tr);wrong['horizon']-=1
+    for s in wrong['segments']:
+        if s['end']>wrong['horizon']:s['end']=wrong['horizon']
+    assert 'HORIZON' in codes(verify(i,wrong,plan=p,trace=trace))
+    wrong=deepcopy(tr)
+    wait=next(s for s in wrong['segments'] if s['type']=='WAIT' and s['action_id'] is None)
+    wait['loaded']=not wait['loaded'];wait['job_id']='invented'
+    assert 'WAIT_CARGO' in codes(verify(i,wrong,plan=p,trace=trace))
+
+
+def test_static_witness_timestamps_and_conservative_tolerance():
+    i=case(vehicle('a',[1.,5.]));s=segment('a',[1.,5.],[9.,5.])
+    i.obstacles=[N(id='box',minimum=[4.,4.],maximum=[6.,6.])]
+    d=next(d for d in verify(i,trajectory(s))['diagnostics'] if d['code']=='OBSTACLE')
+    assert d['timestamp']==pytest.approx(1.5) and d['clearance']==0
+    i.obstacles=[];i.arms=[N(id='body',position=[5.,5.7],radius=.4)]
+    assert verify(i,trajectory(s))['valid']
+    i.spatial_config=N(tolerance=.11)
+    d=next(d for d in verify(i,trajectory(s))['diagnostics'] if d['code']=='SOLID_BODY')
+    assert d['timestamp']==pytest.approx(2.)
+
+
+@pytest.mark.parametrize('family',['circle_circle','circle_rectangle','rectangle_rectangle','circle_border','rectangle_outside'])
+def test_invalid_fixed_layout_even_when_vehicle_is_far(family):
+    i=case(vehicle('a',[1.,1.]));s=segment('a',[1.,1.],[1.,1.],kind='WAIT')
+    if family=='circle_circle':
+        i.machines=[N(id='m',position=[8.,8.],radius=1.)]
+        i.arms=[N(id='arm',position=[9.,8.],radius=.5)]
+    elif family=='circle_rectangle':
+        i.machines=[N(id='m',position=[8.,8.],radius=1.)]
+        i.obstacles=[N(id='box',minimum=[8.,8.],maximum=[9.,9.])]
+    elif family=='rectangle_rectangle':
+        i.obstacles=[N(id='a',minimum=[8.,8.],maximum=[9.,9.]),N(id='b',minimum=[8.5,8.5],maximum=[10.,10.])]
+    elif family=='circle_border':i.machines=[N(id='m',position=[11.8,8.],radius=1.)]
+    else:i.obstacles=[N(id='box',minimum=[8.,8.],maximum=[13.,9.])]
+    assert 'INVALID_GEOMETRY' in codes(verify(i,trajectory(s)))
+
+
+def test_wait_permission_independent_of_router():
+    i=case(vehicle('a',[1.,5.]));i.spatial_config=N(tolerance=1e-8,allow_wait=False)
+    tr=trajectory(segment('a',[1.,5.],[4.,5.],end=1),segment('a',[4.,5.],[4.,5.],start=1,end=2,kind='WAIT'),segment('a',[4.,5.],[10.,5.],start=2))
+    assert 'WAIT_PERMISSION' in codes(verify(i,tr))
+    i.spatial_config.allow_wait=True
+    assert verify(i,tr)['valid']
+    i.spatial_config.allow_wait=False;i.docks=[N(id='d',position=[4.,5.],yaw=None)]
+    assert verify(i,tr)['valid']

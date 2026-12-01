@@ -1,0 +1,6 @@
+schema_version: '1'
+# Engineering limits, not measured performance claims. External API spend disabled.
+tiny: {solver_seconds: 10, workers: 1, seed: 0}
+ci: {solver_seconds: 30, workers: 1, seed: 0}
+demo: {solver_seconds: 120, workers: 1, seed: 0}
+benchmark: {solver_seconds: 300, workers: 1, seed: 0}

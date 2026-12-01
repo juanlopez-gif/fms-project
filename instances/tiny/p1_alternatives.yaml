@@ -1,0 +1,176 @@
+schema_version: '1'
+instance_id: p1_alternatives
+horizon: 9
+time_unit:
+  seconds_per_tick: 1.0
+  rounding: ceil
+layout:
+  width: 20.0
+  height: 10.0
+  source:
+  - 1.0
+  - 5.0
+  sink:
+  - 19.0
+  - 5.0
+obstacles: []
+machines:
+- id: m1
+  position:
+  - 10.0
+  - 7.0
+  radius: 0.5
+  capacity: 1
+  in_buffer: in1
+  out_buffer: out1
+  dock: d1
+  calendar: []
+- id: m2
+  position:
+  - 14.0
+  - 7.0
+  radius: 0.5
+  capacity: 1
+  in_buffer: in2
+  out_buffer: out2
+  dock: d2
+  calendar: []
+arms:
+- id: r1
+  position:
+  - 10.0
+  - 6.0
+  radius: 0.2
+  capacity: 1
+  reach: 3.0
+  initial_pose: home
+  profile: home
+  service_duration: 1.0
+  compatible_machines:
+  - m1
+- id: r_source
+  position:
+  - 1.0
+  - 6.0
+  radius: 0.2
+  capacity: 1
+  reach: 2.0
+  initial_pose: home
+  profile: home
+  service_duration: 1.0
+  compatible_machines: []
+  serves_source: true
+- id: r_sink
+  position:
+  - 19.0
+  - 6.0
+  radius: 0.2
+  capacity: 1
+  reach: 2.0
+  initial_pose: home
+  profile: home
+  service_duration: 1.0
+  compatible_machines: []
+  serves_sink: true
+vehicles:
+- id: v1
+  initial_position:
+  - 1.0
+  - 5.0
+  capacity: 1
+  profile:
+    radius: 0.2
+    speed: 1.0
+    turn_seconds: 0.0
+    motion: holonomic
+    margin: 0.1
+  availability: 0.0
+buffers:
+- id: in1
+  position:
+  - 9.0
+  - 6.0
+  radius: 0.2
+  capacity: 1
+  machine_id: m1
+  kind: IN
+- id: out1
+  position:
+  - 11.0
+  - 6.0
+  radius: 0.2
+  capacity: 1
+  machine_id: m1
+  kind: OUT
+- id: in2
+  position:
+  - 13.0
+  - 6.0
+  radius: 0.2
+  capacity: 1
+  machine_id: m2
+  kind: IN
+- id: out2
+  position:
+  - 15.0
+  - 6.0
+  radius: 0.2
+  capacity: 1
+  machine_id: m2
+  kind: OUT
+docks:
+- id: d1
+  position:
+  - 10.0
+  - 5.0
+  radius: 0.3
+  capacity: 1
+- id: d2
+  position:
+  - 14.0
+  - 5.0
+  radius: 0.3
+  capacity: 1
+parking_slots:
+- id: park1
+  position:
+  - 2.0
+  - 2.0
+  radius: 0.4
+  capacity: 1
+jobs:
+- id: j1
+  release: 1.0
+  operations:
+  - id: o1
+    alternatives:
+    - machine_id: m1
+      duration: 5.0
+    - machine_id: m2
+      duration: 2.0
+  - id: o2
+    alternatives:
+    - machine_id: m1
+      duration: 2.0
+- id: j2
+  release: 0.0
+  operations:
+  - id: o3
+    alternatives:
+    - machine_id: m1
+      duration: 2.0
+    - machine_id: m2
+      duration: 4.0
+policies:
+  buffer_reservation: deposit_start_to_withdrawal_end
+  delivery: final_sink_unload
+  arm_pose: home_return_included
+  initial_state: all_jobs_at_source
+  buffer_layout: attached_to_machine
+solver_config:
+  max_time_seconds: 5.0
+  workers: 1
+  random_seed: 0
+seeds:
+  scenario: 0
+  solver: 0

@@ -1,0 +1,6 @@
+{
+  "p2_single": {
+    "objective": 15,
+    "reason": "Csource1 + directed move2 + D1 L1 process3 U1 C1 + directed move4 + Dsink1 = 15; no overlapping actions of same piece possible."
+  }
+}

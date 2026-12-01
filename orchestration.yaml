@@ -1,0 +1,7 @@
+schema_version: '1'
+max_wall_time: 108000.0
+max_agent_calls: 152
+max_solver_seconds: 3600.0
+concurrency: 1
+monetary_limit: 0.0
+backend: host

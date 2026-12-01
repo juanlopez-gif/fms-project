@@ -1,0 +1,32 @@
+"""Restore only replay-authenticated controller history; arbitrary initial states remain rejected."""
+from copy import deepcopy
+from fms.validation.perturbations import verify_checkpoint,replay_prefix,check_adapter_history,check_observations
+
+
+def restore(instance,checkpoint,*,repair=False):
+    from fms.simulation.controller import Controller
+    report=verify_checkpoint(instance,checkpoint)
+    if not report['valid']:raise ValueError('UNSUPPORTED_STATE: '+str(report['diagnostics']))
+    c=Controller(instance,checkpoint['config'],code_snapshot=checkpoint['trace']['code_snapshot'])
+    c.engine=replay_prefix(instance,checkpoint['trace'],checkpoint['config'])
+    c.hardware=check_adapter_history(checkpoint['commands'],checkpoint['acknowledgements'],checkpoint['trace'])
+    c.vision=check_observations(checkpoint['observations'],checkpoint['pending_observations'],checkpoint['trace'],checkpoint['timestamp'])
+    for field in ['paths','timelines','positions','yaws','pending_segments','pending_observations','replans','retries','safe_stops','failure_used','stopped']:
+        setattr(c,field,deepcopy(checkpoint[field]))
+    captures=[o['observation']['captured_at'] for o in checkpoint['observations']]+[o['captured_at'] for o in checkpoint['pending_observations']]
+    c._last_capture=max(captures,default=-1)
+    c.checkpoints=[deepcopy(checkpoint)]
+    c.reconcile(checkpoint)
+    if type(repair) is not bool:raise ValueError('repair must be boolean')
+    if repair:
+        c.finish_active()
+        if c.stopped:
+            failed=next(ack for ack in reversed(c.hardware.history()) if ack['status']=='failed')
+            c.safe_stops.append(dict(timestamp=c.engine.state.timestamp,state=c.engine.state.export(),poses=c.poses(),reason='explicit simulated repair',order_id=failed['order_id'],nonpreemptive=True))
+            c.stopped=False
+    return c
+
+
+def replan(instance,checkpoint,*,max_seconds=10.,max_events=100000,repair=False):
+    from fms.simulation.controller import run
+    return run(instance,checkpoint=checkpoint,max_seconds=max_seconds,max_events=max_events,repair=repair)
