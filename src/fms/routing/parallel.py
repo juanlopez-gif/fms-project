@@ -44,35 +44,42 @@ class _Search:
     def elapsed(self):
         return monotonic()-self.started
 
-    def evaluate(self, plan, stage, evidence):
+    def evaluate(self, plan, stage, evidence, *, validate_for_repair=False):
+        """Replay once, retain any strict improvement, and return replay validity."""
         observation = {
             **evidence, 'stage': stage, 'objective': plan.objective,
             'movement': plan.movement_objective,
         }
-        if self.incumbent and _score(plan) >= _score(self.incumbent):
+        improves = self.incumbent is None or _score(plan) < _score(self.incumbent)
+        if not improves and not validate_for_repair:
             self.attempts.append({
                 **observation, 'validation': 'skipped_no_lexicographic_improvement',
                 'retained': False,
             })
-            return
+            return False
         start = monotonic()
         try:
             checked = verify_bundle(self.instance, plan, code_snapshot=self.code)['report']
         except (TypeError, ValueError) as exc:
+            observation.setdefault('status', 'INVALID')
             self.attempts.append({
                 **observation, 'validation': 'invalid',
                 'validation_seconds': monotonic()-start, 'diagnostics': [str(exc)],
                 'retained': False, 'candidate': plan.model_dump(mode='json'),
             })
-            return
+            return False
+        observation.setdefault('status', checked['status'])
         observation.update(validation_seconds=monotonic()-start,
-                           validation=checked['status'], retained=checked['executable'])
+                           validation=checked['status'], retained=improves and checked['executable'])
         if not checked['executable']:
             self.attempts.append({
                 **observation, 'diagnostics': checked['diagnostics'],
                 'candidate': plan.model_dump(mode='json'),
             })
-            return
+            return False
+        self.attempts.append(observation)
+        if not improves:
+            return True
         self.incumbent = plan
         self.graph_keys = dict(plan.metadata.get('graph_keys', {})) if plan.code_snapshot == self.code else {}
         event = {
@@ -85,9 +92,9 @@ class _Search:
             }),
         }
         self.history.append(event)
-        self.attempts.append(observation)
         if self.progress is not None:
             self.progress(dict(event))
+        return True
 
     def finish(self, reason=None):
         metadata = {
@@ -230,18 +237,11 @@ class _Search:
         graph_keys = data.pop('graph_keys')
         route_seconds = monotonic()-started
         plan = self.to_plan(data, graphs=graph_keys)
-        began_validation = monotonic()
-        validation = verify_bundle(self.instance, plan, code_snapshot=self.code)['report']
-        self.attempts.append({
-            'stage': 'alternate_vehicle_assignment', 'strategy': strategy,
-            'status': validation['status'], 'routing_seconds': route_seconds,
-            'validation_seconds': monotonic()-began_validation,
-            'rotation': rotation,
-            'objective': plan.objective, 'movement': plan.movement_objective,
+        valid = self.evaluate(plan, 'alternate_vehicle_assignment', {
+            'strategy': strategy, 'routing_seconds': route_seconds, 'rotation': rotation,
             'vehicle_by_job': {a.job_id: a.vehicle_id for a in plan.actions if a.type == 'C_source'},
-            'retained': False, 'diagnostics': validation['diagnostics'],
-        })
-        if validation['executable'] and self.available():
+        }, validate_for_repair=True)
+        if valid and self.available():
             self.repair(plan, root, 'alternate_vehicle_offsets', limit=self.available()*0.25)
 
     def reroute(self, graphs, limit):
