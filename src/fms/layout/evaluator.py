@@ -12,6 +12,13 @@ from fms.simulation.spacetime_replay import verify_bundle
 from fms.visualization.metrics import bundle_metrics
 
 
+_METHOD_BY_PROFILE = {
+    'spatial-reference': 'joint_cp_sat',
+    'spatial-decomposed': 'reservation_decomposition',
+    'spatial-parallel': 'parallel_reservation_search',
+}
+
+
 def configured_instance(instance,config):
     data=instance.model_dump()
     data['solver_config']=dict(max_time_seconds=config.solver_seconds,workers=config.workers,random_seed=config.seed)
@@ -32,11 +39,15 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
         budget=config.model_dump(),solver_runtime=0.,build_runtime=0.,geometry_runtime=0.,verification_runtime=0.,
         planning_wall_seconds=0.,bound_wall_seconds=0.,bound_solver_seconds=0.,cache_lookup_wall_seconds=0.,
         elapsed=0.,reasons=[],evidence={},metrics=None,scope='finite graph/horizon simulated operation')
-    def success(plan,bundle,metrics):
+    def success(plan,bundle,metrics,*,verified_solver_run=True):
         receipt.update(status='FEASIBLE',objective=metrics['makespan'],movement=metrics['loaded_movement']+metrics['empty_movement'],
-            operational_optimal=plan.lexicographic_optimal,primary_optimal=plan.status=='OPTIMAL',solver_status=plan.status,
-            method=plan.method,metrics=metrics,best_bound=plan.best_bound,gap=plan.gap,
-            optimization_passes=[p.model_dump() for p in plan.optimization_passes])
+            operational_optimal=verified_solver_run and plan.lexicographic_optimal,
+            primary_optimal=verified_solver_run and plan.status=='OPTIMAL',
+            solver_status=plan.status if verified_solver_run else 'CACHED_FEASIBILITY_ONLY',
+            method=plan.method,metrics=metrics,
+            best_bound=plan.best_bound if verified_solver_run else None,
+            gap=plan.gap if verified_solver_run else None,
+            optimization_passes=[p.model_dump() for p in plan.optimization_passes] if verified_solver_run else [])
         if config.profile == 'spatial-parallel':
             from fms.routing.parallel_bounds import gap_against_validated_makespan
             receipt['makespan_certificate'] = gap_against_validated_makespan(
@@ -60,10 +71,14 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
         from fms.routing.parallel_bounds import analytic_bound
         receipt['makespan_lower_bound'] = analytic_bound(instance, code_snapshot=code)
     cache_start=time.perf_counter()
-    found=cache.load(cache_dir,key,instance,code)
+    found=cache.load(cache_dir,key,instance,code,expected_method=_METHOD_BY_PROFILE[config.profile])
     receipt['cache_lookup_wall_seconds']=time.perf_counter()-cache_start
     if found:
-        success(found['plan'],found['bundle'],found['metrics']);receipt['cache_hit']=True
+        # Replaying an untrusted file authenticates feasibility, not its
+        # statements about the CP search or the claimed lower bound.
+        success(found['plan'],found['bundle'],found['metrics'],verified_solver_run=False)
+        receipt['cache_hit']=True
+        receipt['cache_evidence_scope']='revalidated feasible plan and trace'
         receipt['original_execution']=found['original'];receipt['elapsed']=time.perf_counter()-started
         receipt['verification_runtime']=receipt['cache_lookup_wall_seconds'];return receipt
     planning_started=time.perf_counter()

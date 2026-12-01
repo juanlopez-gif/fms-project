@@ -24,7 +24,7 @@ def save(cache_dir,key,payload):
     atomic_json(Path(cache_dir)/(key+'.json'),dict(version=VERSION,key=key,payload_hash=digest(payload),payload=payload))
 
 
-def load(cache_dir,key,instance,code_snapshot):
+def load(cache_dir,key,instance,code_snapshot,*,expected_method=None):
     path=Path(cache_dir)/(key+'.json')
     if not path.exists():return None
     try:
@@ -46,6 +46,8 @@ def load(cache_dir,key,instance,code_snapshot):
         if not isinstance(bundle,dict):return None
         if any(not isinstance(bundle.get(name),dict) for name in ('instance','plan','trace','trajectories','report')):return None
         plan=SpatialSolution.model_validate(bundle['plan'])
+        if expected_method is not None and plan.method != expected_method:
+            return None
         SimulationTrace.model_validate(bundle['trace'])
         Trajectories.model_validate(bundle['trajectories'])
         if artifacts['bundle']!=bundle or artifacts['plan']!=bundle['plan']:return None

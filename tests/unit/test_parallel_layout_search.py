@@ -4,8 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from fms.domain.schemas import load_instance
-from fms.layout.candidates import apply_candidate
+from fms.domain.schemas import Instance, load_instance
+from fms.layout import cache
+from fms.layout.candidates import apply_candidate, scenario_identity
 from fms.layout.config import load_config
 from fms.layout.evaluator import evaluate
 from fms.layout.search import _primary_lower_sum, _strictly_dominated, optimize
@@ -68,7 +69,7 @@ def test_adaptive_search_retains_incumbent_and_retries_unknown(tmp_path, monkeyp
                for r in result['oos_results'])
 
 
-@pytest.mark.parametrize('alias', ['copy', 'renamed', 'overwritten_position'])
+@pytest.mark.parametrize('alias', ['copy', 'renamed', 'overwritten_position', 'reordered', 'signed_zero'])
 def test_heldout_duplicate_is_rejected_even_under_a_new_path(tmp_path, monkeypatch, alias):
     source = ROOT/'instances/tiny/parallel_two_jobs.json'
     design = tmp_path/'design.json'
@@ -83,9 +84,18 @@ def test_heldout_duplicate_is_rejected_even_under_a_new_path(tmp_path, monkeypat
         altered['solver_config']['random_seed'] += 1
         altered['seeds']['solver'] = altered['solver_config']['random_seed']
         heldout.write_text(json.dumps(altered))
-    else:
+    elif alias == 'overwritten_position':
         moved = apply_candidate(load_instance(source), cfg['candidates'][2])
         heldout.write_text(moved.model_dump_json())
+    else:
+        altered = json.loads(source.read_text())
+        if alias == 'reordered':
+            for group in ('arms', 'docks', 'buffers', 'vehicles', 'jobs'):
+                altered[group].reverse()
+        else:
+            assert altered['vehicles'][0]['initial_yaw'] == 0
+            altered['vehicles'][0]['initial_yaw'] = -0.0
+        heldout.write_text(json.dumps(altered))
     cfg['scenarios'][0]['instance'] = str(design)
     cfg['scenarios'][1]['instance'] = str(heldout)
     cfg['candidates'] = cfg['candidates'][:1]
@@ -99,6 +109,15 @@ def test_heldout_duplicate_is_rejected_even_under_a_new_path(tmp_path, monkeypat
     with pytest.raises(ValueError, match='byte-identical|duplicates the physical|duplicates an evaluated'):
         optimize(cfg, tmp_path/'layout', ROOT)
     assert len(calls) == (0 if alias=='copy' else 1)
+
+
+def test_scenario_identity_preserves_the_physical_operation_sequence():
+    original = load_instance(ROOT/'instances/demo/cell.yaml')
+    revised = original.model_dump()
+    job = next(job for job in revised['jobs'] if len(job['operations']) >= 2)
+    job['operations'].reverse()
+    earlier = scenario_identity(original)
+    assert scenario_identity(Instance.model_validate(revised)) != earlier
 
 
 def test_layout_cache_preserves_the_certified_ranking_bound(tmp_path):
@@ -116,3 +135,21 @@ def test_layout_cache_preserves_the_certified_ranking_bound(tmp_path):
     assert warm['solver_runtime'] == warm['bound_solver_seconds'] == 0
     assert warm['planning_wall_seconds'] == 0
     assert cold['solver_runtime'] > 0 and cold['planning_wall_seconds'] > cold['solver_runtime']
+
+
+def test_disk_cache_cannot_certify_optimality_or_cross_solver_profiles(tmp_path):
+    from fms.layout.config import EvaluatorConfig
+    from fms.layout.evaluator import configured_instance
+
+    instance = load_instance(ROOT/'instances/tiny/layout_design_center.json')
+    evaluator = EvaluatorConfig()
+    cold = evaluate(instance, evaluator, ROOT, tmp_path)
+    assert cold['operational_optimal']
+    assert cache.load(tmp_path, cold['cache_key'], configured_instance(instance, evaluator),
+                      cold['code_snapshot'], expected_method='parallel_reservation_search') is None
+    warm = evaluate(instance, evaluator, ROOT, tmp_path)
+    assert warm['cache_hit'] and warm['objective'] == cold['objective']
+    assert not warm['operational_optimal'] and not warm['primary_optimal']
+    assert not warm['optimization_passes']
+    assert warm['best_bound'] is warm['gap'] is None
+    assert warm['solver_status'] == 'CACHED_FEASIBILITY_ONLY'

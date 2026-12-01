@@ -52,3 +52,9 @@ equal primary bound leaves the movement tie unresolved. Inspection files
 include `design_attempts.json`, `search_history.json`, `selected_layout.json`,
 and the held-out results. Use a new output directory for each experimental
 comparison.
+
+A disk cache hit revalidates the plan and trace. The ranking bound is recomputed
+by the same analytic procedure on every lookup. A separately measured CP-SAT
+relaxation belongs to its recorded run. Finite-set optimality based on solver
+passes requires new exact evaluations, so use a fresh output directory for that
+comparison.

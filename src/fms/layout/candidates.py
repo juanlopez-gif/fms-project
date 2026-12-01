@@ -39,7 +39,35 @@ def scenario_identity(instance):
         data.pop(key)
     for key in ('max_search_seconds', 'max_nodes'):
         data['spatial_config'].pop(key)
-    return digest(data)
+    # Resource records and eligibility predicates are unordered in the
+    # physical model. Operation sequences and coordinate pairs are ordered.
+    for group in ('obstacles', 'machines', 'arms', 'vehicles', 'buffers',
+                  'docks', 'parking_slots', 'jobs'):
+        data[group].sort(key=lambda record: record['id'])
+    for machine in data['machines']:
+        calendar = []
+        for window in sorted(machine['calendar'], key=lambda w: (w['start'], w['end'])):
+            if calendar and window['start'] <= calendar[-1]['end']:
+                calendar[-1]['end'] = max(calendar[-1]['end'], window['end'])
+            else:
+                calendar.append(window)
+        machine['calendar'] = calendar
+    for arm in data['arms']:
+        arm['compatible_machines'] = sorted(set(arm['compatible_machines']))
+    for vehicle in data['vehicles']:
+        vehicle['compatible_load_classes'] = sorted(set(vehicle['compatible_load_classes']))
+    for job in data['jobs']:
+        for operation in job['operations']:
+            operation['alternatives'].sort(key=lambda alternative: alternative['machine_id'])
+    return digest(_normalize_signed_zero(data))
+
+
+def _normalize_signed_zero(value):
+    if isinstance(value, dict):
+        return {key: _normalize_signed_zero(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_normalize_signed_zero(item) for item in value]
+    return 0.0 if type(value) is float and value == 0 else value
 
 
 def apply_candidate(base, candidate):
