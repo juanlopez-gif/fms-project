@@ -24,8 +24,7 @@ def verify_bundle(instance,plan,trajectories=None,*,code_snapshot=None,max_event
     return dict(plan=plan,trajectories=exported,trace=trace.model_dump(),report=report)
 
 
-def validate_bundle(bundle):
-    """Authenticate saved relationships and independently reproduce positives."""
+def _linked_instance(bundle):
     from fms.domain.schemas import Instance
     instance=Instance.model_validate(bundle['instance'])
     plan=bundle['plan'];trace=bundle['trace'];trajectories=bundle['trajectories'];report=bundle['report']
@@ -39,8 +38,32 @@ def validate_bundle(bundle):
         raise ValueError('coordinated bundle code snapshots differ')
     claims=report.get('geometry_validated') or report.get('status')=='SPATIOTEMPORAL_VALIDATED' or report.get('execution_profile')=='SPATIOTEMPORAL_VALIDATED'
     if claims and not report.get('executable'):raise ValueError('inconsistent coordinated certificate')
-    if report.get('executable'):
-        regenerated=verify_bundle(instance,plan,trajectories,code_snapshot=trace['code_snapshot'])
-        if not regenerated['report']['executable'] or digest(regenerated['trace'])!=digest(trace):
-            raise ValueError('coordinated bundle cannot reproduce executable certificate')
+    return instance
+
+
+def _reproduce(bundle, instance):
+    trace = bundle['trace']
+    regenerated = verify_bundle(
+        instance, bundle['plan'], bundle['trajectories'],
+        code_snapshot=trace['code_snapshot'],
+    )
+    if not regenerated['report']['executable'] or digest(regenerated['trace']) != digest(trace):
+        raise ValueError('coordinated bundle cannot reproduce executable certificate')
+    return regenerated
+
+
+def reproduce_executable_bundle(bundle):
+    """Authenticate saved links and reproduce one executable, identical trace.
+
+    This always replays the plan, including when the saved report does not
+    claim executability. Consumers use the regenerated validation report.
+    """
+    return _reproduce(bundle, _linked_instance(bundle))
+
+
+def validate_bundle(bundle):
+    """Authenticate saved relationships and independently reproduce positives."""
+    instance = _linked_instance(bundle)
+    if bundle['report'].get('executable'):
+        _reproduce(bundle, instance)
     return instance

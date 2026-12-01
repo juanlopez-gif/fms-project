@@ -95,6 +95,69 @@ def test_cache_invalidated_by_all_geometry_units_poses_and_profile():
     g=build_graph(i,v);g['nodes'].clear()
     assert build_graph(i,v)['nodes'] # caller cannot poison cache
 
+def test_geometry_cache_reuses_demand_changes_and_keeps_remaining_budget(monkeypatch):
+    from fms.routing import graph
+
+    instance = cell()
+    graph.clear_cache()
+    original = build_graph(instance, instance.vehicles[0])
+    assert original['status'] == 'OK'
+    changed = instance.model_copy(deep=True)
+    changed.jobs[0].release += 1.
+    changed.jobs[0].operations[0].alternatives[0].duration += 1.
+    changed.solver_config.random_seed += 1
+    changed.spatial_config.max_search_seconds += 1.
+    calls = []
+    real_segment_free = graph.segment_free
+
+    def counted(*args):
+        calls.append(1)
+        return real_segment_free(*args)
+
+    monkeypatch.setattr(graph, 'segment_free', counted)
+    reused = build_graph(changed, changed.vehicles[0])
+    assert reused == original and not calls
+    assert build_graph(changed, changed.vehicles[0], use_cache=False) == original
+    assert calls
+
+    budget = changed.spatial_config.max_search_seconds
+    changed.spatial_config.max_search_seconds = 0.
+    assert build_graph(changed, changed.vehicles[0])['status'] == 'BUDGET_EXHAUSTED'
+    changed.spatial_config.max_search_seconds = budget
+    assert build_graph(changed, changed.vehicles[0]) == original
+    changed.spatial_config.max_nodes = 1
+    assert build_graph(changed, changed.vehicles[0])['status'] == 'BUDGET_EXHAUSTED'
+
+
+@pytest.mark.parametrize('change', ['order', 'obstacle', 'dock_pose', 'parking_footprint',
+    'terminal_policy', 'body_footprint', 'tolerance', 'connectivity', 'wait', 'initial_pose'])
+def test_graph_key_tracks_determinism_and_admissibility(change):
+    instance = cell()
+    vehicle = instance.vehicles[0]
+    key = cache_key(instance, vehicle)
+    if change == 'order':
+        instance.docks = list(reversed(instance.docks))
+    elif change == 'obstacle':
+        instance.obstacles = [Obstacle(id='new_block', minimum=[1., 2.], maximum=[2., 3.])]
+    elif change == 'dock_pose':
+        instance.docks[0].yaw = 0.3
+    elif change == 'parking_footprint':
+        instance.parking_slots[0].radius *= 0.9
+    elif change == 'terminal_policy':
+        vehicle.terminal_parking_id = None if vehicle.terminal_parking_id else instance.parking_slots[-1].id
+    elif change == 'body_footprint':
+        instance.buffers[0].radius += 0.01
+    elif change == 'tolerance':
+        instance.spatial_config.tolerance *= 2
+    elif change == 'connectivity':
+        instance.spatial_config.connectivity = 4 if instance.spatial_config.connectivity == 8 else 8
+    elif change == 'wait':
+        instance.spatial_config.allow_wait = not instance.spatial_config.allow_wait
+    else:
+        vehicle.initial_position = [1.13, 1.17]
+    assert cache_key(instance, vehicle) != key
+
+
 def test_new_defaults_preserve_existing_instance_hash():
     import json
     i=load_instance(ROOT/'instances/tiny/p3_single.yaml')

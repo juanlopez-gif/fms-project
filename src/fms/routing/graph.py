@@ -7,10 +7,36 @@ import time
 from fms.routing.geometry import segment_free, geometry_issues
 
 _CACHE={}
+_GRAPH_CACHE_VERSION = 'disk-lattice-v2'
 
-def cache_key(instance,vehicle):
-    data=dict(version='disk-lattice-v1',instance=instance.model_dump(),vehicle=vehicle.model_dump())
-    return hashlib.sha256(json.dumps(data,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+def cache_key(instance, vehicle):
+    """Identity of the static graph, excluding demand and time budgets.
+
+    Ordered lists preserve lattice/connector insertion and traversal order.
+    Geometry prechecks use solid and obstacle IDs for diagnostics and the
+    terminal parking footprint. Keep profile, yaw and unit provenance on
+    these graphs as they also feed the orientation-state model.
+    """
+    config = instance.spatial_config.model_dump(exclude={'max_search_seconds'})
+    data = {
+        'version': _GRAPH_CACHE_VERSION,
+        'instance_schema_version': instance.schema_version,
+        'layout': instance.layout.model_dump(),
+        'obstacles': [obstacle.model_dump() for obstacle in instance.obstacles],
+        'solids': [
+            {'id': solid.id, 'position': solid.position, 'radius': solid.radius}
+            for solid in [*instance.machines, *instance.arms, *instance.buffers]
+        ],
+        'docks': [dock.model_dump() for dock in instance.docks],
+        'parking': [parking.model_dump() for parking in instance.parking_slots],
+        'vehicle': vehicle.model_dump(exclude={
+            'availability', 'initial_load', 'compatible_load_classes',
+        }),
+        'time_unit': instance.time_unit.model_dump(),
+        'discretization': config,
+    }
+    encoded = json.dumps(data, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
+    return hashlib.sha256(encoded).hexdigest()
 
 def endpoint_positions(instance,vehicle):
     points={'initial:'+vehicle.id:list(vehicle.initial_position)}

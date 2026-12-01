@@ -153,17 +153,47 @@ def write_envelope(directory, key, envelope, *, synchronize_bundle=False):
     (directory / (key + '.json')).write_text(json.dumps(envelope))
 
 
-def test_valid_cached_evidence_is_replayed_and_physical_metrics_recomputed(positive_cache, tmp_path):
+def test_valid_cached_evidence_is_replayed_and_physical_metrics_recomputed(
+        positive_cache, tmp_path, monkeypatch):
+    from fms.simulation import spacetime_replay
+
     instance, code, key, envelope = positive_cache
     envelope = deepcopy(envelope)
     envelope['payload']['receipt']['objective'] = -100
     envelope['payload']['receipt']['movement'] = -100
     envelope['payload_hash'] = cache.digest(envelope['payload'])
     write_envelope(tmp_path, key, envelope)
+    replays = []
+    original = spacetime_replay.replay
+
+    def track_replay(*args, **kwargs):
+        replays.append(1)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(spacetime_replay, 'replay', track_replay)
     loaded = cache.load(tmp_path, key, instance, code)
     assert loaded is not None
+    assert len(replays) == 1
+    assert loaded['bundle']['trace'] == envelope['payload']['bundle']['trace']
     assert loaded['metrics']['makespan'] == 12
     assert loaded['metrics']['loaded_movement'] + loaded['metrics']['empty_movement'] == 4
+
+
+@pytest.mark.parametrize('claimed_executable', [True, False])
+def test_rehashed_but_different_trace_misses_cache(positive_cache, tmp_path, claimed_executable):
+    instance, code, key, original = positive_cache
+    envelope = deepcopy(original)
+    bundle = envelope['payload']['bundle']
+    bundle['trace']['events'][0]['action_id'] = 'forged'
+    trace_hash = cache.digest(bundle['trace'])
+    bundle['trajectories']['trace_hash'] = trace_hash
+    bundle['report'].update(trace_hash=trace_hash, executable=claimed_executable)
+    if not claimed_executable:
+        bundle['report'].update(status='SPATIAL_INVALID', geometry_validated=False,
+                                execution_profile='TEMPORAL_RELAXATION')
+    envelope['payload_hash'] = cache.digest(envelope['payload'])
+    write_envelope(tmp_path, key, envelope, synchronize_bundle=True)
+    assert cache.load(tmp_path, key, instance, code) is None
 
 
 @pytest.mark.parametrize('rehash', [False, True])
