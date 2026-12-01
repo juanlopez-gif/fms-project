@@ -5,7 +5,7 @@ from pathlib import Path
 from fms.domain.spatial_solution import SpatialSolution
 from fms.domain.spatial import Trajectories
 from fms.domain.trace import SimulationTrace
-from fms.simulation.spacetime_replay import validate_bundle, verify_bundle
+from fms.simulation.spacetime_replay import reproduce_executable_bundle
 from fms.visualization.metrics import bundle_metrics
 from fms.orchestration.state import atomic_json
 
@@ -51,10 +51,10 @@ def load(cache_dir,key,instance,code_snapshot):
         if artifacts['bundle']!=bundle or artifacts['plan']!=bundle['plan']:return None
         if plan.instance_hash!=instance.content_hash() or plan.code_snapshot!=code_snapshot:return None
         if bundle['instance']!=instance.model_dump():return None
-        validate_bundle(bundle)
-        # Never let a saved false boolean bypass checking; re-run unconditionally.
-        regenerated=verify_bundle(instance,plan,bundle['trajectories'],code_snapshot=code_snapshot)
-        if not regenerated['report']['executable']:return None
+        # Check identities and regenerate the trace in one pass regardless of
+        # saved flags. The replay must use the requested code snapshot.
+        if bundle['trace'].get('code_snapshot') != code_snapshot:return None
+        regenerated = reproduce_executable_bundle(bundle)
         metrics=bundle_metrics(regenerated)
         if artifacts['metrics']!=metrics:return None
         if metrics['makespan']!=plan.objective or metrics['loaded_movement']+metrics['empty_movement']!=plan.movement_objective:return None

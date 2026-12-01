@@ -30,7 +30,7 @@ def validate_layout(instance):
         for endpoint in [*instance.docks,*instance.parking_slots]:
             if not segment_free(instance,v,endpoint.position,endpoint.position):fail('ENDPOINT_BLOCKED',v.id+'/'+endpoint.id)
         if reasons:continue
-        graph=build_graph(instance,v,use_cache=False);graphs[v.id]=graph
+        graph=build_graph(instance,v);graphs[v.id]=graph
         if graph['status']=='BUDGET_EXHAUSTED':unknown=True;fail('GRAPH_BUDGET',v.id);continue
         if graph['status']!='OK':fail('GRAPH_INVALID',v.id+': '+str(graph['diagnostics']));continue
         if graph['blocked_endpoints']:fail('ENDPOINT_BLOCKED',v.id+': '+str(graph['blocked_endpoints']));continue

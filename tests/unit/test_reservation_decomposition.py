@@ -1,6 +1,7 @@
 """Regression evidence for continuous reservations and serial refinement."""
 import json
 from pathlib import Path
+import random
 
 from fms.domain.schemas import Instance, load_instance
 from fms.routing.reservations import swept_distance, stationary, ReservationTable, route
@@ -43,6 +44,53 @@ def test_reservation_blocks_stationary_wait_and_turn():
     table=ReservationTable(instance,[parked])
     for kind in ['WAIT','TURN']:
         assert not table.clear([stationary(a.id,[3,3],0,1,2,kind=kind)])
+
+
+def test_reservation_index_matches_linear_sweep_in_order_after_append():
+    instance = load_instance('instances/demo/cell.yaml')
+    active, other, extra = instance.vehicles[:3]
+    rng = random.Random(713)
+    # A long dwell interleaved with short moving segments exercises the
+    # prefix with a larger end than its successors.
+    reservations = [
+        stationary(other.id, [1., 1.], 0., 0., 120., action_id='parked'),
+        stationary(extra.id, [1., 1.], 0., 20., 24., action_id='closed_endpoint'),
+    ]
+    for i in range(70):
+        start = rng.randrange(1, 120) / 2
+        xy = [rng.uniform(0., 3.), rng.uniform(0., 3.)]
+        end_xy = [rng.uniform(0., 3.), rng.uniform(0., 3.)]
+        record = stationary(
+            rng.choice([active.id, other.id, extra.id]), xy, 0.,
+            start, start + rng.randrange(0, 10) / 2, action_id=str(i),
+        )
+        record.update(type='EMPTY_MOVE', end_position=end_xy)
+        reservations.append(record)
+    table = ReservationTable(instance, reservations[:33])
+    assert table.conflicts(stationary(active.id, [1., 1.], 0., 24., 24.))[:2] == reservations[:2]
+    assert 'closed_endpoint' not in [
+        s['action_id'] for s in table.conflicts(stationary(active.id, [1., 1.], 0., 24.001, 24.5))
+    ]
+    table.reserve(iter(reservations[33:]))
+    for i in range(151):
+        t = i / 2
+        query = stationary(active.id, [0.8, 1.], 0., t, t + 1.25)
+        query.update(type='EMPTY_MOVE', end_position=[1.2, 1.])
+        expected = [
+            s for s in reservations if s['vehicle_id'] != active.id
+            and swept_distance(query, s) <=
+            table.radii[active.id] + table.radii[s['vehicle_id']] + table.tolerance
+        ]
+        assert table.conflicts(query) == expected
+
+    # The index owns timing records across additions and lookups.
+    query = stationary(active.id, [1., 1.], 0., 60., 60.)
+    reservations[0]['end'] = 5.
+    reservations[0]['start_position'][0] = 50.
+    table.segments[0]['end'] = 4.
+    table.conflicts(query)[0]['end'] = 3.
+    assert table.conflicts(query)[0]['action_id'] == 'parked'
+    assert table.conflicts(query)[0]['end'] == 120.
 
 
 def test_space_time_search_waits_for_moving_obstruction():

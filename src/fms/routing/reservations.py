@@ -3,6 +3,7 @@
 A failed search is evidence about this search budget/discretization only. Closed
 interval contact is rejected, including contact at shared temporal boundaries.
 """
+from bisect import bisect_left, bisect_right
 import heapq
 import math
 import time
@@ -37,22 +38,69 @@ def swept_distance(a, b):
 
 
 class ReservationTable:
+    """Owned reservations, indexed lazily when a route starts querying them."""
+
     def __init__(self, instance, segments=()):
         self.radii = {v.id:v.profile.radius+v.profile.margin for v in instance.vehicles}
         self.tolerance = max(1e-8, instance.spatial_config.tolerance)
-        self.segments = [dict(s) for s in segments]
+        self._segments = []
+        self._index = None
+        self.reserve(segments)
+
+    @staticmethod
+    def _copy(segment):
+        # The index cannot be invalidated by editing input or returned records.
+        return {key: value.copy() if isinstance(value, list) else value
+                for key, value in segment.items()}
+
+    @property
+    def segments(self):
+        """Return a snapshot. Extend the table with reserve()."""
+        return [self._copy(segment) for segment in self._segments]
+
+    def _build_index(self):
+        groups = {}
+        for ordinal, segment in enumerate(self._segments):
+            groups.setdefault(segment['vehicle_id'], []).append((ordinal, segment))
+        index = {}
+        for vehicle, rows in groups.items():
+            rows.sort(key=lambda row: row[1]['start'])
+            starts = []
+            max_ends = []
+            furthest_end = -math.inf
+            for _, segment in rows:
+                starts.append(segment['start'])
+                furthest_end = max(furthest_end, segment['end'])
+                max_ends.append(furthest_end)
+            index[vehicle] = (starts, max_ends, rows)
+        self._index = index
 
     def conflicts(self, candidate):
-        return [other for other in self.segments
-                if other['vehicle_id'] != candidate['vehicle_id']
-                and swept_distance(candidate,other) <= self.radii[candidate['vehicle_id']]
-                    + self.radii[other['vehicle_id']] + self.tolerance]
+        if self._index is None:
+            self._build_index()
+        start, end = candidate['start'], candidate['end']
+        radius = self.radii[candidate['vehicle_id']]
+        conflicts = []
+        for vehicle, (starts, max_ends, rows) in self._index.items():
+            if vehicle == candidate['vehicle_id']:
+                continue
+            threshold = radius + self.radii[vehicle] + self.tolerance
+            # Sweep tests use closed intervals: touching endpoints survive.
+            first = bisect_left(max_ends, start)
+            stop = bisect_right(starts, end)
+            for ordinal, other in rows[first:stop]:
+                if other['end'] >= start and swept_distance(candidate, other) <= threshold:
+                    conflicts.append((ordinal, other))
+        # Route diagnostics and tie handling retain original insertion order.
+        conflicts.sort(key=lambda row: row[0])
+        return [self._copy(segment) for _, segment in conflicts]
 
     def clear(self, candidates):
         return all(not self.conflicts(s) for s in candidates)
 
     def reserve(self, segments):
-        self.segments.extend(dict(s) for s in segments)
+        self._index = None
+        self._segments.extend(self._copy(segment) for segment in segments)
 
 
 def route(instance, vehicle, origin, destination, *, reservations=None,
