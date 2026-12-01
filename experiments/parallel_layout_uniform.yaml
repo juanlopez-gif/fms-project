@@ -1,0 +1,56 @@
+schema_version: '1'
+scenarios:
+- id: design
+  instance: instances/tiny/parallel_two_jobs.json
+- id: layout_heldout
+  instance: instances/tiny/parallel_two_jobs_heldout.json
+design_scenario_ids:
+- design
+evaluation_scenario_ids:
+- layout_heldout
+candidates:
+- id: left
+  machine_positions:
+    M1:
+    - 2.5
+    - 7.0
+  arm_positions:
+    R1:
+    - 2.5
+    - 6.3
+- id: center
+  machine_positions:
+    M1:
+    - 3.0
+    - 7.0
+  arm_positions:
+    R1:
+    - 3.0
+    - 6.3
+- id: right
+  machine_positions:
+    M1:
+    - 3.5
+    - 7.0
+  arm_positions:
+    R1:
+    - 3.5
+    - 6.3
+evaluator:
+  profile: spatial-parallel
+  solver_seconds: 15.0
+  routing_seconds: 15.0
+  max_iterations: 4
+  workers: 1
+  seed: 0
+search:
+  method: enumeration
+  max_evaluations: 3
+  seed: 0
+evaluation_evaluator:
+  profile: spatial-parallel
+  solver_seconds: 15.0
+  routing_seconds: 15.0
+  max_iterations: 4
+  workers: 1
+  seed: 0

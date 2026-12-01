@@ -37,12 +37,14 @@ def main(argv=None):
     validate = commands.add_parser("validate-instance")
     validate.add_argument("--instance", type=Path, required=True)
     solve_parser = commands.add_parser("solve")
-    solve_parser.add_argument("--profile", choices=["auto", "processing", "handling", "fleet", "spatial-reference", "spatial-decomposed"], default="auto")
+    solve_parser.add_argument("--profile", choices=["auto", "processing", "handling", "fleet", "spatial-reference", "spatial-decomposed", "spatial-parallel"], default="auto")
     solve_parser.add_argument("--instance", type=Path, required=True)
     solve_parser.add_argument("--out", type=Path, required=True)
     solve_parser.add_argument("--graphs", type=Path, help="JSON mapping vehicle ID to explicit P5 finite graph")
     solve_parser.add_argument("--routing-seconds", type=float, default=None)
     solve_parser.add_argument("--max-iterations", type=int, default=3)
+    solve_parser.add_argument("--retiming-only", action="store_true", help="omit route and assignment neighborhoods in spatial-parallel")
+    solve_parser.add_argument("--bound-seconds", type=float, default=0.0, help="optional additional CP time for the global makespan relaxation in spatial-parallel")
     verify_parser = commands.add_parser("verify")
     verify_parser.add_argument("--instance", type=Path, required=True)
     verify_parser.add_argument("--plan", type=Path, required=True)
@@ -258,17 +260,31 @@ def main(argv=None):
             from fms.scheduling.model_builder import solve
             instance = load_instance(args.instance)
             if args.profile == 'auto':args.profile=instance.default_solver_profile
+            from math import isfinite
+            if not isfinite(args.bound_seconds) or args.bound_seconds < 0:
+                raise ValueError('bound-seconds must be finite and nonnegative')
+            if args.profile != 'spatial-parallel' and (args.retiming_only or args.bound_seconds):
+                raise ValueError('retiming-only and bound-seconds apply to spatial-parallel')
             if args.profile.startswith('spatial-'):
                 from fms.routing.spacetime_model import solve as solve_reference
                 from fms.routing.decomposed import solve as solve_decomposed
                 from fms.simulation.spacetime_replay import verify_bundle
                 from fms.visualization.spatial import export_spatial
                 from fms.visualization.metrics import metrics, bundle_metrics
-                if args.routing_seconds is not None and args.routing_seconds < 0:raise ValueError('routing-seconds must be nonnegative')
+                if args.routing_seconds is not None and (not isfinite(args.routing_seconds) or args.routing_seconds < 0):
+                    raise ValueError('routing-seconds must be finite and nonnegative')
                 if args.max_iterations < 1:raise ValueError('max-iterations must be positive')
                 if args.profile == 'spatial-reference':
                     graphs=_read_object(args.graphs, 'graphs') if args.graphs else None
                     plan=solve_reference(instance,root=args.root,graphs=graphs,max_build_seconds=args.routing_seconds)
+                elif args.profile == 'spatial-parallel':
+                    from fms.routing.parallel import solve as solve_parallel
+                    if args.graphs:
+                        raise ValueError('--graphs applies to spatial-reference')
+                    plan = solve_parallel(
+                        instance, root=args.root, max_seconds=args.routing_seconds,
+                        max_iterations=args.max_iterations, neighborhoods=not args.retiming_only,
+                    )
                 else:
                     if args.graphs:raise ValueError('--graphs applies to spatial-reference')
                     plan=solve_decomposed(instance,root=args.root,max_seconds=args.routing_seconds,max_iterations=args.max_iterations)
@@ -281,6 +297,16 @@ def main(argv=None):
                     atomic_json(args.out / 'metrics.json',bundle_metrics(bundle))
                     export_spatial(instance,bundle['trajectories'],bundle['trace'],bundle['report'],args.out)
                     executable=bundle['report']['executable']
+                if args.profile == 'spatial-parallel':
+                    from fms.routing.parallel_bounds import analytic_bound, gap_against_validated_makespan, relaxation_bound
+                    bound = (relaxation_bound(instance, root=args.root, max_seconds=args.bound_seconds,
+                                              code_snapshot=plan.code_snapshot) if args.bound_seconds
+                             else analytic_bound(instance, code_snapshot=plan.code_snapshot))
+                    gap = gap_against_validated_makespan(instance, bound, plan.objective) if executable else None
+                    atomic_json(args.out / 'makespan_certificate.json', {
+                        'lower_bound': bound, 'gap': gap,
+                        'plan_hash': bundle['report']['plan_hash'] if executable else None,
+                    })
                 print(json.dumps(dict(status=plan.status,objective=plan.objective,best_bound=plan.best_bound,movement_objective=plan.movement_objective,profile=plan.model_profile,method=plan.method,executable=executable,plan=str(args.out / 'plan.json')),indent=2))
                 return 0 if executable else 5 if plan.status=='MODEL_INVALID' else 4
             selected_solve = solve_fleet if args.profile == "fleet" else solve_handling if args.profile == "handling" else solve

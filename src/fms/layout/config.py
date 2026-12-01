@@ -13,12 +13,27 @@ class Scenario(StrictModel):
 
 
 class EvaluatorConfig(StrictModel):
-    profile: Literal['spatial-reference','spatial-decomposed']='spatial-reference'
+    profile: Literal['spatial-reference','spatial-decomposed','spatial-parallel']='spatial-reference'
     solver_seconds: Positive=2.0
     routing_seconds: Nonnegative=2.0
     max_iterations: Annotated[int,Field(ge=1)]=3
     workers: Annotated[int,Field(ge=1)]=1
     seed: Annotated[int,Field(ge=0,le=2147483647)]=0
+    bound_seconds: Nonnegative=0.0
+
+    @model_validator(mode='after')
+    def bound_profile(self):
+        if self.bound_seconds and self.profile != 'spatial-parallel':
+            raise ValueError('bound_seconds requires the spatial-parallel evaluator')
+        return self
+
+
+class RefinementConfig(StrictModel):
+    """A second pass over at most this many surviving layout candidates."""
+    max_finalists: Annotated[int, Field(ge=1)]
+    routing_seconds: Positive
+    solver_seconds: Positive
+    max_iterations: Annotated[int, Field(ge=1)]=3
 
 
 class SearchConfig(StrictModel):
@@ -27,6 +42,7 @@ class SearchConfig(StrictModel):
     seed: Annotated[int,Field(ge=0)]=0
     start_candidate_id: str | None=None
     neighbor_count: Annotated[int,Field(ge=1)]=2
+    refinement: RefinementConfig | None = None
 
 
 class LayoutConfig(StrictModel):
@@ -37,6 +53,7 @@ class LayoutConfig(StrictModel):
     candidates: Annotated[list[LayoutCandidate],Field(min_length=1)]
     search: SearchConfig=Field(default_factory=SearchConfig)
     evaluator: EvaluatorConfig=Field(default_factory=EvaluatorConfig)
+    evaluation_evaluator: EvaluatorConfig | None = None
 
     @model_validator(mode='after')
     def partitions(self):
@@ -48,6 +65,19 @@ class LayoutConfig(StrictModel):
         if set(design+heldout)!=set(ids):raise ValueError('scenario partitions must exactly cover scenarios')
         if self.search.start_candidate_id is not None and self.search.start_candidate_id not in cids:raise ValueError('unknown start candidate')
         if self.search.method=='enumeration' and self.search.max_evaluations<len(cids):raise ValueError('enumeration budget must cover every candidate')
+        if self.evaluation_evaluator is not None:
+            fields = ('profile', 'workers', 'seed')
+            if any(getattr(self.evaluation_evaluator, field) != getattr(self.evaluator, field)
+                   for field in fields):
+                raise ValueError('held-out evaluation changes only the search budget')
+        refinement = self.search.refinement
+        if refinement is not None:
+            if self.evaluator.profile != 'spatial-parallel':
+                raise ValueError('layout refinement requires spatial-parallel')
+            if (refinement.routing_seconds < self.evaluator.routing_seconds
+                    or refinement.solver_seconds < self.evaluator.solver_seconds
+                    or refinement.max_iterations < self.evaluator.max_iterations):
+                raise ValueError('refinement must preserve or increase per-run limits')
         return self
 
 

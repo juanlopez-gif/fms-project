@@ -35,6 +35,12 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
             operational_optimal=plan.lexicographic_optimal,primary_optimal=plan.status=='OPTIMAL',solver_status=plan.status,
             method=plan.method,metrics=metrics,best_bound=plan.best_bound,gap=plan.gap,
             optimization_passes=[p.model_dump() for p in plan.optimization_passes])
+        if config.profile == 'spatial-parallel':
+            from fms.routing.parallel_bounds import gap_against_validated_makespan
+            receipt['makespan_certificate'] = gap_against_validated_makespan(
+                instance, receipt['makespan_lower_bound'], metrics['makespan'],
+            )
+            receipt['incumbent_history'] = plan.metadata.get('incumbent_history', [])
         evidence_dir=cache_dir/'evidence'/key
         for name,value in [('plan',plan.model_dump()),('bundle',bundle),('metrics',metrics)]:
             path=evidence_dir/(name+'.json');atomic_json(path,value)
@@ -43,6 +49,9 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
     receipt['geometry']=dict(geometry);receipt['geometry'].pop('graphs')
     if geometry['status']!='VALID':
         receipt.update(status=geometry['status'],reasons=geometry['reasons'],elapsed=time.perf_counter()-started);return receipt
+    if config.profile == 'spatial-parallel':
+        from fms.routing.parallel_bounds import analytic_bound
+        receipt['makespan_lower_bound'] = analytic_bound(instance, code_snapshot=code)
     found=cache.load(cache_dir,key,instance,code)
     if found:
         success(found['plan'],found['bundle'],found['metrics']);receipt['cache_hit']=True
@@ -51,6 +60,17 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
     if config.profile=='spatial-reference':
         from fms.routing.spacetime_model import solve
         plan=solve(instance,code_snapshot=code,root=root,graphs=geometry['graphs'],max_build_seconds=config.routing_seconds)
+    elif config.profile == 'spatial-parallel':
+        from fms.routing.parallel import solve
+        plan = solve(instance, code_snapshot=code, root=root, max_seconds=config.routing_seconds,
+                     max_iterations=config.max_iterations, graphs=geometry['graphs'])
+        if config.bound_seconds:
+            from fms.routing.parallel_bounds import relaxation_bound
+            start_bound = time.perf_counter()
+            receipt['makespan_lower_bound'] = relaxation_bound(
+                instance, root=root, max_seconds=config.bound_seconds, code_snapshot=code,
+            )
+            receipt['bound_wall_seconds'] = time.perf_counter() - start_bound
     else:
         from fms.routing.decomposed import solve
         plan=solve(instance,code_snapshot=code,root=root,max_seconds=config.routing_seconds,max_iterations=config.max_iterations)

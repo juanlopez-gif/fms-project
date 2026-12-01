@@ -1,5 +1,6 @@
 """Finite enumeration and seeded, bounded nearest-neighbour local descent."""
 import csv
+from copy import deepcopy
 import json
 import math
 import random
@@ -53,6 +54,29 @@ def _plot(path,summaries):
     path.write_text(''.join(pieces)+'</svg>')
 
 
+def _score(row):
+    """An unsuccessful run contributes no incumbent, regardless of its cost."""
+    return (row['objective'], row['movement']) if row['status'] == 'FEASIBLE' else None
+
+
+def _primary_lower_sum(rows):
+    bounds = [row.get('makespan_lower_bound') for row in rows]
+    if not bounds or any(
+        not isinstance(bound, dict) or bound.get('scope') != 'validated_spatial_makespan'
+        or type(bound.get('lower_bound_ticks')) is not int or bound['lower_bound_ticks'] < 0
+        or bound.get('instance_hash') != row.get('instance_hash')
+        for bound,row in zip(bounds, rows)
+    ):
+        return None
+    return sum(bound['lower_bound_ticks'] for bound in bounds)
+
+
+def _strictly_dominated(candidate_lower_sum, best_upper_sum):
+    # Equality still admits a better secondary objective or ID tie-break.
+    return (candidate_lower_sum is not None and best_upper_sum is not None
+            and candidate_lower_sum > best_upper_sum)
+
+
 def optimize(config,out,root):
     config=LayoutConfig.model_validate(config) if isinstance(config,dict) else LayoutConfig.model_validate(config.model_dump())
     root=Path(root).resolve();out=Path(out).resolve();out.mkdir(parents=True,exist_ok=True)
@@ -67,23 +91,60 @@ def optimize(config,out,root):
         scenarios={sid:dict(path=str(paths[sid]),sha256=hashes[sid],partition='design' if sid in bases else 'evaluation') for sid in scenarios},
         budget_policy='identical per scenario/candidate preset; each reference solve has at most two solver passes; global ledger may reduce allowance; cache reuse reports original work separately',
         inventory_policy='positions only; fixed IDs/capacities/profiles/jobs within each scenario',status='DESIGN_RUNNING')
+    if config.search.refinement is not None:
+        manifest['budget_policy'] = (
+            'equal base presets, bounded finalist re-evaluation, full incumbent retention, '
+            'strict validated primary domination only, held-out budget configured separately or inherited'
+        )
     atomic_json(out/'manifest.json',manifest)
     design=[];oos=[];summaries=[];visited=set();history=[];cache_dir=out/'cache'
-    def assess(cid):
-        visited.add(cid);candidate=candidates[cid];rows=[]
+    attempts=[];observations={};retained={};deduplicated={}
+
+    def measure(instance, evaluator):
+        key = (instance.content_hash(), digest(evaluator.model_dump()))
+        if key not in deduplicated:
+            result = evaluate(instance, evaluator, root, cache_dir, code_snapshot=code)
+            deduplicated[key] = result
+            return result
+        prior = deduplicated[key]
+        row = deepcopy(prior)
+        row.update(
+            deduplicated=True, original_execution=prior, geometry_runtime=0.0,
+            verification_runtime=0.0, solver_runtime=0.0, build_runtime=0.0,
+            bound_wall_seconds=0.0, elapsed=0.0,
+        )
+        return row
+
+    def assess(cid, evaluator=None, stage='base'):
+        evaluator = evaluator or config.evaluator
+        visited.add(cid);candidate=candidates[cid];rows=[];lower_rows=[]
         for sid in config.design_scenario_ids:
             try:instance=apply_candidate(bases[sid],candidate)
             except ValueError as exc:
                 row=dict(status='INVALID',objective=None,movement=None,operational_optimal=False,reasons=[str(exc)],cache_hit=False,evidence={})
-            else:row=evaluate(instance,config.evaluator,root,cache_dir,code_snapshot=code)
-            row=dict(candidate_id=cid,scenario_id=sid,**row);rows.append(row);design.append(row)
+            else:row=measure(instance,evaluator)
+            row=dict(candidate_id=cid,scenario_id=sid,stage=stage,**row)
+            attempts.append(row)
+            ident=(cid,sid)
+            observations.setdefault(ident,[]).append(row)
+            available=observations[ident]
+            incumbent=[r for r in available if _score(r) is not None]
+            retained[ident]=min(incumbent,key=_score) if incumbent else available[-1]
+            rows.append(retained[ident])
+            bounded=[r for r in available if _primary_lower_sum([r]) is not None]
+            lower_rows.append(max(bounded,key=lambda r:_primary_lower_sum([r])) if bounded else available[-1])
         eligible=all(r['status']=='FEASIBLE' for r in rows)
-        score=[sum(r['objective'] for r in rows)/len(rows),sum(r['movement'] for r in rows)/len(rows)] if eligible else None
-        summary=dict(candidate_id=cid,eligible=eligible,score=score,feasibility_rate=sum(r['status']=='FEASIBLE' for r in rows)/len(rows),
+        score_sum=[sum(r['objective'] for r in rows),sum(r['movement'] for r in rows)] if eligible else None
+        score=[value/len(rows) for value in score_sum] if eligible else None
+        summary=dict(candidate_id=cid,eligible=eligible,score=score,score_sum=score_sum,primary_lower_sum=_primary_lower_sum(lower_rows),
+            feasibility_rate=sum(r['status']=='FEASIBLE' for r in rows)/len(rows),
             statuses={r['scenario_id']:r['status'] for r in rows})
+        summaries[:]=[prior for prior in summaries if prior['candidate_id']!=cid]
         summaries.append(summary)
-        with (out/'candidates.jsonl').open('a') as stream:stream.write(json.dumps(dict(candidate=candidate.model_dump(),**summary),sort_keys=True)+'\n')
+        design[:]=list(retained.values())
+        with (out/'candidates.jsonl').open('a') as stream:stream.write(json.dumps(dict(candidate=candidate.model_dump(),stage=stage,**summary),sort_keys=True)+'\n')
         atomic_json(out/'design_results.json',design)
+        atomic_json(out/'design_attempts.json',attempts)
         return summary
     # Deterministic overwrite avoids mixing an interrupted/previous run's rows.
     (out/'candidates.jsonl').write_text('')
@@ -107,8 +168,41 @@ def optimize(config,out,root):
             better=min(improving,key=lambda r:(r['score'],r['candidate_id']))
             history.append(dict(current=current,next=better['candidate_id'],neighbors=pending,reason='IMPROVEMENT'))
             current=better['candidate_id'];incumbent=better
+    refinement=config.search.refinement
+    if refinement is not None:
+        extra=config.evaluator.model_copy(update=refinement.model_dump(exclude={'max_finalists'}))
+        progressed=set()
+        refined=0
+        while refined<refinement.max_finalists:
+            upper=min((s['score_sum'][0] for s in summaries if s['eligible']),default=None)
+            pending=[]
+            for summary in summaries:
+                cid=summary['candidate_id']
+                if cid in progressed:
+                    continue
+                lower=summary['primary_lower_sum']
+                if _strictly_dominated(lower, upper):
+                    history.append(dict(candidate_id=cid,reason='STRICT_PRIMARY_BOUND',
+                                        primary_lower_sum=lower,best_primary_upper_sum=upper))
+                    progressed.add(cid)
+                else:
+                    pending.append(summary)
+            if not pending:
+                break
+            # An unknown lower bound remains open. Compare complete primary
+            # bounds first when several contenders are available.
+            choice=min(pending,key=lambda s:(
+                s['primary_lower_sum'] is not None, s['primary_lower_sum'] or 0,
+                s['score_sum'] or [math.inf,math.inf], s['candidate_id'],
+            ))
+            cid=choice['candidate_id']
+            updated=assess(cid,extra,'refinement')
+            progressed.add(cid)
+            refined+=1
+            history.append(dict(candidate_id=cid,reason='REFINED',budget=extra.model_dump(),
+                                before=choice['score'],retained=updated['score']))
     eligible=[s for s in summaries if s['eligible']]
-    best=min(eligible,key=lambda s:(s['score'],s['candidate_id'])) if eligible else None
+    best=min(eligible,key=lambda s:(s['score_sum'],s['candidate_id'])) if eligible else None
     # Invalid preflight is an exclusion under declared admissibility. Operational
     # INVALID/UNKNOWN cannot prove that an unobserved incumbent would be worse.
     def resolved(row):
@@ -118,6 +212,20 @@ def optimize(config,out,root):
     certificate=dict(kind=kind,all_candidates_evaluated=len(visited)==len(candidates),candidate_count=len(candidates),evaluated_count=len(visited),
         scope='declared finite candidate set, admissibility, scenario average, finite graph/orientations/horizon; no continuous global optimum',
         global_continuous_optimum=False)
+    if config.evaluator.profile=='spatial-parallel':
+        competitive=[s['candidate_id'] for s in summaries if best is None or
+                     not _strictly_dominated(s['primary_lower_sum'],best['score_sum'][0])]
+        certificate['uncertainty']=dict(
+            competitive_candidates=sorted(competitive), unvisited_candidates=sorted(set(candidates)-visited),
+            primary_unit='sum of design makespans in ticks',
+            intervals=[dict(candidate_id=s['candidate_id'],lower=s['primary_lower_sum'],
+                            upper=s['score_sum'][0] if s['eligible'] else None) for s in summaries],
+        )
+        certificate['finite_primary_proven'] = (
+            best is not None and len(visited)==len(candidates)
+            and all(s['primary_lower_sum'] is not None and s['primary_lower_sum']>=best['score_sum'][0]
+                    for s in summaries)
+        )
     selected=dict(schema_version='1',selected_candidate_id=best['candidate_id'] if best else None,candidate=candidates[best['candidate_id']].model_dump() if best else None,
         score=best['score'] if best else None,selection_status='SELECTED' if best else 'NO_ELIGIBLE_LAYOUT',certificate=certificate,
         design_scenario_ids=config.design_scenario_ids,design_results_hash=digest(design),code_snapshot=code,config_hash=manifest['config_hash'])
@@ -126,21 +234,22 @@ def optimize(config,out,root):
     # in any ranking or subsequent candidate proposal.
     manifest.update(status='SELECTION_FROZEN',selection_hash=selection_hash);atomic_json(out/'manifest.json',manifest)
     if best:
+        heldout_evaluator=config.evaluation_evaluator or config.evaluator
         for sid in config.evaluation_scenario_ids:
             if hashlib.sha256(paths[sid].read_bytes()).hexdigest()!=hashes[sid]:raise ValueError('held-out input changed after selection freeze')
             base=load_instance(paths[sid])
             try:instance=apply_candidate(base,candidates[best['candidate_id']])
             except ValueError as exc:row=dict(status='INVALID',objective=None,movement=None,operational_optimal=False,reasons=[str(exc)],cache_hit=False,evidence={})
-            else:row=evaluate(instance,config.evaluator,root,cache_dir,code_snapshot=code)
+            else:row=evaluate(instance,heldout_evaluator,root,cache_dir,code_snapshot=code)
             oos.append(dict(candidate_id=best['candidate_id'],scenario_id=sid,selection_hash=selection_hash,**row))
     if digest(json.loads((out/'selected_layout.json').read_text()))!=selection_hash:raise ValueError('selection changed during held-out evaluation')
     exclusions=[dict(candidate_id=r['candidate_id'],scenario_id=r['scenario_id'],status=r['status'],reasons=r.get('reasons',[])) for r in design if r['status']!='FEASIBLE']
-    for name,value in [('oos_results',oos),('exclusions',exclusions),('search_history',history),('evaluation_receipts',design+oos)]:atomic_json(out/(name+'.json'),value)
+    for name,value in [('oos_results',oos),('exclusions',exclusions),('search_history',history),('evaluation_receipts',attempts+oos)]:atomic_json(out/(name+'.json'),value)
     _table(out/'design_results.csv',design);_table(out/'oos_results.csv',oos)
     _plot(out/'design_scores.svg',summaries)
     result=dict(selected_candidate_id=selected['selected_candidate_id'],selection_status=selected['selection_status'],certificate=certificate,design_results=design,oos_results=oos,
         summaries=summaries,selection_hash=selection_hash,search_history=history)
     atomic_json(out/'results.json',result)
-    manifest.update(status='FINISHED',artifacts={name:hashlib.sha256((out/name).read_bytes()).hexdigest() for name in ['selected_layout.json','design_results.json','oos_results.json','design_results.csv','oos_results.csv','candidates.jsonl','exclusions.json','search_history.json','evaluation_receipts.json','results.json','design_scores.svg']})
+    manifest.update(status='FINISHED',artifacts={name:hashlib.sha256((out/name).read_bytes()).hexdigest() for name in ['selected_layout.json','design_results.json','design_attempts.json','oos_results.json','design_results.csv','oos_results.csv','candidates.jsonl','exclusions.json','search_history.json','evaluation_receipts.json','results.json','design_scores.svg']})
     atomic_json(out/'manifest.json',manifest)
     return result
