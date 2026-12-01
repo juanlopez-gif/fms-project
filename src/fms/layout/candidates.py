@@ -30,6 +30,18 @@ def invariant_data(instance):
     return data
 
 
+def scenario_identity(instance):
+    """Compare physical scenario data independently of names and search budgets."""
+    from fms.layout.cache import digest
+
+    data = instance.model_dump(mode='json')
+    for key in ('instance_id', 'solver_config', 'seeds', 'default_solver_profile'):
+        data.pop(key)
+    for key in ('max_search_seconds', 'max_nodes'):
+        data['spatial_config'].pop(key)
+    return digest(data)
+
+
 def apply_candidate(base, candidate):
     base=Instance.model_validate(base.model_dump())
     candidate=LayoutCandidate.model_validate(candidate) if isinstance(candidate,dict) else candidate

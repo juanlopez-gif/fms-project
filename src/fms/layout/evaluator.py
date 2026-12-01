@@ -26,9 +26,11 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
     code=code_snapshot or snapshot(root.resolve());key=cache.cache_key(original,config,code)
     instance=configured_instance(original,config)
     started=time.perf_counter()
+    cpu_started=time.process_time()
     receipt=dict(status='UNKNOWN',objective=None,movement=None,operational_optimal=False,primary_optimal=False,
         instance_hash=instance.content_hash(),input_instance_hash=original.content_hash(),cache_key=key,cache_hit=False,code_snapshot=code,
         budget=config.model_dump(),solver_runtime=0.,build_runtime=0.,geometry_runtime=0.,verification_runtime=0.,
+        planning_wall_seconds=0.,bound_wall_seconds=0.,bound_solver_seconds=0.,cache_lookup_wall_seconds=0.,
         elapsed=0.,reasons=[],evidence={},metrics=None,scope='finite graph/horizon simulated operation')
     def success(plan,bundle,metrics):
         receipt.update(status='FEASIBLE',objective=metrics['makespan'],movement=metrics['loaded_movement']+metrics['empty_movement'],
@@ -40,7 +42,12 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
             receipt['makespan_certificate'] = gap_against_validated_makespan(
                 instance, receipt['makespan_lower_bound'], metrics['makespan'],
             )
+            if 'additional_relaxation' in receipt:
+                receipt['additional_relaxation_gap'] = gap_against_validated_makespan(
+                    instance, receipt['additional_relaxation'], metrics['makespan'],
+                )
             receipt['incumbent_history'] = plan.metadata.get('incumbent_history', [])
+        receipt['cpu_seconds'] = time.process_time()-cpu_started
         evidence_dir=cache_dir/'evidence'/key
         for name,value in [('plan',plan.model_dump()),('bundle',bundle),('metrics',metrics)]:
             path=evidence_dir/(name+'.json');atomic_json(path,value)
@@ -52,11 +59,14 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
     if config.profile == 'spatial-parallel':
         from fms.routing.parallel_bounds import analytic_bound
         receipt['makespan_lower_bound'] = analytic_bound(instance, code_snapshot=code)
+    cache_start=time.perf_counter()
     found=cache.load(cache_dir,key,instance,code)
+    receipt['cache_lookup_wall_seconds']=time.perf_counter()-cache_start
     if found:
         success(found['plan'],found['bundle'],found['metrics']);receipt['cache_hit']=True
         receipt['original_execution']=found['original'];receipt['elapsed']=time.perf_counter()-started
-        receipt['verification_runtime']=receipt['elapsed']-receipt['geometry_runtime'];return receipt
+        receipt['verification_runtime']=receipt['cache_lookup_wall_seconds'];return receipt
+    planning_started=time.perf_counter()
     if config.profile=='spatial-reference':
         from fms.routing.spacetime_model import solve
         plan=solve(instance,code_snapshot=code,root=root,graphs=geometry['graphs'],max_build_seconds=config.routing_seconds)
@@ -64,17 +74,26 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
         from fms.routing.parallel import solve
         plan = solve(instance, code_snapshot=code, root=root, max_seconds=config.routing_seconds,
                      max_iterations=config.max_iterations, graphs=geometry['graphs'])
-        if config.bound_seconds:
-            from fms.routing.parallel_bounds import relaxation_bound
-            start_bound = time.perf_counter()
-            receipt['makespan_lower_bound'] = relaxation_bound(
-                instance, root=root, max_seconds=config.bound_seconds, code_snapshot=code,
-            )
-            receipt['bound_wall_seconds'] = time.perf_counter() - start_bound
     else:
         from fms.routing.decomposed import solve
         plan=solve(instance,code_snapshot=code,root=root,max_seconds=config.routing_seconds,max_iterations=config.max_iterations)
-    receipt.update(solver_status=plan.status,method=plan.method,solver_runtime=plan.runtime,build_runtime=plan.build_runtime,
+    receipt['planning_wall_seconds']=time.perf_counter()-planning_started
+    if config.profile=='spatial-parallel' and config.bound_seconds:
+        from fms.routing.parallel_bounds import relaxation_bound
+        start_bound = time.perf_counter()
+        # The analytic bound is reproducible on every hit. An optional stronger
+        # solve is evidence for this attempt and does not affect the race.
+        supplemental = relaxation_bound(
+            instance, root=root, max_seconds=config.bound_seconds, code_snapshot=code,
+        )
+        receipt['additional_relaxation'] = supplemental
+        receipt['bound_wall_seconds'] = time.perf_counter() - start_bound
+        receipt['bound_solver_seconds'] = supplemental.get('solver', {}).get('runtime_seconds', 0.0)
+    seed=plan.metadata.get('production_seed', {})
+    measured_cp=(plan.metadata.get('cp_seconds',0.0) if config.profile=='spatial-parallel' else
+                 seed.get('runtime',0.0) if config.profile=='spatial-decomposed' else plan.runtime)
+    build_runtime=(seed.get('build_runtime',0.0) if config.profile=='spatial-decomposed' else plan.build_runtime)
+    receipt.update(solver_status=plan.status,method=plan.method,solver_runtime=measured_cp,build_runtime=build_runtime,
         optimization_passes=[p.model_dump() for p in plan.optimization_passes],reasons=plan.diagnostics)
     evidence_dir=cache_dir/'evidence'/key;path=evidence_dir/'plan.json';atomic_json(path,plan.model_dump())
     receipt['evidence']['plan']=dict(path=str(path.resolve()),sha256=hashlib.sha256(path.read_bytes()).hexdigest())
@@ -96,4 +115,5 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
     elif plan.status=='INFEASIBLE' and plan.method=='joint_cp_sat':receipt['status']='INFEASIBLE'
     elif plan.status=='MODEL_INVALID':receipt['status']='INVALID'
     receipt['elapsed']=time.perf_counter()-started
+    receipt['cpu_seconds']=time.process_time()-cpu_started
     return receipt

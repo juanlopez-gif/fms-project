@@ -6,7 +6,7 @@ import math
 import random
 from pathlib import Path
 from fms.domain.schemas import load_instance
-from fms.layout.candidates import apply_candidate
+from fms.layout.candidates import apply_candidate, scenario_identity
 from fms.layout.config import LayoutConfig
 from fms.layout.evaluator import evaluate
 from fms.layout.cache import digest, VERSION
@@ -86,7 +86,10 @@ def optimize(config,out,root):
     # Hash all input bytes now; held-out parsing/evaluation happens after selection.
     import hashlib
     hashes={sid:hashlib.sha256(path.read_bytes()).hexdigest() for sid,path in paths.items()}
+    if {hashes[s] for s in config.design_scenario_ids}&{hashes[s] for s in config.evaluation_scenario_ids}:
+        raise ValueError('design and evaluation contain byte-identical scenario inputs')
     bases={sid:load_instance(paths[sid]) for sid in config.design_scenario_ids}
+    design_identities={scenario_identity(base) for base in bases.values()}
     manifest=dict(schema_version='1',evaluator_version=VERSION,code_snapshot=code,config=config.model_dump(),config_hash=digest(config.model_dump()),
         scenarios={sid:dict(path=str(paths[sid]),sha256=hashes[sid],partition='design' if sid in bases else 'evaluation') for sid in scenarios},
         budget_policy='identical per scenario/candidate preset; each reference solve has at most two solver passes; global ledger may reduce allowance; cache reuse reports original work separately',
@@ -99,8 +102,10 @@ def optimize(config,out,root):
     atomic_json(out/'manifest.json',manifest)
     design=[];oos=[];summaries=[];visited=set();history=[];cache_dir=out/'cache'
     attempts=[];observations={};retained={};deduplicated={}
+    evaluated_design_identities=set()
 
     def measure(instance, evaluator):
+        evaluated_design_identities.add(scenario_identity(instance))
         key = (instance.content_hash(), digest(evaluator.model_dump()))
         if key not in deduplicated:
             result = evaluate(instance, evaluator, root, cache_dir, code_snapshot=code)
@@ -111,7 +116,9 @@ def optimize(config,out,root):
         row.update(
             deduplicated=True, original_execution=prior, geometry_runtime=0.0,
             verification_runtime=0.0, solver_runtime=0.0, build_runtime=0.0,
-            bound_wall_seconds=0.0, elapsed=0.0,
+            bound_wall_seconds=0.0, bound_solver_seconds=0.0,
+            planning_wall_seconds=0.0, cache_lookup_wall_seconds=0.0, cpu_seconds=0.0,
+            elapsed=0.0,
         )
         return row
 
@@ -238,9 +245,14 @@ def optimize(config,out,root):
         for sid in config.evaluation_scenario_ids:
             if hashlib.sha256(paths[sid].read_bytes()).hexdigest()!=hashes[sid]:raise ValueError('held-out input changed after selection freeze')
             base=load_instance(paths[sid])
+            if scenario_identity(base) in design_identities:
+                raise ValueError('held-out scenario duplicates the physical design inputs')
             try:instance=apply_candidate(base,candidates[best['candidate_id']])
             except ValueError as exc:row=dict(status='INVALID',objective=None,movement=None,operational_optimal=False,reasons=[str(exc)],cache_hit=False,evidence={})
-            else:row=evaluate(instance,heldout_evaluator,root,cache_dir,code_snapshot=code)
+            else:
+                if scenario_identity(instance) in evaluated_design_identities:
+                    raise ValueError('held-out scenario duplicates an evaluated design layout')
+                row=evaluate(instance,heldout_evaluator,root,cache_dir,code_snapshot=code)
             oos.append(dict(candidate_id=best['candidate_id'],scenario_id=sid,selection_hash=selection_hash,**row))
     if digest(json.loads((out/'selected_layout.json').read_text()))!=selection_hash:raise ValueError('selection changed during held-out evaluation')
     exclusions=[dict(candidate_id=r['candidate_id'],scenario_id=r['scenario_id'],status=r['status'],reasons=r.get('reasons',[])) for r in design if r['status']!='FEASIBLE']
