@@ -47,3 +47,10 @@ search:
   method: enumeration
   max_evaluations: 3
   seed: 0
+evaluation_evaluator:
+  profile: spatial-parallel
+  solver_seconds: 15.0
+  routing_seconds: 15.0
+  max_iterations: 4
+  workers: 1
+  seed: 0

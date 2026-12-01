@@ -53,6 +53,7 @@ class LayoutConfig(StrictModel):
     candidates: Annotated[list[LayoutCandidate],Field(min_length=1)]
     search: SearchConfig=Field(default_factory=SearchConfig)
     evaluator: EvaluatorConfig=Field(default_factory=EvaluatorConfig)
+    evaluation_evaluator: EvaluatorConfig | None = None
 
     @model_validator(mode='after')
     def partitions(self):
@@ -64,6 +65,11 @@ class LayoutConfig(StrictModel):
         if set(design+heldout)!=set(ids):raise ValueError('scenario partitions must exactly cover scenarios')
         if self.search.start_candidate_id is not None and self.search.start_candidate_id not in cids:raise ValueError('unknown start candidate')
         if self.search.method=='enumeration' and self.search.max_evaluations<len(cids):raise ValueError('enumeration budget must cover every candidate')
+        if self.evaluation_evaluator is not None:
+            fields = ('profile', 'workers', 'seed')
+            if any(getattr(self.evaluation_evaluator, field) != getattr(self.evaluator, field)
+                   for field in fields):
+                raise ValueError('held-out evaluation changes only the search budget')
         refinement = self.search.refinement
         if refinement is not None:
             if self.evaluator.profile != 'spatial-parallel':

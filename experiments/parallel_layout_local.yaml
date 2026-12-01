@@ -49,3 +49,10 @@ search:
   seed: 0
   start_candidate_id: center
   neighbor_count: 1
+evaluation_evaluator:
+  profile: spatial-parallel
+  solver_seconds: 15.0
+  routing_seconds: 15.0
+  max_iterations: 4
+  workers: 1
+  seed: 0

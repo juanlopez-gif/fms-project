@@ -94,7 +94,7 @@ def optimize(config,out,root):
     if config.search.refinement is not None:
         manifest['budget_policy'] = (
             'equal base presets, bounded finalist re-evaluation, full incumbent retention, '
-            'strict validated primary domination only, held-out scenarios use base preset'
+            'strict validated primary domination only, held-out budget configured separately or inherited'
         )
     atomic_json(out/'manifest.json',manifest)
     design=[];oos=[];summaries=[];visited=set();history=[];cache_dir=out/'cache'
@@ -234,12 +234,13 @@ def optimize(config,out,root):
     # in any ranking or subsequent candidate proposal.
     manifest.update(status='SELECTION_FROZEN',selection_hash=selection_hash);atomic_json(out/'manifest.json',manifest)
     if best:
+        heldout_evaluator=config.evaluation_evaluator or config.evaluator
         for sid in config.evaluation_scenario_ids:
             if hashlib.sha256(paths[sid].read_bytes()).hexdigest()!=hashes[sid]:raise ValueError('held-out input changed after selection freeze')
             base=load_instance(paths[sid])
             try:instance=apply_candidate(base,candidates[best['candidate_id']])
             except ValueError as exc:row=dict(status='INVALID',objective=None,movement=None,operational_optimal=False,reasons=[str(exc)],cache_hit=False,evidence={})
-            else:row=evaluate(instance,config.evaluator,root,cache_dir,code_snapshot=code)
+            else:row=evaluate(instance,heldout_evaluator,root,cache_dir,code_snapshot=code)
             oos.append(dict(candidate_id=best['candidate_id'],scenario_id=sid,selection_hash=selection_hash,**row))
     if digest(json.loads((out/'selected_layout.json').read_text()))!=selection_hash:raise ValueError('selection changed during held-out evaluation')
     exclusions=[dict(candidate_id=r['candidate_id'],scenario_id=r['scenario_id'],status=r['status'],reasons=r.get('reasons',[])) for r in design if r['status']!='FEASIBLE']
