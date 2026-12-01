@@ -158,3 +158,85 @@ def test_any_optimum_label_is_primary_and_requires_matching_validated_objective(
         bounds.gap_against_validated_makespan(instance, report, 9)
     with pytest.raises(ValueError, match="different instance or proof scope"):
         bounds.gap_against_validated_makespan(instance, dict(report, scope="retiming_subproblem"), 12)
+
+
+def test_exact_translational_bound_closes_both_tiny_objectives():
+    instance = tiny()
+    spatial = solve(instance, root=ROOT)
+    assert verify_bundle(instance, spatial)["report"]["executable"]
+    bound = bounds.exact_kinematic_bound(instance, root=ROOT, max_seconds=2.)
+    assert bound["scope"] == bounds.EXACT_SCOPE
+    assert bound["lower_bound_ticks"] == bound["analytic"]["lower_bound_ticks"] == 12
+    assert bound["motion_bound"]["lower_bound_ticks"] == 4
+    report = bounds.gap_against_validated_exact_plan(instance, bound, spatial)
+    assert report["exact_speed_witness"]["checked_loaded_moves"] == 2
+    assert report["status"] == "primary_optimum_proven" and report["gap"] == 0
+    assert report["secondary_gap"]["status"] == "lexicographic_optimum_proven"
+    assert report["secondary_gap"]["gap"] == 0
+    with pytest.raises(ValueError, match="different instance or proof scope"):
+        bounds.gap_against_validated_makespan(instance, bound, spatial.objective)
+
+
+def test_fractional_loaded_distance_is_rounded_only_after_the_motion_sum():
+    raw = tiny().model_dump()
+    machine_dock = next(dock for dock in raw["docks"] if dock["id"] == "dock_M0")
+    machine_dock["position"] = [2.6, 1.]
+    instance = Instance.model_validate(raw)
+    report = bounds.exact_kinematic_bound(instance, max_seconds=0.)
+    # Integer movement *action envelopes* need 2+3 ticks. The motion
+    # durations can be fractional, so the two exact distances give 4 ticks.
+    assert report["lower_bound_ticks"] == 6 + 2 + 2 + 3
+    assert report["motion_bound"]["lower_bound_ticks"] == 4
+
+
+@pytest.mark.parametrize("fault", ["speed", "dock", "joint"])
+def test_nominal_tolerance_does_not_prove_exact_motion_scope(fault):
+    instance = tiny()
+    spatial = solve(instance, root=ROOT)
+    mutated = spatial.model_dump()
+    loaded = next(s for s in mutated["trajectories"] if s["type"] == "MOVE")
+    original = deepcopy(loaded)
+    first, second = deepcopy(original), deepcopy(original)
+    mid_tick = (first["start"] + first["end"]) / 2
+    mid_position = [(a + b) / 2 for a, b in zip(first["start_position"], first["end_position"])]
+    first.update(end=mid_tick, end_position=list(mid_position))
+    second.update(start=mid_tick, start_position=list(mid_position))
+    delta = 1e-9
+    if fault == "speed":
+        # Two contiguous fractions retain the endpoints. The first is
+        # slightly faster than the nominal rate, within checker tolerance.
+        first["end_position"][0] += delta
+        second["start_position"][0] += delta
+    elif fault == "dock":
+        # The dock difference is within tolerance; exact projection fails
+        # even though the speed was shortened by moving toward the middle.
+        first["start_position"][0] += delta
+    else:
+        second["start_position"][0] += delta
+    i = mutated["trajectories"].index(loaded)
+    mutated["trajectories"][i:i + 1] = [first, second]
+    assert verify_bundle(instance, mutated)["report"]["executable"]
+    witness = bounds.exact_speed_witness(instance, mutated)
+    assert not witness["valid"] and witness["violations"]
+    report = bounds.exact_kinematic_bound(instance, max_seconds=0.)
+    gap = bounds.gap_against_validated_exact_plan(instance, report, mutated)
+    assert gap["status"] == "scope_unverified"
+    assert gap["gap"] is None and gap["secondary_gap"] is None
+
+
+def test_direct_bound_uses_fastest_compatible_vehicle_only():
+    raw = tiny().model_dump()
+    fast = deepcopy(raw["vehicles"][0])
+    fast.update(id="fast", initial_position=[1., 3.],
+                initial_location_ref={"kind": "parking", "id": "park0"},
+                compatible_load_classes=["other"])
+    fast["profile"]["speed"] = 2.
+    raw["vehicles"].append(fast)
+    incompatible = bounds.exact_kinematic_bound(Instance.model_validate(raw), max_seconds=0.)
+    assert incompatible["lower_bound_ticks"] == 12
+    assert incompatible["motion_bound"]["lower_bound_ticks"] == 4
+
+    fast["compatible_load_classes"] = ["general"]
+    compatible = bounds.exact_kinematic_bound(Instance.model_validate(raw), max_seconds=0.)
+    assert compatible["lower_bound_ticks"] == 10
+    assert compatible["motion_bound"]["lower_bound_ticks"] == 2
