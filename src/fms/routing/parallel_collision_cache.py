@@ -16,6 +16,7 @@ from fms.routing.reservations import swept_distance
 
 _MAX_EXACT_TICK = 2**50
 _MAX_CACHED_PAIR_TICKS = 128
+_MAX_CACHE_ENTRIES = 8192
 
 
 def _shape(segment):
@@ -52,7 +53,9 @@ class CollisionCache:
     this class stores no collision-free schedule or route through traffic.
     """
 
-    def __init__(self, max_entries=8192):
+    def __init__(self, max_entries=_MAX_CACHE_ENTRIES):
+        if not isinstance(max_entries, int) or not 1 <= max_entries <= _MAX_CACHE_ENTRIES:
+            raise ValueError(f'cache size must be between 1 and {_MAX_CACHE_ENTRIES}')
         self._relative = lru_cache(maxsize=max_entries)(_relative_conflicts)
         self._contact = lru_cache(maxsize=max_entries)(_contact)
         self._legacy_pairs = 0
