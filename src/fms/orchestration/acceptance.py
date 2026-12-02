@@ -344,7 +344,7 @@ def validate_final_audit(s,state,current):
 def global_acceptance(s,state,current):
     unmet=[f"{p} not accepted" for p,status in state["phases"].items() if status!="accepted"]
     unmet+=registered_engineering(s,state,current)+validate_final_audit(s,state,current)
-    if time.time()-state["started_at"]>state["budget"]["max_wall_time"]:unmet.append("wall budget exceeded")
+    if time.time()-state["started_at"]>=state["budget"]["max_wall_time"]:unmet.append("wall budget exceeded")
     if state["resources"]["agent_calls"]>state["budget"]["max_agent_calls"]:unmet.append("agent budget exceeded")
     if state["resources"]["solver_seconds"]>state["budget"]["max_solver_seconds"]:unmet.append("solver budget exceeded")
     if state["budget"]["monetary_limit"]!=0:unmet.append("unauthorized monetary policy")
