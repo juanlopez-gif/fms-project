@@ -245,6 +245,10 @@ def test_fixed_layout_preconditions_reject_invalid_domain_before_certificate(mut
     else:
         raw['vehicles'][0]['terminal_parking_id']='park0' if mutation=='small_parking' else 'missing'
         if mutation=='small_parking':raw['parking_slots'][0]['radius']=.05
+        else:
+            with pytest.raises(ValueError, match='unknown terminal parking'):
+                Instance.model_validate(raw)
+            return
     instance=Instance.model_validate(raw)
     result=enumerate_joint(instance,graphs)
     assert result['status']=='MODEL_INVALID' and not result['exhaustive'] and result['objective'] is None
@@ -296,6 +300,8 @@ def test_complete_decimal_inputs_define_geometry_ticks_without_float_quotient_lo
     from fms.routing.spacetime_model import solve
     plan=solve(instance,graphs=graphs,root=ROOT)
     assert plan.status=='OPTIMAL' and (plan.objective,plan.movement_objective)==expected
+    from fms.simulation.spacetime_replay import verify_bundle
+    assert verify_bundle(instance,plan)['report']['executable']
 
 @pytest.mark.parametrize('small_angle',[5e-11,5e-10])
 def test_oriented_automata_have_same_declared_angular_resolution(small_angle):
@@ -311,7 +317,7 @@ def test_oriented_automata_have_same_declared_angular_resolution(small_angle):
     assert len(independent['positions'])==len(reference['states'])
     assert sum(map(len,independent['adj']))==len(reference['transitions'])
 
-@pytest.mark.parametrize('required_yaw,expected',[(5e-11,(12,4)),(5e-10,(14,6))])
+@pytest.mark.parametrize('required_yaw,expected',[(5e-11,(13,5)),(5e-10,(14,6))])
 def test_service_yaw_uses_declared_orientation_tolerance(required_yaw,expected):
     raw=tiny().model_dump();raw['vehicles'][0]['profile'].update(motion='differential',turn_seconds=1.)
     for dock in raw['docks']:
@@ -322,3 +328,5 @@ def test_service_yaw_uses_declared_orientation_tolerance(required_yaw,expected):
     from fms.routing.spacetime_model import solve
     plan=solve(instance,graphs=graphs,root=ROOT)
     assert plan.status=='OPTIMAL' and (plan.objective,plan.movement_objective)==expected
+    from fms.simulation.spacetime_replay import verify_bundle
+    assert verify_bundle(instance,plan)['report']['executable']

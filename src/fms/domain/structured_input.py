@@ -1,0 +1,184 @@
+import json
+import math
+import re
+from pathlib import Path
+
+import yaml
+from yaml.constructor import ConstructorError
+from yaml.nodes import ScalarNode
+
+
+_JSON_WHITESPACE = re.compile(r"[ \t\n\r]*")
+_YAML_MERGE_TAG = "tag:yaml.org,2002:merge"
+_YAML_VALUE_TAG = "tag:yaml.org,2002:value"
+_YAML_STRING_TAG = "tag:yaml.org,2002:str"
+
+
+class _JSONDocument:
+    def __init__(self, text):
+        self.text = text
+        self.decoder = json.JSONDecoder()
+
+    def _skip_whitespace(self, position):
+        return _JSON_WHITESPACE.match(self.text, position).end()
+
+    def _error(self, message, position):
+        return json.JSONDecodeError(message, self.text, position)
+
+    def load(self):
+        value, end = self._value(self._skip_whitespace(0))
+        end = self._skip_whitespace(end)
+        if end != len(self.text):
+            raise self._error("Extra data", end)
+        return value
+
+    def _value(self, position):
+        if self.text.startswith("{", position):
+            return self._object(position + 1)
+        if self.text.startswith("[", position):
+            return self._array(position + 1)
+        value, end = self.decoder.raw_decode(self.text, position)
+        if isinstance(value, float) and not math.isfinite(value):
+            raise self._error("invalid JSON numeric constant or out-of-range number", position)
+        return value, end
+
+    def _object(self, position):
+        result = {}
+        position = self._skip_whitespace(position)
+        if self.text.startswith("}", position):
+            return result, position + 1
+
+        while True:
+            if not self.text.startswith('"', position):
+                raise self._error("Expected a double-quoted property name", position)
+            key_position = position
+            key, position = self.decoder.raw_decode(self.text, position)
+            if key in result:
+                raise self._error(f"duplicate JSON member: {key!r}", key_position)
+            position = self._skip_whitespace(position)
+            if not self.text.startswith(":", position):
+                raise self._error("Expected ':' after property name", position)
+            result[key], position = self._value(self._skip_whitespace(position + 1))
+            position = self._skip_whitespace(position)
+            if self.text.startswith("}", position):
+                return result, position + 1
+            if not self.text.startswith(",", position):
+                raise self._error("Expected ',' or '}'", position)
+            position = self._skip_whitespace(position + 1)
+
+    def _array(self, position):
+        result = []
+        position = self._skip_whitespace(position)
+        if self.text.startswith("]", position):
+            return result, position + 1
+
+        while True:
+            value, position = self._value(position)
+            result.append(value)
+            position = self._skip_whitespace(position)
+            if self.text.startswith("]", position):
+                return result, position + 1
+            if not self.text.startswith(",", position):
+                raise self._error("Expected ',' or ']'", position)
+            position = self._skip_whitespace(position + 1)
+
+
+class _StrictSafeLoader(yaml.SafeLoader):
+    def __init__(self, stream):
+        super().__init__(stream)
+        self._flattening = set()
+        self._flattened = set()
+
+    def construct_object(self, node, deep=False):
+        try:
+            value = super().construct_object(node, deep=deep)
+        except (ValueError, OverflowError, KeyError, IndexError, AttributeError) as exc:
+            if not isinstance(node, ScalarNode):
+                raise
+            raise ConstructorError(
+                None, None, f"Invalid YAML scalar {node.value!r}", node.start_mark
+            ) from exc
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ConstructorError(
+                None, None, "Nonfinite YAML number", node.start_mark
+            )
+        return value
+
+    def flatten_mapping(self, node):
+        if node in self._flattened:
+            return
+        if node in self._flattening:
+            raise ConstructorError(
+                None, None, "Recursive YAML merge", node.start_mark
+            )
+
+        self._flattening.add(node)
+        try:
+            self._check_explicit_keys(node)
+            # SafeLoader applies merge sequence precedence and explicit overrides.
+            super().flatten_mapping(node)
+            self._flattened.add(node)
+        finally:
+            self._flattening.remove(node)
+
+    def _check_explicit_keys(self, node):
+        key_marks = {}
+        merge_mark = None
+        for key_node, _ in node.value:
+            mark = key_node.start_mark
+            if key_node.tag == _YAML_MERGE_TAG:
+                if merge_mark is not None:
+                    raise ConstructorError(
+                        "First occurrence of merge key '<<'", merge_mark,
+                        "Duplicate merge key '<<'", mark,
+                    )
+                merge_mark = mark
+                continue
+
+            if key_node.tag == _YAML_VALUE_TAG:
+                key_node.tag = _YAML_STRING_TAG
+            key = self.construct_object(key_node)
+            try:
+                first_mark = key_marks.get(key)
+            except TypeError as exc:
+                raise ConstructorError(
+                    "While constructing a mapping", node.start_mark,
+                    "Found an unhashable key", mark,
+                ) from exc
+            if first_mark is not None:
+                raise ConstructorError(
+                    f"First occurrence of key {key!r}", first_mark,
+                    f"Duplicate key {key!r}", mark,
+                )
+            key_marks[key] = mark
+
+
+def load_mapping_document(text: str, fmt: str):
+    """Load a JSON or YAML document and return its data for caller validation.
+
+    Repeated explicit mapping keys and nonfinite numbers raise ValueError.
+    YAML aliases, scalar types, and merge precedence follow PyYAML SafeLoader.
+    """
+    if fmt == "json":
+        return _JSONDocument(text).load()
+    if fmt == "yaml":
+        try:
+            return yaml.load(text, Loader=_StrictSafeLoader)
+        except yaml.YAMLError as exc:
+            raise ValueError(str(exc)) from exc
+    raise ValueError(f"Unsupported document format {fmt!r}")
+
+
+def read_document(path, *, label):
+    """Include the source filename while retaining JSON decoder positions."""
+    source = Path(path)
+    suffix = source.suffix.lower()
+    if suffix not in {".json", ".yaml", ".yml"}:
+        raise ValueError(f"unsupported {label} format: use .json, .yaml or .yml")
+    try:
+        return load_mapping_document(source.read_text(encoding="utf-8"),
+                                     "json" if suffix == ".json" else "yaml")
+    except json.JSONDecodeError as exc:
+        raise json.JSONDecodeError(f"{source}: {exc.msg}", exc.doc, exc.pos) from exc
+    except ValueError as exc:
+        raise ValueError(f"{source}: {exc}") from exc

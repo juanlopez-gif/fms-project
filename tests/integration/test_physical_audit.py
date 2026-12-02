@@ -1,0 +1,221 @@
+"""Operator-facing regression coverage for the physical audit."""
+from copy import deepcopy
+import json
+import math
+from pathlib import Path
+
+import pytest
+import yaml
+from fms.cli import main
+from fms.domain.schemas import Instance, load_instance
+from fms.experiments.config import load_config as load_benchmark
+from fms.layout.candidates import LayoutCandidate, apply_candidate
+from fms.layout.config import load_config as load_layout
+from fms.layout import search
+from fms.routing.graph import build_graph
+from fms.validation.spacetime_enumeration import enumerate_joint
+from fms.routing.spacetime_model import BuildBudgetExceeded, expand_graph, solve
+from fms.simulation.spacetime_replay import verify_bundle
+
+ROOT = Path(__file__).resolve().parents[2]
+TINY = ROOT / 'instances/tiny/p6_joint.json'
+
+
+@pytest.mark.parametrize('edit,detail', [
+    ({'initial_location_ref': {'kind':'dock','id':'dock_M0'}}, 'position mismatch'),
+    ({'initial_location_ref': {'kind':'dock','id':'absent'}}, 'dock:absent'),
+    ({'initial_location_ref': {'kind':'parking','id':'source_dock'}}, 'parking:source_dock'),
+    ({'initial_location_ref': {'kind':'initial','id':'AMR0'}}, 'initial:AMR0'),
+    ({'terminal_parking_id':'nonexistent'}, 'unknown terminal parking'),
+])
+def test_vehicle_references_validated_before_planning(edit, detail, tmp_path, capsys):
+    raw = json.loads(TINY.read_text())
+    raw['vehicles'][0].update(edit)
+    path = tmp_path/'input.json'
+    path.write_text(json.dumps(raw))
+    assert main(['validate-instance','--instance',str(path)]) == 2
+    assert detail in capsys.readouterr().err
+
+
+def test_identity_layout_preserves_entire_input():
+    instance = load_instance(TINY)
+    assert apply_candidate(instance, LayoutCandidate(id='identity')).model_dump() == instance.model_dump()
+
+
+def test_exact_service_yaw_and_modular_boundaries():
+    raw = json.loads(TINY.read_text())
+    raw['vehicles'][0]['initial_yaw'] = .1
+    for dock in raw['docks']:
+        dock.update(yaw=.1, yaw_tolerance=0.)
+    instance = Instance.model_validate(raw)
+    plan = solve(instance, root=ROOT)
+    assert (plan.status, plan.objective, plan.movement_objective) == ('OPTIMAL',12,4)
+    oracle = enumerate_joint(instance, {v.id:build_graph(instance,v) for v in instance.vehicles})
+    assert oracle['exhaustive'] and (oracle['objective'],oracle['secondary_objective'])==(12,4)
+    assert all(s.start_yaw==s.end_yaw==.1 for s in plan.trajectories)
+    assert verify_bundle(instance, plan)['report']['executable']
+    raw['docks'][1]['yaw'] = math.nextafter(.1, math.inf)
+    assert solve(Instance.model_validate(raw),root=ROOT).status=='INFEASIBLE'
+    # Represented pi is a binary approximation. Its actual circular distance
+    # from -pi is positive and below 3e-16 radians.
+    raw['vehicles'][0]['initial_yaw'] = -math.pi
+    for dock in raw['docks']:
+        dock.update(yaw=math.pi, yaw_tolerance=3e-16)
+    instance = Instance.model_validate(raw)
+    assert verify_bundle(instance, solve(instance,root=ROOT))['report']['executable']
+    raw['docks'][0]['yaw_tolerance'] = 1e-16
+    assert solve(Instance.model_validate(raw),root=ROOT).status=='INFEASIBLE'
+
+
+@pytest.mark.parametrize('kind', ['dock','parking'])
+@pytest.mark.parametrize('rate,tolerance,expected', [(0.,0.,'NO_PATH_IN_DISCRETIZATION'),
+                                                      (0.,math.pi/2,'FOUND'),(1.,0.,'FOUND')])
+def test_route_resolves_destination_pose(kind,rate,tolerance,expected,tmp_path):
+    raw = json.loads(TINY.read_text())
+    raw['vehicles'][0]['profile']['turn_seconds'] = rate
+    destination = raw['docks'][-1] if kind=='dock' else raw['parking_slots'][0]
+    destination.update(yaw=math.pi/2, yaw_tolerance=tolerance)
+    src=tmp_path/'input.json';out=tmp_path/'route.json';src.write_text(json.dumps(raw))
+    rc=main(['route','--instance',str(src),'--origin','initial:AMR0','--destination',
+             kind+':'+destination['id'],'--vehicle','AMR0','--out',str(out)])
+    route=json.loads(out.read_text())
+    assert route['status']==expected and rc==(0 if expected=='FOUND' else 4)
+    if expected=='FOUND':
+        segments=route['segments']
+        assert segments[-1]['end_position']==destination['position']
+        assert segments[-1]['end_yaw']==(math.pi/2 if rate else 0.)
+        for first,second in zip(segments,segments[1:]):
+            assert first['end']==second['start']
+            assert first['end_position']==second['start_position']
+            assert first['end_yaw']==second['start_yaw']
+    else:
+        assert not route['executable'] and 'not continuous infeasibility' in route['diagnostics'][0]
+
+
+def test_resource_limits_remain_inconclusive_in_the_cli(tmp_path):
+    raw=json.loads(TINY.read_text())
+    raw['spatial_config']['max_nodes']=1
+    limited=tmp_path/'limited.json'; limited.write_text(json.dumps(raw))
+    out=tmp_path/'limited'
+    assert main(['--root',str(ROOT),'solve','--profile','spatial-reference','--instance',str(limited),'--out',str(out)])==4
+    plan=json.loads((out/'plan.json').read_text())
+    assert plan['status']=='UNKNOWN' and not plan['solver_invoked']
+    assert plan['metadata']['stage']=='graph' and plan['metadata']['budget']['max_nodes']==1
+    instance=load_instance(TINY)
+    good=solve(instance,root=ROOT)
+    assert (good.objective,good.movement_objective)==(12,4)
+    plan_path=tmp_path/'good.json';plan_path.write_text(good.model_dump_json())
+    for events,rc,status in [(0,4,'BUDGET_EXHAUSTED'),(1000,0,'SPATIOTEMPORAL_VALIDATED')]:
+        dest=tmp_path/str(events)
+        assert main(['--root',str(ROOT),'spatial-replay','--instance',str(TINY),'--plan',str(plan_path),
+                     '--out',str(dest),'--max-events',str(events)])==rc
+        bundle=json.loads((dest/'spatial_bundle.json').read_text())
+        assert bundle['report']['status']==status
+        if rc:
+            assert bundle['trace']['status']==status
+            assert bundle['report']['budget']==dict(max_events=0)
+            assert bundle['report']['stage']=='event_replay'
+            assert not bundle['report']['executable'] and not bundle['report']['geometry_validated']
+    damaged=good.model_dump()
+    damaged['trajectories'][0]['start_position']=[-10.,0.]
+    report=verify_bundle(instance,damaged)['report']
+    assert report['status']=='SPATIAL_INVALID' and not report.get('retryable')
+
+
+@pytest.mark.parametrize('fmt',['yaml','json'])
+@pytest.mark.parametrize('path,loader,key',[
+    ('instances/tiny/p6_joint.json',load_instance,'horizon'),
+    ('instances/tiny/p6_joint.json',load_instance,'duration'),
+    ('experiments/layout.yaml',load_layout,'routing_seconds'),
+    ('experiments/comparison_tiny.yaml',load_benchmark,'solver_seconds'),
+])
+def test_structured_inputs_reject_duplicates_at_location(fmt,path,loader,key,tmp_path):
+    text=(ROOT/path).read_text()
+    document=json.loads(text) if path.endswith('.json') else yaml.safe_load(text)
+    dump=(lambda data: json.dumps(data,indent=2)) if fmt=='json' else (lambda data: yaml.safe_dump(data,sort_keys=False))
+    source=tmp_path/('input.'+fmt);source.write_text(dump(document))
+    assert loader(source)
+    lines=source.read_text().splitlines()
+    index=next(i for i,line in enumerate(lines) if line.strip().split(':')[0].strip('"')==key)
+    line=lines[index]
+    if fmt=='json':
+        lines.insert(index,line.rstrip(',')+',')
+    else:
+        lines.insert(index,line)
+    source.write_text('\n'.join(lines))
+    with pytest.raises(ValueError) as raised:loader(source)
+    assert key in str(raised.value) and str(source) in str(raised.value)
+    assert f'line {index+2}' in str(raised.value)
+    assert 'column' in str(raised.value)
+
+
+def test_horizon_filter_and_clock_inside_expansion():
+    instance=load_instance(TINY)
+    graph={'status':'OK','nodes':{'a':{'position':[1.,1.],'can_wait':True},
+                                 'b':{'position':[5.,1.],'can_wait':True}},
+           'edges':{'a':['b'],'b':[]},'endpoints':{'initial:AMR0':'a'}}
+    vehicle=instance.vehicles[0]
+    vehicle.profile.speed=.25
+    valid=expand_graph(instance,vehicle,graph)
+    assert [m['duration'] for m in valid['macros'] if m['type']=='MOVE']==[16]
+    vehicle.profile.speed=.24
+    short=expand_graph(instance,vehicle,graph)
+    assert len(short['states'])==2 and len(short['transitions'])==2
+    # Expire only after the first seven transit ticks have been materialized.
+    vehicle.profile.speed=.25
+    calls=0
+    def clock():
+        nonlocal calls
+        calls+=1
+        return float(calls)
+    with pytest.raises(BuildBudgetExceeded,match='automaton') as raised:
+        expand_graph(instance,vehicle,graph,deadline=19.,clock=clock)
+    assert calls==19 and raised.value.stage=='automaton'
+
+    # With no waits and all movement longer than H, the domain is sound and
+    # exhaustive search proves finite-horizon infeasibility.
+    vehicle.profile.speed=.0002
+    full=build_graph(instance,vehicle)
+    for node in full['nodes'].values():
+        node['can_wait']=False
+    graphs={vehicle.id:full}
+    assert solve(instance,root=ROOT,graphs=graphs).status=='INFEASIBLE'
+    oracle=enumerate_joint(instance,graphs)
+    assert oracle['exhaustive'] and oracle['status']=='INFEASIBLE'
+
+
+def test_layout_decisions_compare_common_physical_units(tmp_path, monkeypatch):
+    fixture=json.loads((ROOT/'instances/tiny/layout_design_center.json').read_text())
+    config=load_layout(ROOT/'experiments/layout.yaml').model_dump()
+    config['candidates']=config['candidates'][:2]
+    config.update(scenarios=[], design_scenario_ids=['one','two'],evaluation_scenario_ids=['held'])
+    for index,name in enumerate(['one','two','held']):
+        config['scenarios'].append(dict(id=name,instance=str(tmp_path/(name+'.json'))))
+    evaluated=[]
+    def write(units):
+        for index,(scenario,unit) in enumerate(zip(config['scenarios'],units)):
+            raw=deepcopy(fixture);raw['instance_id']=scenario['id']
+            raw['time_unit']['seconds_per_tick']=unit;raw['jobs'][0]['release']=index+1
+            Path(scenario['instance']).write_text(json.dumps(raw))
+    def evaluate(instance,*args,**kwargs):
+        evaluated.append(instance.instance_id)
+        center=instance.machines[0].position==fixture['machines'][0]['position']
+        seconds=10 if center else (4 if instance.instance_id=='one' else 40)
+        ticks=int(seconds/instance.time_unit.seconds_per_tick)
+        return dict(status='FEASIBLE', objective=ticks, movement=0, operational_optimal=True,cache_hit=False,
+                    instance_hash=instance.content_hash(), makespan_lower_bound=dict(scope='validated_spatial_makespan',
+                        instance_hash=instance.content_hash(), lower_bound_ticks=ticks))
+    monkeypatch.setattr(search,'evaluate',evaluate)
+    for units in [(1.,10.,1.),(1.,1.,10.)]:
+        write(units)
+        with pytest.raises(ValueError,match='common seconds_per_tick'):search.optimize(config,tmp_path/'mixed',ROOT)
+        assert not evaluated
+    for unit in (1.,.5):
+        write([unit]*3)
+        result=search.optimize(config,tmp_path/str(unit),ROOT)
+        assert result['selected_candidate_id']=='center'
+        scores={r['candidate_id']:(r['score_sum'][0]*unit,r['primary_lower_sum']*unit) for r in result['summaries']}
+        assert scores=={'left':(44.,44.),'center':(20.,20.)}
+        assert not search._strictly_dominated(scores['center'][1],scores['left'][0])
+        assert all(row['seconds_per_tick']==unit for row in result['design_results']+result['oos_results'])
+        assert result['certificate']['score_unit']=={'unit':'ticks','seconds_per_tick':unit}

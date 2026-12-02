@@ -1,7 +1,6 @@
 """Predeclared finite experiment suite and paired deterministic replicate seeds."""
-from pathlib import Path
 from typing import Annotated, Literal
-import yaml
+from fms.domain.structured_input import read_document
 from pydantic import Field, model_validator
 from fms.domain.schemas import StrictModel, Identifier
 from fms.layout.config import EvaluatorConfig
@@ -38,4 +37,4 @@ class BenchmarkConfig(StrictModel):
 
 
 def load_config(path):
-    return BenchmarkConfig.model_validate(yaml.safe_load(Path(path).read_text()))
+    return BenchmarkConfig.model_validate(read_document(path, label="experiments"))
