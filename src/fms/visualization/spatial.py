@@ -8,7 +8,8 @@ import math
 from pathlib import Path
 import struct
 import zlib
-from fms.validation.spatial import _angle, _interpolate_angle
+from fms.validation.spatial import _angle
+from fms.validation.yaw import shortest_signed_arc
 from fms.visualization.gantt import gantt
 
 
@@ -16,9 +17,9 @@ def _raw(value):
     return value.model_dump() if hasattr(value, 'model_dump') else value
 
 
-def _payload(instance, trajectories, trace, report):
-    return dict(instance=_raw(instance), trajectories=_raw(trajectories),
-                trace=_raw(trace), report=_raw(report))
+def _heading_arc(segment):
+    start, end = segment['start_yaw'], segment['end_yaw']
+    return _angle(start), _angle(end), shortest_signed_arc(start, end)
 
 
 def state_at(trace, timestamp):
@@ -53,14 +54,24 @@ def pose_at(trajectories, vehicle, timestamp):
     # WAIT, TURN and SERVICE must remain stationary. Invalid input is displayed
     # faithfully, but a marker is never animated along an invented connection.
     position = [a[i] + fraction * (b[i] - a[i]) for i in (0, 1)]
-    yaw = _interpolate_angle(active['start_yaw'], active['end_yaw'], fraction)
+    start_yaw, end_yaw, arc = _heading_arc(active)
+    if fraction == 0:
+        yaw = start_yaw
+    elif fraction == 1:
+        yaw = end_yaw
+    else:
+        yaw = _angle(start_yaw + fraction * arc)
     return dict(position=position, yaw=yaw,
                 type=active['type'], loaded=active['loaded'], known=True,
                 action_id=active.get('action_id'), job_id=active.get('job_id'))
 
 
 def html(instance, trajectories, trace, report):
-    payload = json.dumps(_payload(instance, trajectories, trace, report),
+    data = dict(instance=_raw(instance), trajectories=_raw(trajectories),
+                trace=_raw(trace), report=_raw(report))
+    # Keep derived orientation separate from the original trajectory evidence.
+    data['render'] = dict(heading_arcs=[_heading_arc(s) for s in data['trajectories']['segments']])
+    payload = json.dumps(data,
                          ensure_ascii=True, allow_nan=False, separators=(',', ':'))
     # Script raw-text parsing occurs before JSON parsing: escape all angle
     # brackets, ampersands and U+2028/U+2029 regardless of the caller's IDs.
@@ -94,13 +105,24 @@ el('profiles').textContent=I.vehicles.map(v=>v.id+': '+v.profile.motion+', radiu
 for(const j of I.jobs){const option=document.createElement('option');option.value=j.id;option.textContent=j.id;el('piece').appendChild(option)}
 function stateAt(t){let s=trace.initial_state;for(const x of snapshots){if(x.timestamp<=t)s=x;else break}return s}
 function reduceAngle(angle){return Math.atan2(Math.sin(angle),Math.cos(angle))}
-function interpolateAngle(origin,target,fraction){
-  const start=reduceAngle(origin),end=reduceAngle(target);
+function interpolateAngle([start,end,arc],fraction){
   if(fraction===0)return start;
   if(fraction===1)return end;
-  return reduceAngle(start+fraction*reduceAngle(end-start));
+  return reduceAngle(start+fraction*arc);
 }
-function poseAt(v,t){let s=T.segments.find(s=>s.vehicle_id===v.id&&s.start<=t&&t<s.end);if(!s)s=[...T.segments].reverse().find(s=>s.vehicle_id===v.id&&s.end===t);if(!s)return t===0?{position:v.initial_position,yaw:reduceAngle(v.initial_yaw||0),type:'INITIAL',loaded:false}:null;const f=s.end===s.start?1:(t-s.start)/(s.end-s.start),a=s.start_position,b=s.end_position;return {...s,position:[a[0]+f*(b[0]-a[0]),a[1]+f*(b[1]-a[1])],yaw:interpolateAngle(s.start_yaw,s.end_yaw,f)}}
+function poseAt(v,t){
+  let index=T.segments.findIndex(s=>s.vehicle_id===v.id&&s.start<=t&&t<s.end);
+  if(index<0){
+    for(let i=T.segments.length-1;i>=0;i--){
+      const candidate=T.segments[i];
+      if(candidate.vehicle_id===v.id&&candidate.end===t){index=i;break}
+    }
+  }
+  if(index<0)return t===0?{position:v.initial_position,yaw:reduceAngle(v.initial_yaw||0),type:'INITIAL',loaded:false}:null;
+  const s=T.segments[index], f=s.end===s.start?1:(t-s.start)/(s.end-s.start);
+  const [ax,ay]=s.start_position, [bx,by]=s.end_position;
+  return {...s,position:[ax+f*(bx-ax),ay+f*(by-ay)],yaw:interpolateAngle(data.render.heading_arcs[index],f)};
+}
 const scale=Math.min((canvas.width-100)/I.layout.width,(canvas.height-100)/I.layout.height),ox=(canvas.width-I.layout.width*scale)/2,oy=(canvas.height-I.layout.height*scale)/2;
 function xy(p){return [ox+p[0]*scale,canvas.height-oy-p[1]*scale]}
 function circle(p,r,fill,stroke){const [x,y]=xy(p);ctx.beginPath();ctx.arc(x,y,Math.max(2,r*scale),0,Math.PI*2);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1.5;ctx.stroke()}}

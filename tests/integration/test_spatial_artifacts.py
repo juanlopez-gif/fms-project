@@ -81,6 +81,50 @@ def test_render_turn_heading_follows_endpoint_vectors(evidence,start,end):
     assert turn['start_yaw']==start and turn['end_yaw']==end
 
 
+@pytest.mark.parametrize('start,end,sign', [
+    (-2.**-52, pi, -1),
+    (pi, -2.**-52, 1),
+    (-2.**-53, pi, 1),
+    (pi, -2.**-53, -1),
+])
+def test_render_antipodal_branch_is_selected_before_rounding(evidence,start,end,sign):
+    # An independent period enclosure puts the first gap above real pi by
+    # 9.96e-17 rad and the second gap below by 1.14e-17 rad. Both final arc
+    # magnitudes round to math.pi, leaving direction as the material check.
+    instance,trajectories,_,_ = evidence
+    vehicle = instance['vehicles'][0]
+    turn = dict(trajectories['segments'][0], type='TURN', end=4., start_yaw=start, end_yaw=end)
+    trajectories['segments'] = [turn]
+    for tick in (0., 1., 2., 3., 4.):
+        expected = end if tick == 4. else start + sign*pi*tick/4
+        pose = pose_at(trajectories,vehicle,tick)
+        assert pose['position'] == turn['start_position']
+        assert pose['type'] == 'TURN'
+        assert (cos(pose['yaw']),sin(pose['yaw'])) == pytest.approx(
+            (cos(expected),sin(expected)),abs=1e-13,rel=0,
+        )
+
+
+def test_html_signed_arcs_match_original_segment_order(evidence):
+    instance,trajectories,trace,report = evidence
+    turn = dict(trajectories['segments'][0], type='TURN', end=4., start_yaw=-2.**-52, end_yaw=pi)
+    reverse = dict(turn, vehicle_id='v2', start_yaw=pi, end_yaw=-2.**-52)
+    control = dict(turn, start=6., end=10., start_yaw=-2.**-53)
+    trajectories['segments'] = [control,reverse,turn]
+    page = html(*evidence)
+    body = page.split('<script id="fms-data" type="application/json">',1)[1].split('</script>',1)[0]
+    payload = json.loads(body)
+    assert payload['instance'] == instance
+    assert payload['trajectories'] == trajectories
+    assert payload['trace'] == trace
+    assert payload['report'] == report
+    arcs = payload['render']['heading_arcs']
+    assert [arc[2] for arc in arcs] == [pi,pi,-pi]
+    for s,(start,end,_) in zip(trajectories['segments'],arcs):
+        assert start == pose_at(trajectories,dict(id=s['vehicle_id']),s['start'])['yaw']
+        assert end == pose_at(trajectories,dict(id=s['vehicle_id']),s['end'])['yaw']
+
+
 def test_real_png_decodes_and_tracks_position(evidence):
     instance,trajectories,trace,report=evidence
     before=png_snapshot(*evidence,timestamp=1)

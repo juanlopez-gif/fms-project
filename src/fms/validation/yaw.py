@@ -1,4 +1,4 @@
-"""Exact comparison of finite headings against declared angular tolerances."""
+"""Exact circular arithmetic over represented finite headings."""
 
 from fractions import Fraction
 from functools import lru_cache
@@ -57,4 +57,32 @@ def within_yaw_tolerance(first, second, tolerance):
                 return False
         # The exact multiple and tolerance boundary cannot equal rational gap
         # for nonzero turns. The exact zero-multiple equality was handled above.
+        terms *= 2
+
+
+def shortest_signed_arc(origin, target):
+    """Round the shortest arc only after resolving its direction exactly."""
+    if origin == target:
+        return 0.
+    difference = Fraction(target) - Fraction(origin)
+    gap = abs(difference)
+    if gap <= 3:
+        return float(difference)  # Half of the real period exceeds three.
+
+    half = Fraction(1, 2)
+    terms = 8
+    while True:
+        lower, upper = _tau_interval(terms)
+        turns = (gap / upper + half) // 1
+        if turns == (gap / lower + half) // 1:
+            if turns == 0:
+                return float(difference)
+            arc_lower = gap - turns * upper
+            arc_upper = gap - turns * lower
+            if arc_lower > 0 or arc_upper < 0:
+                rounded = float(arc_lower)
+                if rounded == float(arc_upper):
+                    return rounded if difference > 0 else -rounded
+        # A positive multiple of the irrational period cannot place a rational
+        # gap at an exact half-turn, zero residual or binary rounding boundary.
         terms *= 2
