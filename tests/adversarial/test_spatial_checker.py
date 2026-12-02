@@ -1,11 +1,12 @@
 """Analytical examples independent of routing output and solver decisions."""
 from copy import deepcopy
-from math import pi
+from math import asin, cos, hypot, isinf, pi, sin, tau
+from sys import float_info
 from types import SimpleNamespace as N
 
 import pytest
 
-from fms.validation.spatial import verify
+from fms.validation.spatial import _angle_delta, _interpolate_angle, verify
 
 
 def vehicle(vid, position, **profile):
@@ -30,6 +31,83 @@ def trajectory(*ss,horizon=4.):
 
 
 def codes(result):return {d['code'] for d in result['diagnostics']}
+
+
+# A represented angle very close to zero modulo one turn. Raw subtraction
+# cannot distinguish this input from the result of subtracting one radian.
+LARGE_NEAR_ZERO = 3.669580910156595e16
+
+
+@pytest.mark.parametrize('a,b', [
+    (LARGE_NEAR_ZERO, 1.0), (1.0+tau, 1.0), (1.125, 1.0),
+    (float_info.max, -float_info.max), (pi-.25, -pi+.25),
+])
+def test_short_arc_agrees_with_unit_vector_chord(a,b):
+    chord = hypot(cos(a)-cos(b), sin(a)-sin(b))
+    expected = 2*asin(min(1.0, chord/2))
+    assert abs(_angle_delta(a,b)) == pytest.approx(expected, abs=1e-12, rel=0)
+
+
+@pytest.mark.parametrize('start,end', [(pi-.25,-pi+.25), (LARGE_NEAR_ZERO,1.0)])
+def test_interpolated_heading_follows_bounded_short_arc(start,end):
+    # The normalized sum of endpoint vectors gives the midpoint of the
+    # shorter arc independently of any choice of angle representatives.
+    x,y = cos(start)+cos(end), sin(start)+sin(end)
+    norm = hypot(x,y)
+    midpoint = _interpolate_angle(start,end,.5)
+    assert (cos(midpoint),sin(midpoint)) == pytest.approx((x/norm,y/norm), abs=1e-12)
+    for fraction, raw_yaw in ((0,start),(1,end)):
+        exact = _interpolate_angle(start,end,fraction)
+        assert (cos(exact),sin(exact)) == pytest.approx((cos(raw_yaw),sin(raw_yaw)), abs=1e-12)
+
+
+def test_extreme_finite_headings_report_stationary_rotation_instead_of_raising():
+    low, high = -float_info.max, float_info.max
+    assert isinf(high-low)
+    v=vehicle('a',[2.,2.]);v.initial_yaw=low
+    bad=dict(segment('a',[2.,2.],[2.,2.],kind='WAIT'), start_yaw=low, end_yaw=high)
+    findings=verify(case(v),trajectory(bad))
+    assert 'YAW' in codes(findings)
+    assert 'FORMAT' not in codes(findings)
+
+
+def test_initial_pose_and_continuity_compare_large_absolute_headings():
+    v=vehicle('a',[2.,2.]);v.initial_yaw=1.0
+    first=dict(segment('a',[2.,2.],[2.,2.],end=2,kind='WAIT'),
+               start_yaw=LARGE_NEAR_ZERO,end_yaw=LARGE_NEAR_ZERO)
+    following=dict(segment('a',[2.,2.],[2.,2.],start=2,kind='WAIT'),start_yaw=1.0,end_yaw=1.0)
+    result=verify(case(v),trajectory(first,following))
+    assert {'INITIAL_POSE','CONTINUITY'} <= codes(result)
+
+
+def test_large_absolute_heading_cannot_bypass_turn_or_direction_check():
+    v=vehicle('a',[2.,2.]);v.initial_yaw=1.0
+    short=dict(segment('a',[2.,2.],[2.,2.],end=.5,kind='TURN'),
+               start_yaw=1.0,end_yaw=LARGE_NEAR_ZERO)
+    assert 'ANGULAR_SPEED' in codes(verify(case(v),trajectory(short,horizon=.5)))
+    v.profile.motion='differential'
+    v.initial_yaw=LARGE_NEAR_ZERO
+    misaligned=dict(segment('a',[2.,2.],[2.+cos(1.0),2.+sin(1.0)],end=1),
+                    start_yaw=LARGE_NEAR_ZERO,end_yaw=LARGE_NEAR_ZERO)
+    assert 'HEADING' in codes(verify(case(v),trajectory(misaligned,horizon=1)))
+    compatible=dict(misaligned,end_position=[3.,2.])
+    assert verify(case(v),trajectory(compatible,horizon=1))['valid']
+
+
+def test_dock_and_terminal_parking_alignment_use_absolute_headings():
+    v=vehicle('a',[2.,2.]);v.initial_yaw=LARGE_NEAR_ZERO
+    i=case(v);i.horizon=4
+    v.terminal_parking_id='p'
+    i.parking_slots=[N(id='p',position=[2.,2.],radius=.5,yaw=1.0)]
+    i.docks=[N(id='d',position=[2.,2.],yaw=1.0)]
+    service=dict(segment('a',[2.,2.],[2.,2.],kind='SERVICE'),action_id='load',job_id='j',
+                 start_yaw=LARGE_NEAR_ZERO,end_yaw=LARGE_NEAR_ZERO)
+    action=dict(id='load',type='C_source',start=0,end=4,vehicle_id='a',job_id='j',
+                resources=[dict(kind='dock',id='d')])
+    plan=dict(instance_hash=i.content_hash(),actions=[action],vehicle_timeline=[])
+    assert {'SERVICE_YAW','TERMINAL_YAW'} <= codes(verify(i,trajectory(service),plan=plan))
+    i.parking_slots[0].yaw=i.docks[0].yaw=0.0
+    assert verify(i,trajectory(service),plan=plan)['valid']
 
 
 def test_free_motion_and_scope():

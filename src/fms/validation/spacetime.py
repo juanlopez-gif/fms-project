@@ -9,7 +9,7 @@ import hashlib
 import json
 from math import dist
 from fms.validation.fleet import verify as verify_timing
-from fms.validation.spatial import TOL, _angle, _position, verify as verify_geometry
+from fms.validation.spatial import TOL, _angle_delta, _interpolate_angle, _position, verify as verify_geometry
 
 
 def raw(value):
@@ -51,11 +51,10 @@ def _stationary_pose_violations(instance, segments, intervals):
             hi = min(instance.horizon, segment['end'])
             if lo > hi:
                 continue
-            turn = _angle(segment['end_yaw'] - segment['start_yaw'])
             for tick in (lo, hi):
                 fraction = (tick-segment['start'])/(segment['end']-segment['start'])
-                heading = segment['start_yaw'] + fraction*turn
-                if dist(_position(segment,tick),position) > TOL or abs(_angle(heading-yaw)) > TOL:
+                heading = _interpolate_angle(segment['start_yaw'],segment['end_yaw'],fraction)
+                if dist(_position(segment,tick),position) > TOL or abs(_angle_delta(heading,yaw)) > TOL:
                     violations.append(dict(
                         code='TERMINAL_POSE' if unload is not None else 'IDLE_POSE',
                         detail='continuous hold departs from the last unload pose' if unload is not None

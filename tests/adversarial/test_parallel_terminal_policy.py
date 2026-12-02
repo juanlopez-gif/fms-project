@@ -1,7 +1,8 @@
 """Complete nominal holds use mission-backed positions, even at exact H."""
 from copy import deepcopy
-from math import tau
+from math import atan2, cos, sin, tau
 from pathlib import Path
+from sys import float_info
 
 import pytest
 
@@ -15,6 +16,7 @@ from fms.validation.spatial import TOL, verify as geometry
 from fms.validation.spacetime import trajectory_export
 
 ROOT = Path(__file__).resolve().parents[2]
+LARGE_NEAR_ZERO = 3.669580910156595e16
 
 
 @pytest.fixture(scope='module')
@@ -155,6 +157,36 @@ def test_stationary_anchor_rejects_accumulated_subtolerance_drift(nominal, is_id
            vid, start+2)
 
 
+@pytest.mark.parametrize('is_idle', [False,True])
+@pytest.mark.parametrize('yaw,tail,valid', [
+    (1.0, LARGE_NEAR_ZERO, False),
+    (1.0, 1.0+tau, True),
+    (1.0, 1.125, False),
+    (atan2(sin(float_info.max),cos(float_info.max)), float_info.max, True),
+    (-float_info.max, float_info.max, False),
+])
+def test_complete_nominal_holds_check_each_finite_absolute_heading(nominal, is_idle, yaw, tail, valid):
+    instance, raw = idle_case(*nominal) if is_idle else (nominal[0],deepcopy(nominal[1]))
+    vid = 'idle' if is_idle else 'AMR0'
+    settings = instance.model_dump()
+    next(vehicle for vehicle in settings['vehicles'] if vehicle['id']==vid)['initial_yaw'] = yaw
+    instance = Instance.model_validate(settings)
+    path = [segment for segment in raw['trajectories'] if segment['vehicle_id']==vid]
+    for segment in path:
+        segment.update(start_yaw=yaw,end_yaw=yaw)
+    assert path[-1]['type']=='WAIT' and path[-1]['end']==instance.horizon
+    path[-1]['end_yaw']=tail
+    plan = emit(instance,raw)
+    report = verify_bundle(instance,plan)['report']
+    assert report['executable']==valid
+    if not valid:
+        assert any(d['code']=='YAW' and d['resource_id']==vid and d['timestamp']==path[-1]['start']
+                   for d in report['diagnostics'])
+        with pytest.raises(ValueError, match='warm start failed independent replay'):
+            solve(instance,code_snapshot='5'*64,warm_start=plan,
+                  max_seconds=3,max_iterations=1,neighborhoods=False)
+
+
 def test_last_unload_exactly_at_horizon_needs_no_wait(nominal):
     base, original = nominal
     raw = deepcopy(original)
@@ -162,10 +194,32 @@ def test_last_unload_exactly_at_horizon_needs_no_wait(nominal):
     instance = Instance.model_validate({**base.model_dump(), 'horizon':end})
     raw['vehicle_timeline'] = [e for e in raw['vehicle_timeline'] if e['start']<end]
     raw['trajectories'] = [s for s in raw['trajectories'] if s['start']<end]
+    raw['trajectories'][-1]['end_yaw'] += tau
     plan = emit(instance,raw)
     assert plan.vehicle_terminal_states[0].start==end
     assert plan.vehicle_terminal_states[0].end==end
     assert verify_bundle(instance,plan)['report']['executable']
+
+
+def test_dock_yaw_tolerance_applies_at_the_end_of_service(nominal):
+    instance, original = nominal
+    settings = instance.model_dump()
+    sink = next(dock for dock in settings['docks'] if dock['id']=='sink_dock')
+    sink.update(yaw=0.0,yaw_tolerance=2.5e-9)
+    instance = Instance.model_validate(settings)
+    raw = deepcopy(original)
+    unload = next(a for a in raw['actions'] if a['type']=='D_sink')
+    service = next(s for s in raw['trajectories'] if s.get('action_id')==unload['id'])
+    final_wait = next(s for s in raw['trajectories'] if s['start']==unload['end'])
+    # Keep continuity and the stationary rotation below the general 1e-8
+    # tolerance. The end of this service still violates its tighter dock limit.
+    service['end_yaw'] = final_wait['start_yaw'] = final_wait['end_yaw'] = 7.5e-9
+    certificate = verify_bundle(instance,emit(instance,raw))['report']
+    assert not certificate['executable']
+    assert [d['code'] for d in certificate['diagnostics']]==['SERVICE_YAW']
+    assert certificate['diagnostics'][0]['timestamp']==unload['end']
+    service['end_yaw'] = final_wait['start_yaw'] = final_wait['end_yaw'] = 1.25e-9
+    assert verify_bundle(instance,emit(instance,raw))['report']['executable']
 
 
 def test_terminal_policy_follows_a_last_D_and_allows_pre_mission_repositioning(nominal):

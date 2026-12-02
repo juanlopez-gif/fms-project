@@ -21,6 +21,23 @@ def _angle(x):
     return atan2(sin(x), cos(x))
 
 
+def _angle_delta(target, origin):
+    """Signed short arc between two finite absolute headings."""
+    # Reduce both operands first. Raw subtraction can lose one heading at
+    # large magnitudes, or overflow even while both operands are finite.
+    return _angle(_angle(target) - _angle(origin))
+
+
+def _interpolate_angle(origin, target, fraction):
+    """Interpolate on the short arc without adding to a huge raw angle."""
+    start, end = _angle(origin), _angle(target)
+    if fraction == 0:
+        return start
+    if fraction == 1:
+        return end
+    return _angle(start + fraction * _angle(end - start))
+
+
 def _point_segment(p, a, b):
     dx, dy = b[0]-a[0], b[1]-a[1]
     q = dx*dx+dy*dy
@@ -169,7 +186,7 @@ def verify(instance, trajectories, *, plan=None, trace=None, check_terminal=True
             fail('COVERAGE','vehicle absent from common horizon',resource=vid);continue
         if abs(ss[0]['start'])>TOL or abs(ss[-1]['end']-horizon)>TOL:
             fail('COVERAGE','vehicle must cover entire common horizon',ss[0])
-        if dist(ss[0]['start_position'],vehicle.initial_position)>TOL or abs(_angle(ss[0]['start_yaw']-getattr(vehicle,'initial_yaw',0)))>TOL:
+        if dist(ss[0]['start_position'],vehicle.initial_position)>TOL or abs(_angle_delta(ss[0]['start_yaw'],getattr(vehicle,'initial_yaw',0)))>TOL:
             fail('INITIAL_POSE','initial trajectory pose differs from vehicle',ss[0])
         radius=vehicle.profile.radius+vehicle.profile.margin
         if vehicle.profile.motion=='differential' and vehicle.profile.turn_seconds<=0:
@@ -182,8 +199,8 @@ def verify(instance, trajectories, *, plan=None, trace=None, check_terminal=True
         previous=None
         for s in ss:
             a,b=s['start_position'],s['end_position'];duration=(s['end']-s['start'])*unit
-            displacement=dist(a,b); rotation=abs(_angle(s['end_yaw']-s['start_yaw']))
-            if previous and (abs(s['start']-previous['end'])>TOL or dist(a,previous['end_position'])>TOL or abs(_angle(s['start_yaw']-previous['end_yaw']))>TOL):
+            displacement=dist(a,b); rotation=abs(_angle_delta(s['end_yaw'],s['start_yaw']))
+            if previous and (abs(s['start']-previous['end'])>TOL or dist(a,previous['end_position'])>TOL or abs(_angle_delta(s['start_yaw'],previous['end_yaw']))>TOL):
                 fail('CONTINUITY','gap, overlap or discontinuous pose',s)
             previous=s
             if s['start']*unit<vehicle.availability-TOL and (s['type']!='WAIT' or dist(a,vehicle.initial_position)>TOL or displacement>TOL or rotation>TOL):
@@ -205,7 +222,7 @@ def verify(instance, trajectories, *, plan=None, trace=None, check_terminal=True
             elif rotation*vehicle.profile.turn_seconds/(pi/2)>duration+TOL:
                 fail('ANGULAR_SPEED','turn exceeds profile angular speed',s)
             if vehicle.profile.motion=='differential':
-                if displacement>TOL and abs(_angle(atan2(b[1]-a[1],b[0]-a[0])-s['start_yaw']))>TOL:
+                if displacement>TOL and abs(_angle_delta(atan2(b[1]-a[1],b[0]-a[0]),s['start_yaw']))>TOL:
                     fail('HEADING','differential translation is not forward along yaw',s)
             if any(min(p[0],p[1],instance.layout.width-p[0],instance.layout.height-p[1])<=radius+clearance_tolerance for p in (a,b)):
                 fail('BORDER','swept disk touches or crosses layout border',s)
@@ -228,7 +245,7 @@ def verify(instance, trajectories, *, plan=None, trace=None, check_terminal=True
                 fail('TERMINAL_PARKING','terminal position differs from required parking',ss[-1],parking.id,horizon)
             if radius>parking.radius+TOL:
                 fail('PARKING_FIT','mobile footprint does not fit terminal parking',ss[-1],parking.id,horizon)
-            if getattr(parking,'yaw',None) is not None and abs(_angle(ss[-1]['end_yaw']-parking.yaw))>getattr(parking,'yaw_tolerance',TOL):
+            if getattr(parking,'yaw',None) is not None and abs(_angle_delta(ss[-1]['end_yaw'],parking.yaw))>getattr(parking,'yaw_tolerance',TOL):
                 fail('TERMINAL_YAW','terminal orientation differs from parking',ss[-1],parking.id,horizon)
     vids=list(vehicles)
     for ai,va in enumerate(vids):
@@ -319,7 +336,11 @@ def _links(instance,raw,groups,plan,trace,fail):
             dock=docks[refs[0]]
             for s in ss:
                 if dist(s['start_position'],dock.position)>TOL or dist(s['end_position'],dock.position)>TOL:fail('SERVICE_DOCK','vehicle not at exact dock during service',s,dock.id)
-                if getattr(dock,'yaw',None) is not None and abs(_angle(s['start_yaw']-dock.yaw))>getattr(dock,'yaw_tolerance',TOL):fail('SERVICE_YAW','dock orientation differs',s,dock.id)
+                if getattr(dock,'yaw',None) is not None:
+                    for endpoint in ('start','end'):
+                        if abs(_angle_delta(s[endpoint+'_yaw'],dock.yaw))>getattr(dock,'yaw_tolerance',TOL):
+                            fail('SERVICE_YAW','dock orientation differs',s,dock.id,s[endpoint])
+                            break
                 if s.get('job_id')!=a.get('job_id') or s['loaded']!=(a['type'] in {'D','D_sink'}):fail('SERVICE_CARGO','service piece/load differs',s)
         elif a['type']=='MOVE':
             if dist(ss[0]['start_position'],docks[a['origin_dock_id']].position)>TOL or dist(ss[-1]['end_position'],docks[a['destination_dock_id']].position)>TOL:fail('MOVE_ENDPOINT','loaded route differs from docks',ss[0])
