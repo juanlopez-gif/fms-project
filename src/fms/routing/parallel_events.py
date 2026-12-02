@@ -10,6 +10,7 @@ from ortools.sat.python import cp_model
 from fms.domain.spatial_solution import MISSION_SEARCH_METHOD
 from fms.domain.units import ticks
 from fms.orchestration.solver_budget import budgeted_solve
+from fms.routing.parallel_collision_cache import CollisionCache
 from fms.routing.parallel_timing import (
     BuildTimeExceeded,
     UnsupportedTemplate,
@@ -67,13 +68,15 @@ class Gap:
 
 
 class _Model:
-    def __init__(self, instance, raw, free_jobs, ceiling, deadline, *, mission_pattern=False):
+    def __init__(self, instance, raw, free_jobs, ceiling, deadline, *, mission_pattern=False,
+                 collision_cache: CollisionCache | None = None):
         self.instance = instance
         self.raw = raw
         self.free_jobs = set(free_jobs)
         self.ceiling = ceiling
         self.deadline = deadline
         self.mission_pattern = mission_pattern
+        self.collision_cache = collision_cache
         self.model = cp_model.CpModel()
         self.actions = {}
         self.moves = []
@@ -232,6 +235,8 @@ class _Model:
     def build_collisions(self):
         radii = {v.id: v.profile.radius+v.profile.margin for v in self.instance.vehicles}
         tolerance = max(_TOL, self.instance.spatial_config.tolerance)
+        forbidden_differences = (_forbidden_differences if self.collision_cache is None
+                                 else self.collision_cache.forbidden_differences)
         for a, b in combinations(self.moves, 2):
             _deadline(self.deadline)
             if a.fixed and b.fixed or not a.segments or not b.segments:
@@ -245,7 +250,7 @@ class _Model:
             lower, upper = lb-ua, ub-la
             if a.row['end']-b.row['start'] < lower or a.row['start']-b.row['end'] > upper:
                 continue
-            forbidden = _forbidden_differences(a, b, clearance, lower, upper, self.deadline)
+            forbidden = forbidden_differences(a, b, clearance, lower, upper, self.deadline)
             if not forbidden:
                 continue
             difference = self.model.new_int_var(lower, upper, 'relative_offset')
@@ -267,7 +272,8 @@ class _Model:
                     continue
                 clearance = radii[gap.vehicle]+radii[event.row['vehicle_id']]+tolerance
                 for s in event.segments:
-                    contact = _contact_ticks(s, gap.position, clearance)
+                    contact = (_contact_ticks(s, gap.position, clearance) if self.collision_cache is None
+                               else self.collision_cache.contact_ticks(s, gap.position, clearance, self.deadline))
                     if contact is not None:
                         first, last = contact
                         _disjoint_closed(self.model, end, start, event.offset+last, event.offset+first)
@@ -338,22 +344,24 @@ def _mission_owners(raw):
     return ownership
 
 
-def repair(instance, plan, deadline, *, root=None, max_objective=None, jobs):
+def repair(instance, plan, deadline, *, root=None, max_objective=None, jobs,
+           collision_cache: CollisionCache | None = None):
     """Free selected jobs' events while preserving the remaining reservations."""
     ceiling = plan.objective if max_objective is None else max_objective
     return _repair(instance, plan.model_dump(mode='json'), deadline, root, ceiling, jobs,
-                   mission_pattern=plan.method == MISSION_SEARCH_METHOD)
+                   mission_pattern=plan.method == MISSION_SEARCH_METHOD, collision_cache=collision_cache)
 
 
-def repair_mission_pattern(instance, pattern, deadline, *, root=None, max_objective=None, jobs=None):
+def repair_mission_pattern(instance, pattern, deadline, *, root=None, max_objective=None, jobs=None,
+                           collision_cache: CollisionCache | None = None):
     """Schedule a mission order and keep the times of any explicitly frozen jobs."""
     ceiling = instance.horizon if max_objective is None else max_objective
     jobs = [job.id for job in instance.jobs] if jobs is None else jobs
     return _repair(instance, pattern, deadline, root, ceiling, jobs,
-                   mission_pattern=True)
+                   mission_pattern=True, collision_cache=collision_cache)
 
 
-def _repair(instance, raw, deadline, root, ceiling, jobs, *, mission_pattern):
+def _repair(instance, raw, deadline, root, ceiling, jobs, *, mission_pattern, collision_cache=None):
     started = monotonic()
     telemetry = {
         'stage': 'fixed_mission_order_timing' if mission_pattern else _METHOD,
@@ -361,7 +369,8 @@ def _repair(instance, raw, deadline, root, ceiling, jobs, *, mission_pattern):
                         if mission_pattern else 'fixed routes and vehicle order, with frozen non-neighbor jobs'),
         'free_jobs': list(jobs),
     }
-    model = _Model(instance, raw, jobs, ceiling, deadline, mission_pattern=mission_pattern)
+    model = _Model(instance, raw, jobs, ceiling, deadline, mission_pattern=mission_pattern,
+                   collision_cache=collision_cache)
     try:
         model.build_actions()
         model.build_fleet()
@@ -371,6 +380,9 @@ def _repair(instance, raw, deadline, root, ceiling, jobs, *, mission_pattern):
         telemetry.update(status='BUDGET_EXHAUSTED' if isinstance(exc, BuildTimeExceeded) else 'UNSUPPORTED_TEMPLATE',
                          reason=str(exc), build_seconds=monotonic()-started, solver_seconds=0.0)
         return None, telemetry
+    finally:
+        if collision_cache is not None:
+            telemetry['collision_cache'] = collision_cache.statistics()
     telemetry.update(build_seconds=monotonic()-started, separations=model.separations,
                      variables=len(model.model.proto.variables), constraints=len(model.model.proto.constraints))
     solver = cp_model.CpSolver()
