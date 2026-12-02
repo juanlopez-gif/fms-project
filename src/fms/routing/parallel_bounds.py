@@ -339,7 +339,7 @@ def relaxation_bound(
                              code_snapshot=code_snapshot)
 
 
-def _relaxation_bound(instance, *, scope, root, max_seconds, code_snapshot):
+def _relaxation_bound(instance, *, scope, root, max_seconds, code_snapshot, extend_model=None):
     started = perf_counter()
     instance = Instance.model_validate(instance.model_dump())
     analytic = _analytic_bound(instance, scope=scope, code_snapshot=code_snapshot)
@@ -384,6 +384,8 @@ def _relaxation_bound(instance, *, scope, root, max_seconds, code_snapshot):
     try:
         built = build_model(instance, fleet=True, spatial=True)
         _add_transport_relaxation(instance, built, scope=scope)
+        if extend_model is not None:
+            report["components"].update(extend_model(instance, built))
         validation_error = built.model.validate()
     except (ValueError, OverflowError, TypeError) as exc:
         solver_record["status"] = "MODEL_INVALID"
