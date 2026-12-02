@@ -36,10 +36,14 @@ vehicles whose mission order stays the same and can reuse a path on a
 changed vehicle whose endpoint, heading and load match. These proposals keep
 the same idle fleet. They release the jobs served by changed vehicles and
 the job with the last delivery for retiming. If the mission neighborhoods
-do not improve a previous-profile seed and about a minute remains in the
-budget, the search continues with the previous profile's neighborhoods from
-that seed. Improvements still pass the same replay gate and the attempted
-neighborhoods and separate timings appear in plan metadata.
+have not shortened the makespan and about a minute remains in the budget,
+the search also continues from the original compatible seed using the previous
+profile's neighborhoods. This can run after a movement-only improvement.
+Improvements from both parts pass the same replay gate and compete in the same
+lexicographic order. With the mission CLI, `mission_incumbent.json` preserves the
+best validated plan generated in the mission neighborhoods, including if the
+previous-profile continuation wins overall. The attempted neighborhoods,
+timings and winner's origin appear in plan metadata.
 
 Production modes are fixed within each order neighborhood. The ranking
 surrogate, a failed routing probe and the CP timing bound apply only within

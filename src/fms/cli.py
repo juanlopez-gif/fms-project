@@ -304,6 +304,8 @@ def main(argv=None):
                         instance, root=args.root, max_seconds=args.routing_seconds,
                         max_iterations=args.max_iterations, warm_start=warm_start,
                         on_incumbent=lambda plan: atomic_json(args.out / 'incumbent.json', plan.model_dump(mode='json')),
+                        on_mission_incumbent=lambda plan: atomic_json(
+                            args.out / 'mission_incumbent.json', plan.model_dump(mode='json')),
                     )
                 else:
                     if args.graphs:raise ValueError('--graphs applies to spatial-reference')
