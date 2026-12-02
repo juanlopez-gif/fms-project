@@ -1,12 +1,13 @@
 """Projection and scope regressions for the ordered-mission lower bound."""
 
 from copy import deepcopy
+from fractions import Fraction
 from pathlib import Path
 
 import pytest
 
 from fms.domain.schemas import Instance, load_instance
-from fms.routing import mission_bounds
+from fms.routing import mission_bounds, mission_dock_bounds
 from fms.routing.graph import build_graph
 from fms.routing.mission_work import minimum_assignment
 from fms.routing.parallel_bounds import EXACT_PROOF_VERSION, exact_kinematic_bound
@@ -86,6 +87,54 @@ def test_empty_speed_violation_within_nominal_tolerance_has_no_exact_gap(initial
     assert witness["loaded_witness"]["valid"]
     assert gap["status"] == "scope_unverified" and gap["gap"] is None
     assert "exact translation exceeds speed" in witness["violations"][0]
+    closed = mission_dock_bounds.closed_dock_bound(instance, max_seconds=0.)
+    comparison = mission_dock_bounds.gap_against_exact_closed_dock_plan(instance, closed, modified)
+    assert comparison["status"] == "scope_unverified" and comparison["gap"] is None
+    assert comparison["exact_closed_dock_witness"]["ordered_mission_witness"] == witness
+
+
+def test_closed_dock_profile_matches_tiny_exact_witness(initial_approach):
+    instance, _, plan = initial_approach
+    closed = mission_dock_bounds.closed_dock_bound(instance, root=ROOT, max_seconds=1.5)
+    result = mission_dock_bounds.gap_against_exact_closed_dock_plan(instance, closed, plan)
+    assert closed["lower_bound_ticks"] == plan.objective == 13
+    assert closed["components"]["closed_docks"]["minimum_separation_ticks"] == 1
+    assert result["status"] == "primary_optimum_proven"
+    assert result["exact_closed_dock_witness"]["checked_service_endpoints"] == 8
+    assert result["exact_closed_dock_witness"]["plan_hash"]
+    with pytest.raises(ValueError, match="proof scope"):
+        mission_bounds.gap_against_exact_mission_plan(instance, closed, plan)
+
+
+def test_closed_dock_witness_checks_the_exact_end_pose_without_rounding(initial_approach):
+    instance, _, plan = initial_approach
+    raw = plan.model_dump()
+    paths = {vehicle.id: chain for vehicle, chain in mission_bounds._exact_paths(instance, raw["trajectories"])}
+    source = next(action for action in raw["actions"] if action["type"] == "C_source")
+    vehicle = source["vehicle_id"]
+    chain = paths[vehicle]
+    index = next(i for i, segment in enumerate(chain) if segment[1] == source["end"])
+    start, end, before, after = chain[index]
+    delta = Fraction(1, 10**9)
+    chain[index] = (start, end, before, (after[0] + delta, after[1]))
+    assert mission_bounds._position_at(chain, [segment[1] for segment in chain], start) == before
+    with pytest.raises(ValueError, match=rf"center differs from dock .* at exact tick {end}"):
+        mission_dock_bounds._service_anchors(instance, raw, paths)
+
+
+def test_exact_disk_sweep_detects_collision_between_integer_ticks():
+    raw = tiny()
+    left = raw["vehicles"][0]
+    right = deepcopy(left)
+    right["id"] = "second"
+    raw["vehicles"].append(right)
+    instance = Instance.model_validate(raw)
+    paths = {
+        left["id"]: [(Fraction(0), Fraction(3), (Fraction(1), Fraction(3)), (Fraction(4), Fraction(3)))],
+        right["id"]: [(Fraction(0), Fraction(3), (Fraction(5, 2), Fraction(3, 2)), (Fraction(5, 2), Fraction(9, 2)))],
+    }
+    with pytest.raises(ValueError, match=r"closed disks intersect at tick 3/2"):
+        mission_dock_bounds._check_disks(instance, paths)
 
 
 def test_two_jobs_pay_the_minimum_empty_successor_work():

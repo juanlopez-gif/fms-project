@@ -53,6 +53,8 @@ def main(argv=None):
     certificate.add_argument("--instance", type=Path, required=True)
     certificate.add_argument("--plan", type=Path, required=True)
     certificate.add_argument("--solver-seconds", type=float, default=0.0)
+    certificate.add_argument("--bound-profile", choices=["ordered", "closed-docks"], default="ordered",
+                             help="closed-docks requires exact service poses and continuous disk separation")
     certificate.add_argument("--out", type=Path, required=True)
     simulation = commands.add_parser("simulate")
     simulation.add_argument("--instance", type=Path, required=True)
@@ -359,9 +361,12 @@ def main(argv=None):
             instance = load_instance(args.instance)
             plan = _read_object(args.plan, 'plan')
             code_snapshot = snapshot(args.root.resolve())
-            bound = ordered_mission_bound(instance, root=args.root, max_seconds=args.solver_seconds,
-                                          code_snapshot=code_snapshot)
-            comparison = gap_against_exact_mission_plan(instance, bound, plan)
+            certify, compare = ordered_mission_bound, gap_against_exact_mission_plan
+            if args.bound_profile == "closed-docks":
+                from fms.routing.mission_dock_bounds import closed_dock_bound, gap_against_exact_closed_dock_plan
+                certify, compare = closed_dock_bound, gap_against_exact_closed_dock_plan
+            bound = certify(instance, root=args.root, max_seconds=args.solver_seconds, code_snapshot=code_snapshot)
+            comparison = compare(instance, bound, plan)
             atomic_json(args.out, dict(lower_bound=bound, comparison=comparison))
             result = dict(status=comparison['status'], scope=comparison['scope'],
                           lower_bound_ticks=comparison['lower_bound_ticks'], gap=comparison['gap'],
