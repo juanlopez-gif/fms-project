@@ -332,17 +332,37 @@ def main(argv=None):
                     atomic_json(args.out / 'metrics.json',bundle_metrics(bundle))
                     export_spatial(instance,bundle['trajectories'],bundle['trace'],bundle['report'],args.out)
                     executable=bundle['report']['executable']
+                portfolio_profile = args.profile == 'spatial-portfolio'
+                solver_failures = [row for row in plan.metadata.get('search_attempts', [])
+                                   if row.get('status') == 'SOLVER_FAILURE'] if portfolio_profile else []
                 if args.profile in BUDGETED_SPATIAL_PROFILES:
                     from fms.routing.parallel_bounds import analytic_bound, gap_against_validated_makespan, relaxation_bound
-                    bound = (relaxation_bound(instance, root=args.root, max_seconds=args.bound_seconds,
-                                              code_snapshot=plan.code_snapshot) if args.bound_seconds
-                             else analytic_bound(instance, code_snapshot=plan.code_snapshot))
-                    gap = gap_against_validated_makespan(instance, bound, plan.objective) if executable else None
-                    atomic_json(args.out / 'makespan_certificate.json', {
+                    from fms.orchestration.solver_budget import RecoverableSolverError, recoverable_solver_errors
+                    bound_failure = None
+                    try:
+                        with recoverable_solver_errors(enabled=portfolio_profile):
+                            bound = (relaxation_bound(instance, root=args.root, max_seconds=args.bound_seconds,
+                                                      code_snapshot=plan.code_snapshot) if args.bound_seconds
+                                     else analytic_bound(instance, code_snapshot=plan.code_snapshot))
+                    except RecoverableSolverError as exc:
+                        bound = None
+                        bound_failure = {**exc.diagnostic(), 'stage': 'makespan_relaxation'}
+                        solver_failures.append(bound_failure)
+                    gap = (gap_against_validated_makespan(instance, bound, plan.objective)
+                           if executable and bound is not None else None)
+                    certificate = {
                         'lower_bound': bound, 'gap': gap,
                         'plan_hash': bundle['report']['plan_hash'] if executable else None,
-                    })
-                print(json.dumps(dict(status=plan.status,objective=plan.objective,best_bound=plan.best_bound,movement_objective=plan.movement_objective,profile=plan.model_profile,method=plan.method,executable=executable,plan=str(args.out / 'plan.json')),indent=2))
+                    }
+                    if bound_failure is not None:
+                        certificate['solver_failure'] = bound_failure
+                    atomic_json(args.out / 'makespan_certificate.json', certificate)
+                result = dict(status=plan.status, objective=plan.objective, best_bound=plan.best_bound,
+                              movement_objective=plan.movement_objective, profile=plan.model_profile,
+                              method=plan.method, executable=executable, plan=str(args.out / 'plan.json'))
+                if portfolio_profile and solver_failures:
+                    result.update(stop_reason=plan.metadata['stop_reason'], solver_failures=solver_failures)
+                print(json.dumps(result, indent=2))
                 return 0 if executable else 5 if plan.status=='MODEL_INVALID' else 4
             selected_solve = solve_fleet if args.profile == "fleet" else solve_handling if args.profile == "handling" else solve
             selected_verify = verify_fleet if args.profile == "fleet" else verify_handling if args.profile == "handling" else verify

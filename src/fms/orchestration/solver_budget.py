@@ -5,6 +5,7 @@ Nested supervisors inherit every enclosing ledger. A lease is written before
 solver entry; an interrupted process never receives automatic unused credit.
 """
 from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime,timezone
 import fcntl
@@ -16,6 +17,8 @@ import uuid
 from fms.orchestration.state import atomic_json
 
 ENV='FMS_SOLVER_LEDGERS'
+_RECOVER_SOLVER_ERRORS = ContextVar('fms_recover_solver_errors', default=False)
+_ORTOOLS_HASH_MAP_ERROR = 'absl::container_internal::raw_hash_map<>::at'
 
 
 def _now():return datetime.now(timezone.utc).isoformat()
@@ -164,6 +167,30 @@ class SolverOutcome:
     allowance_seconds:float
 
 
+class RecoverableSolverError(RuntimeError):
+    """A recognized exception raised by the native CP-SAT call."""
+
+    def __init__(self, original: IndexError, lease: Lease):
+        super().__init__(str(original))
+        self.allowance_seconds = lease.seconds
+        self.lease_id = lease.lease_id if lease.paths else None
+
+    def diagnostic(self):
+        return dict(status='SOLVER_FAILURE', error_type='IndexError', detail=str(self),
+                    effective_solver_time_limit=self.allowance_seconds,
+                    budget_lease_id=self.lease_id)
+
+
+@contextmanager
+def recoverable_solver_errors(*, enabled=True):
+    """Opt in within a stage while preserving the native error for other callers."""
+    token = _RECOVER_SOLVER_ERRORS.set(enabled)
+    try:
+        yield
+    finally:
+        _RECOVER_SOLVER_ERRORS.reset(token)
+
+
 def budgeted_solve(solver,model,*,root=None):
     """Bound CP-SAT search and settle only after a real solver response.
 
@@ -174,6 +201,12 @@ def budgeted_solve(solver,model,*,root=None):
     lease=reserve(managed_paths(root),solver.parameters.max_time_in_seconds)
     if lease is None:return SolverOutcome(cp_model.UNKNOWN,False,'SOLVER_BUDGET_EXHAUSTED: no search invoked',0.0)
     solver.parameters.max_time_in_seconds=lease.seconds
-    status=solver.solve(model)  # exception/crash deliberately leaves lease charged
+    # Exceptions and crashes deliberately leave the lease charged.
+    try:
+        status=solver.solve(model)
+    except IndexError as exc:
+        if _RECOVER_SOLVER_ERRORS.get() and exc.args == (_ORTOOLS_HASH_MAP_ERROR,):
+            raise RecoverableSolverError(exc, lease) from exc
+        raise
     settle(lease,solver.wall_time)
     return SolverOutcome(status,True,None,lease.seconds)

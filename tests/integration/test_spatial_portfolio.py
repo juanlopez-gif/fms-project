@@ -1,21 +1,38 @@
 """Portfolio resume semantics, route evidence and certificate boundaries."""
 
+import json
 from pathlib import Path
+from time import monotonic
+from types import SimpleNamespace
 
 import pytest
 
 from fms.domain.schemas import Instance, load_instance
 from fms.domain.spatial_solution import PORTFOLIO_SEARCH_METHOD, SpatialSolution
-from fms.routing import portfolio
+from fms.cli import main as cli
+from fms.orchestration.solver_budget import (
+    ENV, RecoverableSolverError, budgeted_solve, recoverable_solver_errors, summary,
+)
+from fms.routing import parallel_bounds, portfolio
 from fms.simulation.spacetime_replay import verify_bundle
 
 
 ROOT = Path(__file__).resolve().parents[2]
+INSTANCE = ROOT / 'instances/tiny/parallel_static_blocker.json'
+NATIVE_ERROR = 'absl::container_internal::raw_hash_map<>::at'
+
+
+def native_failure(*args, detail=NATIVE_ERROR, **kwargs):
+    def fail(model):
+        raise IndexError(detail)
+
+    solver = SimpleNamespace(parameters=SimpleNamespace(max_time_in_seconds=0.01), solve=fail)
+    return budgeted_solve(solver, None)
 
 
 @pytest.fixture(scope='module')
 def blocked_problem():
-    instance = load_instance(ROOT / 'instances/tiny/parallel_static_blocker.json')
+    instance = load_instance(INSTANCE)
     plan = portfolio.solve(instance, root=ROOT, max_seconds=8, max_iterations=3)
     assert plan.status == 'FEASIBLE'
     assert verify_bundle(instance, plan)['report']['executable']
@@ -49,3 +66,95 @@ def test_zero_improvement_budget_retains_authenticated_checkpoint(blocked_proble
     with pytest.raises(ValueError, match='cannot inherit optimization certificates'):
         SpatialSolution.model_validate({**resumed.model_dump(), 'status': 'OPTIMAL',
                                         'best_bound': resumed.objective, 'gap': 0})
+
+
+def test_native_solver_boundary_preserves_legacy_exception_and_charges_lease(tmp_path, monkeypatch):
+    ledger = tmp_path / 'solver.json'
+    ledger.write_text(json.dumps(dict(schema_version='1', leases={}, limit_seconds=1.0,
+                                      legacy_charge_seconds=0.0, measured_seconds=0.0)))
+    monkeypatch.setenv(ENV, json.dumps([str(ledger)]))
+    with pytest.raises(RecoverableSolverError) as failure, recoverable_solver_errors():
+        native_failure()
+    assert type(failure.value.__cause__) is IndexError
+    assert failure.value.lease_id in json.loads(ledger.read_text())['leases']
+    assert summary(ledger)['reserved_seconds'] == pytest.approx(0.01)
+    assert summary(ledger)['measured_seconds'] == 0
+    with pytest.raises(IndexError) as legacy:
+        native_failure()
+    assert type(legacy.value) is IndexError
+    with pytest.raises(IndexError, match='unrecognized error'), recoverable_solver_errors():
+        native_failure(detail='unrecognized error')
+
+
+def test_delegated_solver_failure_returns_and_resumes_last_validated_plan(blocked_problem, monkeypatch):
+    instance, saved = blocked_problem
+    def delegate(*args, on_incumbent, **kwargs):
+        on_incumbent(saved)
+        native_failure()
+
+    monkeypatch.setattr(portfolio.parallel, 'solve', delegate)
+    monkeypatch.setattr(portfolio.parallel_events, 'repair_mission_pattern', native_failure)
+    checkpoints = []
+    plan = portfolio.solve(instance, max_seconds=2, max_iterations=1, policy='fixed_timing',
+                           on_incumbent=checkpoints.append)
+    failures = [row for row in plan.metadata['search_attempts'] if row.get('status') == 'SOLVER_FAILURE']
+    assert {row['stage'] for row in failures} == {'legacy_parallel', 'anchored_event_repair'}
+    assert all(row['incumbent_available'] for row in failures)
+    assert verify_bundle(instance, plan)['report']['executable']
+    resumed = portfolio.solve(instance, max_seconds=0, warm_start=checkpoints[-1])
+    assert (resumed.actions, resumed.trajectories) == (plan.actions, plan.trajectories)
+
+
+def test_mode_selection_reports_native_solver_failure(monkeypatch):
+    operation = SimpleNamespace(id='operation', alternatives=[SimpleNamespace(machine_id='B')])
+    job = SimpleNamespace(id='job', operations=[operation])
+    plan = SimpleNamespace(assignments=[SimpleNamespace(operation_id='operation', machine_id='A')],
+                           actions=[SimpleNamespace(type='D_sink', job_id='job', end=3)])
+    search = SimpleNamespace(instance=SimpleNamespace(jobs=[job]), incumbent=plan, root=None,
+                             attempts=[], neighborhood_keys=set())
+    monkeypatch.setattr(portfolio.decomposed, 'production_seed', native_failure)
+    portfolio._mode_choices(search, None, None, None, 0, 1.0)
+    assert search.attempts[0]['stage'] == 'joint_mode_seed'
+    assert search.attempts[0]['status'] == 'SOLVER_FAILURE'
+    assert search.attempts[0]['mode'] == ('operation', 'B')
+
+
+def test_cli_without_incumbent_reports_native_solver_failure(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(portfolio.parallel, 'solve', native_failure)
+    monkeypatch.setattr(portfolio.parallel_missions, 'solve', native_failure)
+    assert cli(['solve', '--profile', 'spatial-portfolio', '--instance', str(INSTANCE),
+                '--routing-seconds', '2', '--out', str(tmp_path)]) == 4
+    result = json.loads(capsys.readouterr().out)
+    plan = json.loads((tmp_path / 'plan.json').read_text())
+    assert result['status'] == 'UNKNOWN' and result['stop_reason'] == 'SOLVER_FAILURE'
+    assert plan['diagnostics'] == ['SOLVER_FAILURE'] and not plan['actions']
+    assert {row['stage'] for row in result['solver_failures']} == {'legacy_parallel', 'legacy_missions'}
+
+
+def test_exact_signature_outside_solver_is_not_recovered(blocked_problem, monkeypatch):
+    instance, saved = blocked_problem
+    def delegate(*args, on_incumbent, **kwargs):
+        on_incumbent(saved)
+
+    def fail_checkpoint(plan):
+        raise IndexError(NATIVE_ERROR)
+
+    monkeypatch.setattr(portfolio.parallel, 'solve', delegate)
+    with pytest.raises(IndexError, match='raw_hash_map'):
+        portfolio.solve(instance, max_seconds=2, on_incumbent=fail_checkpoint)
+
+
+def test_optional_cli_bound_failure_preserves_valid_plan(blocked_problem, tmp_path, monkeypatch, capsys):
+    _, saved = blocked_problem
+    warm = tmp_path / 'warm.json'
+    warm.write_text(saved.model_dump_json())
+    monkeypatch.setattr(parallel_bounds, 'relaxation_bound', native_failure)
+    assert cli(['solve', '--profile', 'spatial-portfolio', '--instance', str(INSTANCE),
+                '--routing-seconds', '0', '--bound-seconds', '1', '--warm-start', str(warm),
+                '--out', str(tmp_path / 'out')]) == 0
+    result = json.loads(capsys.readouterr().out)
+    certificate = json.loads((tmp_path / 'out/makespan_certificate.json').read_text())
+    assert result['executable'] and result['status'] == 'FEASIBLE'
+    assert result['solver_failures'][0]['stage'] == 'makespan_relaxation'
+    assert certificate['lower_bound'] is None and certificate['gap'] is None
+    assert certificate['solver_failure']['status'] == 'SOLVER_FAILURE'

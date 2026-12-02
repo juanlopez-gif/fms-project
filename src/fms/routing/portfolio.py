@@ -9,6 +9,7 @@ from time import monotonic
 
 from fms.domain.spatial_solution import PORTFOLIO_SEARCH_METHOD, SpatialSolution
 from fms.orchestration.snapshot import snapshot
+from fms.orchestration.solver_budget import RecoverableSolverError, recoverable_solver_errors
 from fms.routing import decomposed, parallel, parallel_events, parallel_missions, portfolio_routes
 from fms.routing.mission_patterns import MissionPatterns
 from fms.routing.parallel_collision_cache import CollisionCache
@@ -145,6 +146,18 @@ def _orders(patterns, base, jobs, deadline, rng):
     return [(order, *candidates[order]) for order in ranked]
 
 
+def _solver_stage(search, stage, solve, **evidence):
+    started = monotonic()
+    try:
+        with recoverable_solver_errors():
+            return solve()
+    except RecoverableSolverError as exc:
+        search.attempts.append({**evidence, **exc.diagnostic(), 'stage': stage, 'retained': False,
+                                'incumbent_available': search.incumbent is not None,
+                                'wall_seconds': monotonic() - started})
+        return None
+
+
 def _repair(search, template, stage, deadline, cache, evidence, *, jobs=None, trace_route=None, max_shift=None):
     if monotonic() >= deadline:
         return
@@ -156,13 +169,20 @@ def _repair(search, template, stage, deadline, cache, evidence, *, jobs=None, tr
         search.attempts.append(dict(**evidence, stage=stage, retained=False, status='DUPLICATE_TEMPLATE'))
         return
     search.neighborhood_keys.add(identity)
-    data, timing = parallel_events.repair_mission_pattern(search.instance, template, deadline, root=search.root,
-                                                          max_objective=ceiling, jobs=jobs, collision_cache=cache,
-                                                          max_shift=max_shift)
+    context = {**evidence, **trace_route, 'template_hash': key, 'tested_ceiling_ticks': ceiling}
+    result = _solver_stage(
+        search, stage,
+        lambda: parallel_events.repair_mission_pattern(search.instance, template, deadline, root=search.root,
+                                                       max_objective=ceiling, jobs=jobs, collision_cache=cache,
+                                                       max_shift=max_shift),
+        **context,
+    )
+    if result is None:
+        return
+    data, timing = result
     search.solver_seconds += timing['solver_seconds']
     search.build_seconds += timing['build_seconds']
-    observation = {**timing, **evidence, **trace_route, 'stage': stage, 'template_hash': key,
-                   'tested_ceiling_ticks': ceiling}
+    observation = {**timing, **context, 'stage': stage}
     if data is None:
         search.attempts.append({**observation, 'retained': False})
     else:
@@ -209,8 +229,14 @@ def _mode_choices(search, routes, cache, rng, round_index, budget):
         return
     mode = fresh[round_index % len(fresh)]
     search.neighborhood_keys.add(('portfolio_mode', tuple(sorted(current.items())), mode))
-    seed = decomposed.production_seed(search.instance, root=search.root, max_seconds=min(1.5, budget),
-                                      fixed_modes={**current, mode[0]: mode[1]})
+    seed = _solver_stage(
+        search, 'joint_mode_seed',
+        lambda: decomposed.production_seed(search.instance, root=search.root, max_seconds=min(1.5, budget),
+                                            fixed_modes={**current, mode[0]: mode[1]}),
+        mode=mode,
+    )
+    if seed is None:
+        return
     result = seed['metadata']
     search.solver_seconds += result['runtime']
     search.build_seconds += result['build_runtime']
@@ -228,8 +254,14 @@ def _legacy(search, solver, stage, allowance, iterations, graphs):
     def retain(plan):
         search.evaluate(plan, stage, {})
 
-    result = solver(search.instance, root=search.root, code_snapshot=search.code, max_seconds=allowance,
-                    max_iterations=iterations, warm_start=search.incumbent, graphs=graphs, on_incumbent=retain)
+    result = _solver_stage(
+        search, stage,
+        lambda: solver(search.instance, root=search.root, code_snapshot=search.code, max_seconds=allowance,
+                       max_iterations=iterations, warm_start=search.incumbent, graphs=graphs, on_incumbent=retain),
+        budget_seconds=allowance,
+    )
+    if result is None:
+        return
     search.solver_seconds += result.metadata.get('cp_seconds', 0.0)
     search.build_seconds += result.build_runtime
     search.attempts.append(dict(stage=stage+'_receipt', status=result.status, retained=len(search.history)>before,
@@ -274,7 +306,8 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
     if search.incumbent is None and search.available():
         _legacy(search, parallel_missions.solve, 'legacy_missions', search.available(), max_iterations, graphs)
     if search.incumbent is None:
-        return search.finish('NO_VALIDATED_PLAN')
+        failed = any(row.get('status') == 'SOLVER_FAILURE' for row in search.attempts)
+        return search.finish('SOLVER_FAILURE' if failed else 'NO_VALIDATED_PLAN')
     rng = Random(instance.solver_config.random_seed)
     route_templates = parallel_missions._RouteTemplates(instance, graphs)
     cache = None if policy == 'no_cache' else CollisionCache()
