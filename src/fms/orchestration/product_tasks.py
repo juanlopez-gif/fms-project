@@ -204,8 +204,11 @@ class ProductBackend:
         for item in self.policy.reads:
             if not scoped_file(area,item).is_file():
                 raise ValueError(f'missing declared input {item}')
-        for item in self.policy.writes:
-            scoped_file(area,item)
+        writable = {scoped_file(area, item) for item in self.policy.writes}
+        for check in self.policy.checks:
+            for arg in check.argv:
+                if (area/arg).resolve() in writable:
+                    raise ValueError('configured check is inside the product write scope')
         return area
 
     def preflight(self, role, task, context, budget):
@@ -292,9 +295,7 @@ class ProductBackend:
             atomic_json(staging/'pending.json', record)
         after = snapshot(area)
         checks = []
-        test_env = {**provider_environment(),'PYTHONPATH':str(area/'src'),'PYTHONDONTWRITEBYTECODE':'1','PYTEST_ADDOPTS':'-p no:cacheprovider'}
-        if 'FMS_SOLVER_LEDGERS' in os.environ:
-            test_env['FMS_SOLVER_LEDGERS']=os.environ['FMS_SOLVER_LEDGERS']
+        test_env = {**provider_environment(solver_paths=context.get('solver_budget_paths')),'PYTHONPATH':str(area/'src'),'PYTHONDONTWRITEBYTECODE':'1','PYTEST_ADDOPTS':'-p no:cacheprovider'}
         for index, check in enumerate(self.policy.checks):
             code, output = run_process(check.argv, area,test_env,min(check.seconds,deadline-time.monotonic()))
             filename = f'check-{index}.log'
@@ -313,3 +314,29 @@ class ProductBackend:
                       provider_log_sha256=sha(raw),proposal_sha256=sha(final.read_bytes()),exit_code=0)
         atomic_json(Path(context['result_path']),result)
         return result
+
+def main():
+    """Invoke a prepared task with a local operator policy and a stable invocation key."""
+    import argparse
+    from fms.orchestration.supervisor import Supervisor
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument('--root', type=Path, required=True)
+    parser.add_argument('--policy', type=Path, required=True)
+    parser.add_argument('--role', choices=sorted(ProductBackend.roles), required=True)
+    parser.add_argument('--request', type=Path, required=True)
+    parser.add_argument('--invocation-key', required=True)
+    parser.add_argument('--seconds', type=float, default=300)
+    args=parser.parse_args()
+    root=args.root.resolve()
+    policy=ProductPolicy.model_validate_json(args.policy.read_bytes())
+    area=scoped_file(root,policy.work_area)
+    supervisor=Supervisor(root)
+    context=dict(invocation_key=args.invocation_key,source_snapshot=snapshot(area),
+                 prompt=args.request.read_text(),timeout=args.seconds)
+    result=supervisor.invoke(ProductBackend(policy),args.role,policy.task_id,context)
+    print(json.dumps({k:result[k] for k in ('invocation_id','session_id','role','verdict','snapshot')}))
+    return 0 if result['verdict'] in {'pass','executed'} else 4
+
+
+if __name__=='__main__':
+    raise SystemExit(main())
