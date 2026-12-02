@@ -7,12 +7,15 @@ from pathlib import Path
 import tempfile
 
 
-def atomic_json(path: Path, value):
+def atomic_json(path: Path, value, *, compact=False):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=".checkpoint-", dir=path.parent)
     try:
         with os.fdopen(fd, "w") as stream:
-            json.dump(value, stream, indent=2, sort_keys=True, allow_nan=False)
+            if compact:
+                stream.write(json.dumps(value, separators=(',', ':'), sort_keys=True, allow_nan=False))
+            else:
+                json.dump(value, stream, indent=2, sort_keys=True, allow_nan=False)
             stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())

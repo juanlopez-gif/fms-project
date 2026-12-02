@@ -220,8 +220,9 @@ class Engine:
             ids=[a['id'] for a in actions]
             if len(ids)!=len(set(ids)):self.fail('ACTION_ID','duplicate action identifiers',{'id':next(x for x,n in Counter(ids).items() if n>1)})
             times=sorted({0,self.i.horizon,*[a[x] for a in actions for x in ['start','end']],*[w.start for m in self.i.machines for w in m.calendar]})
+            costs = Counter(a[key] for a in actions for key in ('start','end'))
             for t in times:
-                if len(self.trace.events)>=max_events:
+                if len(self.trace.events) + costs[t] > max_events:
                     self.trace.status='BUDGET_EXHAUSTED';self.trace.diagnostics.append(dict(code='EVENT_BUDGET',detail='event limit reached',action_id='engine',resource_id='event_queue',timestamp=t));break
                 self.advance(t,[a for a in actions if a['start']==t])
             else:
