@@ -4,7 +4,7 @@ import hashlib
 import json
 import time
 from fms.domain.schemas import load_instance
-from fms.layout.candidates import apply_candidate, LayoutCandidate
+from fms.layout.candidates import apply_candidate, LayoutCandidate, scenario_identity
 from fms.layout.config import LayoutConfig, Scenario, SearchConfig
 from fms.layout.evaluator import evaluate, configured_instance
 from fms.layout.search import optimize
@@ -13,7 +13,7 @@ from fms.routing.graph import clear_cache as clear_graph_cache
 from fms.orchestration.state import atomic_json
 from fms.experiments.config import BenchmarkConfig
 from fms.experiments.scenarios import generate, resource_signature, realization_hash, digest
-from fms.experiments.baselines import select_distance, fixed_parking, dispatch
+from fms.experiments.baselines import select_distance, fixed_parking, dispatch, parking_control, parking_contrasts
 
 
 def _persist_receipt(receipt,path):
@@ -56,7 +56,8 @@ def run(config,out,root):
         return next((c.model_dump() for c in candidates if c.id==cid),None)
     distance=select_distance({sid:configured_instance(i,config.evaluator) for sid,i in design.items()},config.candidates)
     selected=dict(A=distance['candidate'],B=distance['candidate'],C=operational(config.candidates,'operational_design'))
-    selected['C_fixed_parking']=operational(fixed_parking(config.candidates),'fixed_parking_design') if 'C_fixed_parking' in config.methods else selected['C']
+    selected['C_fixed_parking'] = None if selected['C'] is None else fixed_parking(
+        [LayoutCandidate.model_validate(selected['C'])])[0].model_dump()
     selected['local_advance']=selected['A'];selected['local_coordinated_arms']=selected['A']
     freeze=dict(selected=selected,distance_design=distance,design_instance_hashes={sid:i.content_hash() for sid,i in design.items()},
         design_realization_hashes={sid:realization_hash(i) for sid,i in design.items()},code_snapshot=code,config_hash=config_hash)
@@ -67,6 +68,7 @@ def run(config,out,root):
         if hashlib.sha256(paths[sid].read_bytes()).hexdigest()!=input_hashes[sid]:raise ValueError('held-out input changed after design')
         base=generate(specs[sid],load_instance(paths[sid]))
         if realization_hash(base) in set(freeze['design_realization_hashes'].values()):raise ValueError('held-out realized demand duplicates design realization')
+        physical_group = scenario_identity(base)
         for seed in config.replicate_seeds:
             preset=config.evaluator.model_copy(update={'seed':seed})
             for method in config.methods:
@@ -100,6 +102,7 @@ def run(config,out,root):
                 success=receipt['status'] in {'OPTIMAL','FEASIBLE'} and receipt.get('executable',False)
                 row=dict(scenario_id=sid,replicate_seed=seed,method=method,status=receipt['status'],
                     objective=receipt['objective'] if success else None,movement=receipt['movement'] if success else None,executable=success,
+                    physical_scenario_hash=physical_group,parking_control=parking_control(effective),
                     resource_signature=resource_signature(effective),realization_hash=realization_hash(effective),instance_hash=effective.content_hash(),input_instance_hash=base.content_hash(),
                     evaluation_partition='evaluation',time_unit_seconds=effective.time_unit.seconds_per_tick,code_snapshot=code,
                     config_hash=digest(dict(preset=preset.model_dump(),method=method,candidate=candidate)),common_budget=config.evaluator.model_dump(exclude={'seed'}),
@@ -118,6 +121,13 @@ def run(config,out,root):
         subset=[row for row in rows if row['method'] in methods]
         if {row['method'] for row in subset}==methods:
             atomic_json(out/'ablations'/label/'factor.json',dict(factor=label,baseline=baseline,methods=sorted(methods),resource_policy='equal within each scenario/replicate; scenario resource levels are separate strata',controlled='same execution policy for layout/parking comparisons; same layout and vehicle dispatch for local admission/arm comparisons'))
+            if label == 'parking':
+                contrasts = parking_contrasts(subset)
+                atomic_json(out/'ablations'/label/'contrasts.json', contrasts)
+                changed = {(r['scenario_id'],r['replicate_seed']) for r in contrasts if r['classification']=='parking_changed'}
+                changed_rows = [r for r in subset if (r['scenario_id'],r['replicate_seed']) in changed]
+                if changed_rows:
+                    export_analysis(changed_rows,out/'ablations'/label/'changed_only',baseline=baseline,bootstrap_seed=config.bootstrap_seed,bootstrap_samples=config.bootstrap_samples)
             export_analysis(subset,out/'ablations'/label,baseline=baseline,bootstrap_seed=config.bootstrap_seed,bootstrap_samples=config.bootstrap_samples)
     atomic_json(out/'raw_runs.json',rows)
     (out/'raw_runs.csv').write_bytes((out/'analysis'/'source_rows.csv').read_bytes())

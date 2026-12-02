@@ -1,7 +1,7 @@
 """Data-only simulated mobile profile substitution and reproducible comparison."""
 from copy import deepcopy
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from pydantic import Field,StrictInt
 from fms.domain.schemas import StrictModel,MobileProfile,Instance,load_instance
 from fms.simulation.perturbations import PerturbationConfig
@@ -18,6 +18,7 @@ class PortabilityConfig(StrictModel):
     perturbations: PerturbationConfig=Field(default_factory=PerturbationConfig)
     max_seconds: float=Field(default=10.,gt=0,allow_inf_nan=False)
     incompatible_instances: list[str]=[]
+    expectations: dict[str,dict[str,Literal['executable','initial_geometry_rejection']]]=Field(default_factory=dict)
 
 
 def apply_profile(instance,profile):
@@ -124,6 +125,45 @@ def export_run(receipt,out,*,instance=None):
     return str(out/'receipt.json')
 
 
+def expected_matrix(config):
+    maps = [config.instance, *config.incompatible_instances]
+    profiles = [p.name for p in config.profiles]
+    if len(set(maps)) != len(maps):
+        raise ValueError('portability scenario paths must be distinct')
+    matrix = config.expectations or ({p: {config.instance:'executable'} for p in profiles} if len(maps)==1 else {})
+    if set(matrix) != set(profiles) or any(set(values) != set(maps) for values in matrix.values()):
+        raise ValueError('declare exactly one expectation for each profile and scenario')
+    return matrix
+
+
+def assess_expectation(instance, receipt, expectation):
+    from fms.routing.geometry import segment_free
+    blocked = [v.id for v in instance.vehicles if not segment_free(instance,v,v.initial_position,v.initial_position)]
+    status = receipt['status']
+    timed_out = status in {'TIMEOUT','BUDGET_EXHAUSTED'} or any(s.get('reason')=='TIMEOUT' for s in receipt.get('safe_stops',[]))
+    cp = receipt.get('checkpoint',{})
+    if timed_out:
+        observed = 'inconclusive'
+    elif receipt.get('executable') and status in {'OPTIMAL','FEASIBLE'}:
+        observed = 'executable'
+    elif (blocked and status=='SAFE_STOP_FAILED' and cp.get('timestamp')==0
+          and cp.get('trace',{}).get('events')==[] and receipt.get('safe_stop_report',{}).get('valid') is False):
+        observed = 'initial_geometry_rejection'
+    elif status in {'UNKNOWN','SAFE_STOP','STALLED_ENGINE'}:
+        observed = 'inconclusive'
+    else:
+        observed = 'other_failure'
+    verdict = 'matched' if observed==expectation else 'inconclusive' if observed=='inconclusive' else 'contradiction'
+    return dict(expectation=expectation,observed=observed,verdict=verdict,blocked_initial_vehicles=blocked)
+
+
+def portability_verdict(rows):
+    verdicts = {r['assessment']['verdict'] for r in rows}
+    if 'contradiction' in verdicts:
+        return 'PORTABILITY_CONTRADICTION'
+    return 'SIMULATED_PORTABILITY_COMPLETED' if verdicts=={'matched'} else 'PORTABILITY_INCOMPLETE'
+
+
 def compare(config,out,*,root=None,code_snapshot=None):
     from fms.simulation.controller import run
     from fms.routing.graph import build_graph,clear_cache
@@ -134,6 +174,7 @@ def compare(config,out,*,root=None,code_snapshot=None):
     names=[p.name for p in config.profiles]
     if len(set(names))!=len(names) or len(set(config.seeds))!=len(config.seeds) or any(s<0 for s in config.seeds):raise ValueError('profile names/seeds must be unique and seeds nonnegative')
     if len({digest(p.profile) for p in config.profiles})!=len(config.profiles):raise ValueError('profiles must differ')
+    matrix = expected_matrix(config)
     rows=[]
     for index,case in enumerate(config.profiles):
         for scenario,path in enumerate([config.instance]+config.incompatible_instances):
@@ -149,10 +190,9 @@ def compare(config,out,*,root=None,code_snapshot=None):
                     status=result['status'],executable=result.get('executable',False),metrics=result.get('metrics'),
                     instance_hash=instance.content_hash(),config_hash=digest(cfg),graph_keys={v:g['cache_key'] for v,g in graphs.items()},
                     graph_statuses={v:g['status'] for v,g in graphs.items()},evidence=evidence,
-                    expected_compatible=scenario==0,diagnostics=result.get('diagnostics',[])))
+                    expected_compatible=matrix[case.name][path]=='executable',assessment=assess_expectation(instance,result,matrix[case.name][path]),diagnostics=result.get('diagnostics',[])))
                 atomic_json(out/'rows.json',rows)
-    compatible=[r for r in rows if r['expected_compatible']]
-    report=dict(status='SIMULATED_PORTABILITY_COMPLETED' if all(r['executable'] for r in compatible) else 'PORTABILITY_INCOMPLETE',
+    report=dict(status=portability_verdict(rows),
         simulated=True,hardware_validated=False,rows=rows,config=config.model_dump(mode='json'),
         scope='same serial residual controller and adapters; regenerated finite disk graphs, speed and turn timing; hypothetical profiles, no hardware certification')
     atomic_json(out/'portability_report.json',report)
