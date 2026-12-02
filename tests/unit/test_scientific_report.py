@@ -8,6 +8,7 @@ from fms.domain.schemas import load_instance
 from fms.experiments.analysis import analyze
 from fms.experiments.report import generate_report,_campaign,_demo,_portability,_read
 from fms.orchestration.snapshot import build_snapshot
+from fms.validation.spacetime import digest
 from fms.routing.spacetime_model import solve
 from fms.simulation.controller import run
 from fms.simulation.portability import apply_profile
@@ -47,7 +48,7 @@ def package(tmp_path_factory):
         applied=apply_profile(base,profile);receipt=run(applied,dict(seed=13),max_seconds=5,code_snapshot=version)
         assert receipt['executable']
         path=f'artifacts/receipt{index}.json';write(root,path,receipt)
-        portable.append(dict(expected_compatible=True,assessment=dict(expectation='executable',observed='executable',verdict='matched',blocked_initial_vehicles=[]),profile=f'profile{index}',profile_data=profile,scenario='artifacts/scenario.json',seed=13,instance_hash=applied.content_hash(),evidence=path,status=receipt['status'],executable=True,metrics=receipt['metrics']))
+        portable.append(dict(expected_compatible=True,assessment=dict(expectation='executable',observed='executable',verdict='matched',blocked_initial_vehicles=[]),profile=f'profile{index}',profile_data=profile,scenario='artifacts/scenario.json',seed=13,config_hash=digest(receipt['config']),instance_hash=applied.content_hash(),evidence=path,status=receipt['status'],executable=True,metrics=receipt['metrics']))
     write(root,'artifacts/portability.json',dict(simulated=True,hardware_validated=False,rows=portable,status='SIMULATED_PORTABILITY_COMPLETED',
         config=dict(instance='artifacts/scenario.json',seeds=[13],profiles=[dict(name=r['profile'],profile=r['profile_data']) for r in portable]),scope='unit fixture; real local simulations'))
     write(root,'artifacts/runtime.json',dict(status='unit fixture, not provider proof'))
@@ -132,3 +133,19 @@ def test_campaign_refuses_crossed_manifest_and_rehashed_counts(package, tmp_path
     with pytest.raises(ValueError,match='artifact hash differs'):
         _campaign(root,dict(name='altered',manifest=str(copied/'manifest.json'),raw_rows=str(copied/'raw_runs.json'),
                             analysis=str(copied/'analysis/summary.json')),version,{})
+
+
+@pytest.mark.parametrize('field', ['seed', 'config_hash', 'metrics'])
+def test_portability_links_seed_configuration_and_metrics(package, tmp_path, field):
+    root,version,config=package
+    report=json.loads((root/config['portability']).read_bytes())
+    row=report['rows'][0]
+    if field=='seed':
+        report['config']['seeds']=[99]
+        for other in report['rows']:other['seed']=99
+    elif field=='config_hash':row['config_hash']='f'*64
+    else:row['metrics']['makespan']+=1
+    name='artifacts/tampered-portability-'+field+'.json'
+    write(root,name,report)
+    with pytest.raises(ValueError,match='seed|configuration|metrics'):
+        _portability(root,name,version,{})

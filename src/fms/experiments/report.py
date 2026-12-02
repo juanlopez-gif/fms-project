@@ -12,6 +12,8 @@ from fms.orchestration.state import atomic_json
 from fms.simulation.spacetime_replay import validate_bundle,verify_bundle
 from fms.simulation.portability import apply_profile
 from fms.validation.perturbations import verify_execution
+from fms.validation.spacetime import digest
+from fms.visualization.metrics import metrics as trace_metrics
 
 
 def _read(root,path,inputs,*,parse_json=True):
@@ -85,11 +87,25 @@ def _portability(root,path,version,inputs):
             raise ValueError('portability instance identity differs')
         if receipt['checkpoint']['trace']['code_snapshot']!=version:
             raise ValueError('portability belongs to another source snapshot')
+        expected_config=config.perturbations.model_copy(update={'seed':row['seed']})
+        expected_data=expected_config.model_dump(mode='json')
+        if (row.get('config_hash')!=digest(expected_config) or receipt.get('config')!=expected_data
+                or receipt['checkpoint'].get('config')!=expected_data):
+            raise ValueError('portability seed or perturbation configuration differs from its receipt')
         if row['status']!=receipt['status'] or row['executable']!=receipt.get('executable',False):
             raise ValueError('portability row differs from its executed receipt')
         if row['executable']:
             if not verify_execution(instance,receipt['bundle'])['executable']:
                 raise ValueError('portability success cannot be independently reproduced')
+            bundle=receipt['bundle']
+            if bundle.get('config_hash')!=digest(expected_config) or bundle.get('config')!=expected_data:
+                raise ValueError('portability bundle configuration differs from its trial')
+            observed=trace_metrics(bundle['trace'],bundle['trajectories'])
+            supplied=row.get('metrics')
+            if (not isinstance(supplied,dict) or supplied!=receipt.get('metrics')
+                    or not {'completed','makespan'}.issubset(supplied)
+                    or any(supplied[k]!=v for k,v in observed.items() if k in supplied)):
+                raise ValueError('portability metrics differ from the verified execution')
             successes[row['profile']]+=1
         elif receipt['objective'] is not None or receipt['movement'] is not None or row['metrics'] is not None:
             raise ValueError('failed portability attempt cannot have numerical success costs')
