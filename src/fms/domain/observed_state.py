@@ -25,4 +25,6 @@ class ControllerCheckpoint(StrictModel):
     safe_stops: list[dict]
     failure_used: bool
     stopped: bool
+    dispatch_counter: StrictInt | None = Field(default=None, ge=0)
+    terminal_plan: dict | None = None
     digest: str

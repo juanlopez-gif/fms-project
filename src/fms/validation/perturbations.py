@@ -4,6 +4,8 @@ No scheduling/controller imports. Offline production/fleet capacity reconstructi
 and continuous geometry supplement transactional replay of the saved prefix.
 """
 import hashlib
+import json
+from collections import defaultdict
 from copy import deepcopy
 from fms.validation.spacetime import digest
 
@@ -24,25 +26,44 @@ def replay_prefix(instance,trace,config):
         raise ValueError('trace units or scenario seed differ from instance')
     e=Engine(instance,spatial=True,mode=trace['mode'],code_snapshot=trace['code_snapshot'],perturbations=config)
     if trace['instance_hash']!=instance.content_hash() or trace['initial_state']!=e.state.export():raise ValueError('initial state or instance changed')
-    starts=[event['action'] for event in trace['events'] if event['type']=='START']
-    if any(type(a[k]) is not int for a in starts for k in ('start','end')) or any(type(s['timestamp']) is not int for s in trace['snapshots']+trace['events']):raise ValueError('history requires integer ticks')
-    if len({a['id'] for a in starts})!=len(starts):raise ValueError('duplicate physical start')
-    known=set()
-    for state in trace['snapshots']:
-        present=set(state['active'])|set(state['completed'])
-        batch=[a for a in starts if a['id'] in present-known]
-        e.advance(state['timestamp'],batch)
-        if e.state.export()!=state:raise ValueError('snapshot custody/reservations/time differs from event replay')
-        known|={a['id'] for a in batch}
-    if e.trace.events!=trace['events']:raise ValueError('event history rewritten or omitted')
-    return e
+    return _extend_replay(e, trace)
+
+
+def _extend_replay(engine, trace):
+    """Accept only an identical old prefix and independently replay new batches."""
+    event_count = len(engine.trace.events)
+    snapshot_count = len(engine.trace.snapshots)
+    if (trace['events'][:event_count] != engine.trace.events
+            or trace['snapshots'][:snapshot_count] != engine.trace.snapshots):
+        raise ValueError('verified event or snapshot prefix rewritten')
+    events = trace['events'][event_count:]
+    snapshots = trace['snapshots'][snapshot_count:]
+    starts = [event['action'] for event in events if event['type'] == 'START']
+    if any(type(a[k]) is not int for a in starts for k in ('start','end')) or any(type(s['timestamp']) is not int for s in snapshots+events):
+        raise ValueError('history requires integer ticks')
+    start_by_id = {a['id']: (index, a) for index, a in enumerate(starts)}
+    known = set(engine.state.completed) | set(engine.state.active)
+    if len(start_by_id) != len(starts) or known.intersection(start_by_id):
+        raise ValueError('duplicate physical start')
+    for state in snapshots:
+        present = set(state['active']) | set(state['completed'])
+        batch = sorted(start_by_id[aid] for aid in present-known)
+        engine.advance(state['timestamp'], [action for _, action in batch])
+        if engine.state.export() != state:
+            raise ValueError('snapshot custody/reservations/time differs from event replay')
+        known = present
+    if engine.trace.events[event_count:] != events:
+        raise ValueError('event history rewritten or omitted')
+    return engine
 
 
 def check_adapter_history(commands,acks,trace):
     from fms.adapters import HardwareCommand,SimulatedHardware
     h=SimulatedHardware();lookup={c['order_id']:c for c in commands}
     if len(lookup)!=len(commands):raise ValueError('duplicate command identity')
+    history_by_order = defaultdict(list)
     for ack in acks:
+        history_by_order[ack['order_id']].append(ack)
         oid=ack['order_id'];status=ack['status'];t=ack['timestamp']
         if status=='accepted':h.submit(HardwareCommand.model_validate(lookup[oid]),now=t)
         elif status=='failed':h.fail(oid,now=t,error=ack['error'])
@@ -56,35 +77,80 @@ def check_adapter_history(commands,acks,trace):
             or command['issued_at']!=payload['start']
             or command['resource_ids']!=[r['kind']+':'+r['id'] for r in payload['resources']]):
             raise ValueError('command identity, kind, time or resources differ from payload')
-        aid=command['action_id'];records=[a for a in acks if a['order_id']==command['order_id']]
+        aid=command['action_id'];records=history_by_order[command['order_id']]
         began=[a for a in records if a['status']=='started']
         if bool(began)!=(aid in starts):raise ValueError('command and physical start differ')
         if began and (command['payload']!=starts[aid]['action'] or began[0]['timestamp']!=starts[aid]['timestamp']):raise ValueError('command payload/start differs from physical action')
         done=[a for a in records if a['status']=='completed']
         if done and (aid not in ends or done[0]['timestamp']!=ends[aid]['timestamp']):raise ValueError('ack completion differs from physical effect')
         if aid in ends and h.status(command['order_id']).status not in {'completed','failed'}:raise ValueError('physical completion lacks reconciliation')
-    if set(starts)!={c['action_id'] for c in commands if any(a['status']=='started' and a['order_id']==c['order_id'] for a in acks)}:raise ValueError('uncommanded physical action')
+    if set(starts)!={c['action_id'] for c in commands if any(a['status']=='started' for a in history_by_order[c['order_id']])}:raise ValueError('uncommanded physical action')
     return h
 
 
 def verify_checkpoint(instance,checkpoint,*,include_geometry=False):
+    return _verify_checkpoint(instance, checkpoint, include_geometry=include_geometry)
+
+
+def _checkpoint_suffix(checkpoint, previous):
+    """Trim already checked immutable records for structural validation only."""
+    if previous is None:
+        return checkpoint
+    def suffix(rows, old):
+        if rows[:len(old)] != old:
+            raise ValueError('verified checkpoint history rewritten')
+        return rows[len(old):]
+    fields = ('paths', 'timelines', 'commands', 'acknowledgements', 'observations', 'retries', 'replans')
+    delta = dict(checkpoint)
+    for field in fields:
+        delta[field] = suffix(checkpoint[field], previous[field])
+    trace = dict(checkpoint['trace'])
+    for field in ('events', 'snapshots'):
+        trace[field] = suffix(trace[field], previous['trace'][field])
+    delta['trace'] = trace
+    return delta
+
+
+def _verify_checkpoint(instance, checkpoint, *, include_geometry=False, replay_engine=None, previous=None):
     errors=[]
     try:
-        _checkpoint_shape(checkpoint)
-        from fms.domain.observed_state import ControllerCheckpoint
-        raw=ControllerCheckpoint.model_validate(checkpoint).model_dump(mode='json')
+        raw = checkpoint
+        delta = _checkpoint_suffix(raw, previous)
+        _checkpoint_shape(delta)
         from fms.adapters.interfaces import json_copy
-        json_copy(raw)
+        json_copy(delta)
         vehicle_ids={v.id for v in instance.vehicles}
         for field in ('poses','positions','yaws'):
             if set(raw[field])!=vehicle_ids:
                 raise ValueError(f'checkpoint {field} vehicle coverage differs')
         for pose in raw['poses'].values():validate_pose(pose)
-        hashed=deepcopy(raw);claimed=hashed.pop('digest')
+        hashed=dict(raw);claimed=hashed.pop('digest')
         if claimed!=digest(hashed):raise ValueError('checkpoint digest differs')
         if raw['instance_hash']!=instance.content_hash():raise ValueError('checkpoint instance differs')
-        e=replay_prefix(instance,raw['trace'],raw['config'])
+        if replay_engine is None:
+            e = replay_prefix(instance, raw['trace'], raw['config'])
+        else:
+            # This engine belongs to one live controller and one immutable scenario.
+            for key in ('code_snapshot','instance_hash','mode','time_unit','seed','initial_state'):
+                if raw['trace'][key] != getattr(replay_engine.trace, key):
+                    raise ValueError('live trace identity differs: '+key)
+            if raw['config'] != replay_engine.perturbations.model_dump(mode='json'):
+                raise ValueError('live perturbation scenario differs')
+            e = _extend_replay(replay_engine, raw['trace'])
         if e.state.export()!=raw['state'] or raw['timestamp']!=e.state.timestamp:raise ValueError('checkpoint state differs')
+        if 'dispatch_counter' in raw:
+            issued = [int(c['action_id'].split('/')[-1]) for c in raw['commands']
+                      if c['action_id'].startswith('policy/')]
+            if raw['dispatch_counter'] is None or raw['dispatch_counter'] < max(issued, default=0):
+                raise ValueError('dispatch counter predates an issued command')
+        if 'terminal_plan' in raw:
+            from fms.domain.spatial_solution import SpatialSolution
+            terminal = SpatialSolution.model_validate(raw['terminal_plan'])
+            if (raw['timestamp'] != instance.horizon or raw['trace']['status'] != 'COMPLETED'
+                    or e.state.active or any(p['stage'] != 'DONE' for p in e.state.pieces.values())
+                    or terminal.instance_hash != raw['instance_hash'] or terminal.code_snapshot != raw['trace']['code_snapshot']
+                    or digest(raw['terminal_plan']) != raw['trace']['plan_hash']):
+                raise ValueError('terminal plan differs from completed trace')
         check_adapter_history(raw['commands'],raw['acknowledgements'],raw['trace'])
         check_fault_lifecycle(raw,checkpoint=True)
         # Full trajectory prefix plus the begun route defines continuous pose.
@@ -112,6 +178,32 @@ def verify_checkpoint(instance,checkpoint,*,include_geometry=False):
     if include_geometry and not errors:
         result['verified_segments']=verified_segments
     return result
+
+
+def verify_hold(instance, checkpoint):
+    """Authenticate the recoverable prefix, then drain only begun work and hold to H."""
+    from fms.simulation.engine import Violation
+
+    prefix = verify_checkpoint(instance, checkpoint)
+    report = dict(prefix, checkpoint_valid=prefix['valid'], nonpreemptive=True,
+                  from_tick=checkpoint['timestamp'], through_tick=None,
+                  horizon=instance.horizon, first_incompatible_tick=None,
+                  scope='begun actions drain; custody and vehicle footprints held to horizon')
+    if not prefix['valid']:
+        return report
+    engine = replay_prefix(instance, checkpoint['trace'], checkpoint['config'])
+    boundaries = {instance.horizon, *(a['end'] for a in engine.state.active.values()),
+                  *(w.start for m in instance.machines for w in m.calendar)}
+    try:
+        for tick in sorted(t for t in boundaries if t >= checkpoint['timestamp']):
+            engine.advance(tick, [])
+    except Violation as exc:
+        tick = exc.diagnostic['timestamp']
+        report.update(valid=False, first_incompatible_tick=tick, through_tick=tick-1,
+                      diagnostics=[exc.diagnostic])
+    else:
+        report['through_tick'] = instance.horizon
+    return report
 
 
 def check_observations(history,pending,trace,now):
@@ -209,9 +301,10 @@ def check_prefix_geometry(instance,cp):
     # Completed timeline is evidence too, not a trusted reconstruction cache.
     completed=[e['action'] for e in cp['trace']['events'] if e['type']=='END' and e['action'].get('vehicle_id')]
     rows=[r for r in cp['timelines'] if r['type']!='WAIT']
-    if {r['id'] for r in rows}!={a['id'] for a in completed}:raise ValueError('checkpoint timeline coverage differs')
+    by_id = {r['id']:r for r in rows}
+    if len(by_id)!=len(rows) or set(by_id)!={a['id'] for a in completed}:raise ValueError('checkpoint timeline coverage differs')
     for a in completed:
-        r=next(r for r in rows if r['id']==a['id'])
+        r=by_id[a['id']]
         for key in ['type','vehicle_id','start','end','mission_id']:
             if r[key]!=a.get(key):raise ValueError('checkpoint timeline action changed')
         if a['type']=='MOVE':origin={'kind':'dock','id':a['origin_dock_id']};destination={'kind':'dock','id':a['destination_dock_id']}
@@ -266,7 +359,16 @@ def check_audit(bundle,*,instance=None,segments=None):
     if segments is None:segments=bundle['plan']['trajectories']
     trace=bundle['trace'];states=[trace['initial_state']]+trace['snapshots']
     checkpoints={cp['digest']:cp for cp in bundle.get('checkpoints',[])}
-    prefix_lengths={digest(trace['events'][:n]):n for n in range(len(trace['events'])+1)}
+    # Match canonical digest(events[:n]) while serializing each event once.
+    prefix_lengths = {digest([]): 0}
+    stream = hashlib.sha256(b'[')
+    for n, event in enumerate(trace['events'], 1):
+        if n > 1:
+            stream.update(b',')
+        stream.update(json.dumps(event, sort_keys=True, separators=(',', ':')).encode())
+        complete = stream.copy()
+        complete.update(b']')
+        prefix_lengths[complete.hexdigest()] = n
     for record in bundle.get('replans',[]):
         # Restored runs also retain the original checkpoint's entire prefix in the new trace.
         cp=checkpoints.get(record['checkpoint_digest'])

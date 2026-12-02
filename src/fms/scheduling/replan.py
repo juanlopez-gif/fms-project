@@ -13,12 +13,14 @@ def restore(instance,checkpoint,*,repair=False):
     c.vision=check_observations(checkpoint['observations'],checkpoint['pending_observations'],checkpoint['trace'],checkpoint['timestamp'])
     for field in ['paths','timelines','positions','yaws','pending_segments','pending_observations','replans','retries','safe_stops','failure_used','stopped']:
         setattr(c,field,deepcopy(checkpoint[field]))
+    c.dispatch_counter = checkpoint.get('dispatch_counter', 0)
+    c.terminal_plan = deepcopy(checkpoint.get('terminal_plan'))
     captures=[o['observation']['captured_at'] for o in checkpoint['observations']]+[o['captured_at'] for o in checkpoint['pending_observations']]
     c._last_capture=max(captures,default=-1)
     c.checkpoints=[deepcopy(checkpoint)]
-    c.reconcile(checkpoint)
+    c._record_reconciliation(checkpoint)
     if type(repair) is not bool:raise ValueError('repair must be boolean')
-    if repair:
+    if repair and c.stopped:
         c.finish_active()
         if c.stopped:
             failed=next(ack for ack in reversed(c.hardware.history()) if ack['status']=='failed')

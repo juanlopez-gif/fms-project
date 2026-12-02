@@ -28,7 +28,7 @@ def apply_profile(instance,profile):
     return Instance.model_validate(raw)
 
 
-def _export_interrupted(instance, receipt, out):
+def _export_interrupted(instance, receipt, out, verified=None):
     from math import isfinite, pi
     from fms.validation.perturbations import verify_checkpoint
     from fms.visualization.spatial import export_spatial
@@ -38,7 +38,8 @@ def _export_interrupted(instance, receipt, out):
     diagnostics = [*receipt.get('diagnostics', []), *trace.get('diagnostics', [])]
     segments, terminal_poses, observed_intervals, recorded_turn_arcs = [], {}, [], {}
     if checkpoint is not None:
-        verified = verify_checkpoint(instance, checkpoint, include_geometry=True)
+        if verified is None:
+            verified = verify_checkpoint(instance, checkpoint, include_geometry=True)
         diagnostics.extend(verified['diagnostics'])
         if verified['valid']:
             # The controller reports the outcome separately from the prefix's
@@ -76,22 +77,42 @@ def _export_interrupted(instance, receipt, out):
 
 def export_run(receipt,out,*,instance=None):
     from fms.orchestration.state import atomic_json
-    out=Path(out);out.mkdir(parents=True,exist_ok=True)
-    for name,key in [('actual_trace','actual_trace'),('checkpoint','checkpoint'),('metrics','metrics'),('replay_report','safe_stop_report')]:
-        if key in receipt:atomic_json(out/(name+'.json'),receipt[key])
+    from fms.orchestration.publication import RunOutput, claim_output
+    run_output = out if isinstance(out, RunOutput) else claim_output(out)
+    out = run_output.path
+    if receipt.get('executable'):
+        from fms.validation.perturbations import verify_execution
+        bundle = receipt['bundle']
+        source_instance = instance if instance is not None else Instance.model_validate(bundle['instance'])
+        report = verify_execution(source_instance, bundle)
+        if not report['executable'] or report != bundle['report'] or receipt['actual_trace'] != bundle['trace']:
+            raise ValueError('execution changed before publication: ' + str(report['diagnostics']))
+    verified = None
+    if 'checkpoint' in receipt:
+        from fms.validation.perturbations import verify_checkpoint
+        checkpoint = receipt['checkpoint']
+        source_instance = instance if instance is not None else (
+            Instance.model_validate(receipt['bundle']['instance']) if 'bundle' in receipt else None)
+        if source_instance is None:
+            raise ValueError('publishing a recoverable checkpoint requires its instance')
+        verified = verify_checkpoint(source_instance, checkpoint, include_geometry=not receipt.get('executable'))
+        name = 'checkpoint.json' if verified['valid'] else 'rejected_checkpoint.json'
+        atomic_json(out/name, checkpoint, compact=True)
+    for name,key in [('actual_trace','actual_trace'),('metrics','metrics'),('replay_report','safe_stop_report')]:
+        if key in receipt:atomic_json(out/(name+'.json'),receipt[key],compact=True)
     for name in ['observations','commands','acknowledgements','replans','safe_stops','retries']:
         (out/(name+'.jsonl')).write_text(''.join(__import__('json').dumps(r,sort_keys=True)+'\n' for r in receipt.get(name,[])))
     if 'bundle' in receipt:
-        bundle=receipt['bundle'];atomic_json(out/'perturbation_bundle.json',bundle)
-        for key in ['plan','trajectories','report']:atomic_json(out/(key+'.json'),bundle[key])
+        bundle=receipt['bundle'];atomic_json(out/'perturbation_bundle.json',bundle,compact=True)
+        for key in ['plan','trajectories','report']:atomic_json(out/(key+'.json'),bundle[key],compact=True)
     else:
         bundle = None
     if bundle is not None and (bundle['report']['executable'] or instance is None or 'actual_trace' not in receipt):
         from fms.visualization.spatial import export_spatial
         export_spatial(Instance.model_validate(bundle['instance']),bundle['trajectories'],bundle['trace'],bundle['report'],out)
     elif instance is not None and 'actual_trace' in receipt:
-        _export_interrupted(instance, receipt, out)
-    atomic_json(out/'receipt.json',receipt)
+        _export_interrupted(instance, receipt, out, verified)
+    atomic_json(out/'receipt.json',receipt,compact=True)
     return str(out/'receipt.json')
 
 

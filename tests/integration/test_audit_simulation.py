@@ -1,0 +1,144 @@
+"""Simulation audit controls from public execution, replay and recovery."""
+import json
+from collections import Counter
+from copy import deepcopy
+from pathlib import Path
+
+import pytest
+
+from fms.cli import main
+from fms.domain.schemas import Instance, load_instance
+from fms.simulation import dispatch, replay
+from fms.simulation.controller import run
+from fms.simulation.portability import export_run
+from fms.validation.perturbations import verify_checkpoint
+from fms.validation.spacetime import digest
+from fms.visualization.metrics import metrics
+
+ROOT = Path(__file__).resolve().parents[2]
+PORTABLE = ROOT / 'instances/perturbations/portable_cell.json'
+P3 = ROOT / 'instances/tiny/p3_single.yaml'
+PLAN = ROOT / 'instances/regression/p4_fleet_plan.json'
+SNAPSHOT = '0' * 64
+
+
+@pytest.mark.parametrize(('options','tick'), [({'config': {'fail_action_type':'PROCESS'}}, 7),
+                                              ({'max_events': 8}, 5)])
+def test_retained_calendar_is_independent_of_checkpoint(options, tick):
+    raw = load_instance(PORTABLE).model_dump()
+    raw['machines'][0]['calendar'] = [{'start':10,'end':12}]
+    result = run(Instance.model_validate(raw), code_snapshot=SNAPSHOT, **options)
+    report = result['safe_stop_report']
+    assert result['status'] == result['actual_trace']['status'] == 'SAFE_STOP_FAILED'
+    assert report['checkpoint_valid'] and not report['valid'] and report['from_tick'] == tick
+    assert (report['through_tick'], report['first_incompatible_tick']) == (9, 10)
+    assert [(d['resource_id'], d['code'], d['timestamp']) for d in report['diagnostics']] == [('M0','CALENDAR',10)]
+    control = run(load_instance(PORTABLE), code_snapshot=SNAPSHOT, **options)['safe_stop_report']
+    assert control['valid'] and control['through_tick'] == control['horizon'] == 200
+
+
+def test_terminal_and_pending_parking_restarts():
+    raw = load_instance(PORTABLE).model_dump()
+    raw['vehicles'][0]['terminal_parking_id'] = raw['parking_slots'][0]['id']
+    instance = Instance.model_validate(raw)
+    pending = run(instance, max_events=18, code_snapshot=SNAPSHOT)
+    assert pending['status'] == 'TIMEOUT' and len(pending['commands']) == 9
+    assert all(p['stage']=='DONE' for p in pending['checkpoint']['state']['pieces'].values())
+    result = run(instance, checkpoint=pending['checkpoint'], code_snapshot=SNAPSHOT)
+    assert result['executable'] and len(result['commands']) == 10
+    assert result['commands'][-1]['kind'] == 'EMPTY_MOVE'
+    fingerprints = [digest(result['bundle'][k]) for k in ('commands','physical_actions','trajectories')]
+    for _ in range(2):
+        assert result['checkpoint']['timestamp'] == 200
+        result = run(instance, checkpoint=result['checkpoint'], code_snapshot=SNAPSHOT)
+        assert result['executable'] and len(result['commands']) == 10
+        assert [digest(result['bundle'][k]) for k in ('commands','physical_actions','trajectories')] == fingerprints
+
+
+def test_transactional_event_budgets_and_clock_only_batches():
+    instance = load_instance(P3)
+    plan = json.loads(PLAN.read_text())
+    for make in (lambda limit: replay(instance, plan, max_events=limit),
+                 lambda limit: dispatch(instance, max_events=limit)):
+        reference = make(100)
+        size = len(reference.events)
+        for budget in range(size+2):
+            trace = make(budget)
+            assert len(trace.events) <= budget
+            assert trace.events == reference.events[:len(trace.events)]
+            if budget < size:
+                assert trace.status == 'BUDGET_EXHAUSTED'
+            else:
+                assert trace.status == 'COMPLETED' and trace.snapshots[-1]['timestamp'] == 80
+        if reference.mode == 'replay':
+            simultaneous = Counter(event['timestamp'] for event in reference.events)
+            tick = next(t for t, cost in simultaneous.items() if cost >= 2)
+            spent = sum(t < tick for t in [e['timestamp'] for e in reference.events])
+            cut = make(spent+simultaneous[tick]-1)
+            assert all(e['timestamp'] < tick for e in cut.events)
+
+
+def test_observation_and_productive_windows_in_physical_seconds():
+    instance = load_instance(P3)
+    plan = json.loads(PLAN.read_text())
+    for trace in (replay(instance, plan), dispatch(instance)):
+        productivity = metrics(trace)['productivity']
+        assert productivity['observation']['ticks'] == 80
+        assert productivity['production']['ticks'] == 19
+        assert productivity['production']['pieces_per_tick'] == 1/19
+        assert productivity['observation']['pieces_per_tick'] == 1/80
+    raw = instance.model_dump()
+    raw['time_unit']['seconds_per_tick'] = 2.
+    result = metrics(dispatch(Instance.model_validate(raw)))['productivity']
+    for window in ('production','observation'):
+        row = result[window]
+        assert row['seconds'] == 2 * row['ticks']
+        assert row['pieces_per_second'] == row['pieces_per_tick']/2
+
+
+def test_real_wait_cycle_temporary_and_unproved_cli(tmp_path, capsys):
+    raw = load_instance(P3).model_dump()
+    job = raw['jobs'][0]
+    raw['jobs'] = [dict(deepcopy(job), id=f'j{n}', operations=[dict(job['operations'][0], id=f'o{n}')])
+                   for n in range(4)]
+    path = tmp_path / 'cycle.json'
+    path.write_text(json.dumps(raw))
+    def simulate(source, name):
+        rc = main(['simulate','--instance',str(source),'--mode','policy','--out',str(tmp_path/name)])
+        return rc, json.loads(capsys.readouterr().out)
+    rc, result = simulate(path, 'deadlock')
+    assert rc == 4 and result['status'] == 'DEADLOCK'
+    proof = result['diagnostics'][-1]
+    assert proof['alternatives_exhausted'] and proof['cycle'][0] == proof['cycle'][-1]
+    assert set(proof['closed_jobs']) == set(j['id'] for j in raw['jobs'])
+    assert all(b in proof['wait_for'][a] for a,b in zip(proof['cycle'],proof['cycle'][1:]))
+    rc, result = simulate(P3, 'temporary')
+    assert rc == 0 and any(d['code']=='TEMPORARY_BLOCK' for d in result['diagnostics'])
+    rc, result = simulate(ROOT/'instances/regression/p4_incompatible_policy.json', 'unknown')
+    assert rc == 4 and result['status'] == 'STALLED_ENGINE'
+    assert not result['diagnostics'][-1]['alternatives_exhausted']
+
+
+def test_export_replays_corrupted_nominal(tmp_path):
+    instance = load_instance(PORTABLE)
+    result = run(instance, code_snapshot=SNAPSHOT)
+    result['bundle']['commands'][0]['kind'] = 'PROCESS'
+    with pytest.raises(ValueError, match='changed before publication'):
+        export_run(result, tmp_path, instance=instance)
+    assert not (tmp_path/'perturbation_bundle.json').exists()
+
+
+def test_legacy_and_rehashed_counter(tmp_path):
+    instance = load_instance(PORTABLE)
+    result = run(instance, code_snapshot=SNAPSHOT)
+    checkpoint = deepcopy(result['checkpoint'])
+    checkpoint.pop('dispatch_counter')
+    checkpoint.pop('terminal_plan')
+    checkpoint.pop('digest')
+    checkpoint['digest'] = digest(checkpoint)
+    assert verify_checkpoint(instance, checkpoint)['valid']
+    assert run(instance, checkpoint=checkpoint, code_snapshot=SNAPSHOT)['executable']
+    checkpoint.pop('digest')
+    checkpoint['dispatch_counter'] = 0
+    checkpoint['digest'] = digest(checkpoint)
+    assert not verify_checkpoint(instance, checkpoint)['valid']
