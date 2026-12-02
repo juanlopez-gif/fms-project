@@ -20,7 +20,7 @@ El FMS recibe una descripción de la fábrica y de los pedidos en JSON o YAML. A
 
 ### Instalar y reproducir
 
-La distribución de referencia usa CPython 3.12 en Linux x86-64. El wheel contiene una huella del código y el CLI calcula por separado la huella del directorio de datos. El paquete de evidencia de esta fase incluye las dependencias con hashes, el wheel y los comandos de instalación sin red. Para desarrollar a partir de este árbol se puede construir el wheel con los siguientes comandos.
+La distribución de referencia usa CPython 3.12 en Linux x86-64. El wheel contiene una huella del código y el CLI identifica por separado los JSON/YAML de la raíz de datos y de las carpetas `instances/` y `experiments/`. Cada plan incluye además el hash de su instancia. El paquete de evidencia de esta fase incluye las dependencias con hashes, el wheel y los comandos de instalación sin red. Para desarrollar a partir de este árbol se puede construir el wheel con los siguientes comandos.
 
 ```bash
 python3.12 -m venv .venv

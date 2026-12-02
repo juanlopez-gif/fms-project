@@ -15,7 +15,7 @@ from fms.validation.fleet import verify as verify_fleet
 from fms.validation.handling import verify as verify_handling
 from fms.validation.jobshop import verify
 from fms.orchestration.schemas import Budget, Decision, ExecutionReport, ReviewReport, TaskSpec
-from fms.orchestration.snapshot import build_snapshot, snapshot
+from fms.orchestration.snapshot import build_snapshot, data_project_snapshot, snapshot
 from fms.orchestration.state import atomic_json
 from fms.orchestration.publication import claim_output, publish_spatial
 from fms.orchestration.supervisor import Supervisor
@@ -357,7 +357,7 @@ def main(argv=None):
                 if portfolio_profile and solver_failures:
                     result.update(stop_reason=plan.metadata['stop_reason'], solver_failures=solver_failures)
                 result['code_snapshot'] = plan.code_snapshot
-                result['data_project_snapshot'] = snapshot(args.root.resolve())
+                result['data_project_snapshot'] = data_project_snapshot(args.root.resolve())
                 print(json.dumps(result, indent=2))
                 return 0 if executable else 5 if plan.status=='MODEL_INVALID' else 4
             if (args.out/'.fms-run').exists():
@@ -376,7 +376,7 @@ def main(argv=None):
             result = {"status": plan.status, "objective": plan.objective, "best_bound": plan.best_bound,
                       "profile": plan.model_profile, "executable": False, "plan": str(args.out / "plan.json")}
             result['code_snapshot'] = plan.code_snapshot
-            result['data_project_snapshot'] = snapshot(args.root.resolve())
+            result['data_project_snapshot'] = data_project_snapshot(args.root.resolve())
             print(json.dumps(result, indent=2))
             return 0 if plan.status in {"OPTIMAL", "FEASIBLE"} else 5 if plan.status == "MODEL_INVALID" else 4
         elif args.command == "verify":
@@ -405,8 +405,10 @@ def main(argv=None):
             print(json.dumps(result, indent=2))
             return 0 if comparison['gap'] is not None else 4
         elif args.command == "snapshot":
-            result = {"snapshot": snapshot(args.root.resolve()), "code_snapshot": build_snapshot(),
-                      "data_project_snapshot": snapshot(args.root.resolve())}
+            data_root = args.root.resolve()
+            data_identity = data_project_snapshot(data_root)
+            project_identity = snapshot(data_root) if (data_root/'src/fms').is_dir() and (data_root/'pyproject.toml').is_file() else data_identity
+            result = {"snapshot": project_identity, "code_snapshot": build_snapshot(), "data_project_snapshot": data_identity}
         elif args.command == "export-schemas":
             from fms.domain.trace import SimulationTrace
             from fms.domain.spatial import SpatialSegment, Trajectories

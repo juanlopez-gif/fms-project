@@ -27,6 +27,31 @@ def snapshot(root: Path) -> str:
     return digest.hexdigest()
 
 
+def data_project_snapshot(root: Path) -> str:
+    """Fingerprint declared data folders and standalone JSON/YAML inputs in the data root."""
+    root = Path(root)
+    digest = hashlib.sha256()
+    paths = set()
+    extensions = {'.json', '.yaml', '.yml'}
+    for directory in (root/'instances', root/'experiments'):
+        if directory.is_symlink():
+            raise ValueError(f'symlink in data inputs: {directory}')
+        if directory.is_dir():
+            for current, dirs, names in os.walk(directory, followlinks=False):
+                parent = Path(current)
+                for name in dirs:
+                    if (parent/name).is_symlink():
+                        raise ValueError(f'symlink in data inputs: {parent/name}')
+                paths.update(parent/name for name in names if Path(name).suffix.lower() in extensions)
+    paths.update(f for f in root.iterdir() if f.suffix.lower() in extensions and (f.is_file() or f.is_symlink()))
+    for path in sorted(paths):
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f'invalid data input: {path}')
+        digest.update(str(path.relative_to(root)).encode() + b'\0')
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def _verify_installed_manifest(package, manifest):
     from base64 import urlsafe_b64encode
     from importlib.metadata import Distribution

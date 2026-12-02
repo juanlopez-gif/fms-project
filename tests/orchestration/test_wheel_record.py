@@ -18,3 +18,14 @@ def test_build_manifest_is_bound_to_installed_distribution_and_its_record(tmp_pa
     manifest.write_bytes(b'{"source_snapshot":"altered"}')
     with pytest.raises(ValueError,match='RECORD'):
         _verify_installed_manifest(package,manifest)
+
+
+def test_data_identity_tracks_inputs_and_ignores_unrelated_environments(tmp_path):
+    from fms.orchestration.snapshot import data_project_snapshot
+    empty=data_project_snapshot(tmp_path)
+    unrelated=tmp_path/'external-tool';unrelated.mkdir();(unrelated/'lib64').symlink_to('lib')
+    assert data_project_snapshot(tmp_path)==empty
+    inputs=tmp_path/'instances';inputs.mkdir();(inputs/'case.yaml').write_text('horizon: 10')
+    one=data_project_snapshot(tmp_path)
+    (inputs/'case.yaml').write_text('horizon: 11')
+    assert len({empty,one,data_project_snapshot(tmp_path)})==3
