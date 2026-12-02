@@ -69,7 +69,7 @@ class Gap:
 
 class _Model:
     def __init__(self, instance, raw, free_jobs, ceiling, deadline, *, mission_pattern=False,
-                 collision_cache: CollisionCache | None = None):
+                 collision_cache: CollisionCache | None = None, max_shift: int | None = None):
         self.instance = instance
         self.raw = raw
         self.free_jobs = set(free_jobs)
@@ -77,6 +77,7 @@ class _Model:
         self.deadline = deadline
         self.mission_pattern = mission_pattern
         self.collision_cache = collision_cache
+        self.max_shift = max_shift
         self.model = cp_model.CpModel()
         self.actions = {}
         self.moves = []
@@ -87,6 +88,8 @@ class _Model:
     def event(self, row, owner, *, segments=None, earliest=0, latest=None):
         latest = self.instance.horizon if latest is None else latest
         lo, hi = earliest-row['start'], latest-row['end']
+        if self.max_shift is not None:
+            lo, hi = max(lo, -self.max_shift), min(hi, self.max_shift)
         if lo > hi:
             raise UnsupportedTemplate('empty local event domain')
         segments = segments or []
@@ -354,15 +357,17 @@ def repair(instance, plan, deadline, *, root=None, max_objective=None, jobs,
 
 
 def repair_mission_pattern(instance, pattern, deadline, *, root=None, max_objective=None, jobs=None,
-                           collision_cache: CollisionCache | None = None):
+                           collision_cache: CollisionCache | None = None, max_shift: int | None = None):
     """Schedule a mission order and keep the times of any explicitly frozen jobs."""
+    if max_shift is not None and (type(max_shift) is not int or max_shift < 0):
+        raise ValueError('max_shift must be a nonnegative integer or None')
     ceiling = instance.horizon if max_objective is None else max_objective
     jobs = [job.id for job in instance.jobs] if jobs is None else jobs
     return _repair(instance, pattern, deadline, root, ceiling, jobs,
-                   mission_pattern=True, collision_cache=collision_cache)
+                   mission_pattern=True, collision_cache=collision_cache, max_shift=max_shift)
 
 
-def _repair(instance, raw, deadline, root, ceiling, jobs, *, mission_pattern, collision_cache=None):
+def _repair(instance, raw, deadline, root, ceiling, jobs, *, mission_pattern, collision_cache=None, max_shift=None):
     started = monotonic()
     telemetry = {
         'stage': 'fixed_mission_order_timing' if mission_pattern else _METHOD,
@@ -370,8 +375,11 @@ def _repair(instance, raw, deadline, root, ceiling, jobs, *, mission_pattern, co
                         if mission_pattern else 'fixed routes and vehicle order, with frozen non-neighbor jobs'),
         'free_jobs': list(jobs),
     }
+    if max_shift is not None:
+        telemetry.update(max_shift_ticks=max_shift, bound_scope=telemetry['bound_scope'] +
+                         '; all event displacements are capped')
     model = _Model(instance, raw, jobs, ceiling, deadline, mission_pattern=mission_pattern,
-                   collision_cache=collision_cache)
+                   collision_cache=collision_cache, max_shift=max_shift)
     try:
         model.build_actions()
         model.build_fleet()

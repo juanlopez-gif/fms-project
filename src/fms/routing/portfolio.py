@@ -98,19 +98,20 @@ def _orders(patterns, base, jobs, deadline, rng):
     return [(order, *candidates[order]) for order in ranked]
 
 
-def _repair(search, template, stage, deadline, cache, evidence, *, jobs=None, trace_route=None):
+def _repair(search, template, stage, deadline, cache, evidence, *, jobs=None, trace_route=None, max_shift=None):
     if monotonic() >= deadline:
         return
     trace_route = trace_route or {}
     key = digest({field: template[field] for field in ('actions', 'vehicle_timeline', 'trajectories', 'assignments')})
     ceiling = search.incumbent.objective
-    identity = ('portfolio_event', key, ceiling, tuple(sorted(jobs or ())))
+    identity = ('portfolio_event', key, ceiling, tuple(sorted(jobs or ())), max_shift)
     if identity in search.neighborhood_keys:
         search.attempts.append(dict(**evidence, stage=stage, retained=False, status='DUPLICATE_TEMPLATE'))
         return
     search.neighborhood_keys.add(identity)
     data, timing = parallel_events.repair_mission_pattern(search.instance, template, deadline, root=search.root,
-                                                          max_objective=ceiling, jobs=jobs, collision_cache=cache)
+                                                          max_objective=ceiling, jobs=jobs, collision_cache=cache,
+                                                          max_shift=max_shift)
     search.solver_seconds += timing['solver_seconds']
     search.build_seconds += timing['build_seconds']
     observation = {**timing, **evidence, **trace_route, 'stage': stage, 'template_hash': key,
@@ -233,9 +234,13 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
             observed = list(dict.fromkeys((late[0], late[iteration % len(late)])))
             _coordinated_advance(search, route_templates.graphs, monotonic()+min(search.available()*0.25, 6.0), observed)
         raw = search.incumbent.model_dump(mode='json')
+        # A small timing window lets CP move a traffic queue jointly while
+        # retaining the incumbent as a hint. These are local subproblems.
         if iteration == 0 or len(search.history) > previous:
-            _repair(search, raw, 'retime_complete_itinerary', monotonic()+min(search.available()*0.35, 10.0),
-                    cache, {'policy': policy})
+            for shift in (3, 10):
+                _repair(search, raw, 'anchored_event_repair', monotonic()+min(search.available()*0.25, 7.0),
+                        cache, {'policy': policy}, max_shift=shift)
+                raw = search.incumbent.model_dump(mode='json')
         elif policy == 'fixed_timing':
             break
         if policy != 'fixed_timing':
