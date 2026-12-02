@@ -235,7 +235,11 @@ def _validate_experiments(s,state,m,current):
     if not isinstance(campaigns,list) or len(campaigns)<2:raise ValueError("reference and larger campaigns required")
     profiles=set();methods=set()
     for campaign in campaigns:
-        for ident in campaign["receipt_ids"]:_receipt(s,state,ident,current)
+        receipts=[_receipt(s,state,ident,current) for ident in campaign["receipt_ids"]]
+        for key in ('manifest','raw_rows','analysis'):
+            name=campaign[key]
+            if not any(r.get('output_artifacts',{}).get(name)==sha(s._artifact(name)) for r in receipts):
+                raise ValueError('experiment evidence was not captured by an executed command: '+name)
         path=s._artifact(campaign["manifest"]);data=read(path)
         if data.get("code_snapshot")!=current or data.get("status")!="FINISHED":raise ValueError("experiment unfinished/stale")
         raw_path=s._artifact(campaign["raw_rows"])
@@ -261,10 +265,11 @@ def _validate_experiments(s,state,m,current):
 def _validate_portability(s,state,m,current):
     from fms.experiments.report import _portability
     entry=m["portability"]
-    for ident in entry["receipt_ids"]:
-        _receipt(s,state,ident,current)
+    receipts=[_receipt(s,state,ident,current) for ident in entry["receipt_ids"]]
     path=s._artifact(entry["report"])
     result=_portability(s.root,path.relative_to(s.root),current,{})
+    if not any('portability' in r['argv'] and r.get('output_artifacts',{}).get(entry['report'])==sha(path) for r in receipts):
+        raise ValueError('portability report was not captured by the executed campaign')
     if (set(result['successful_by_profile']) != set(result['profiles'])
             or not result['status_counts'].get('SAFE_STOP_FAILED')):
         raise ValueError("two successful profiles and genuine incompatible geometry required")

@@ -12,7 +12,7 @@ from fms.validation.yaw import within_yaw_tolerance, shortest_signed_arc
 from fms.domain.units import ticks, travel_ticks, turn_ticks
 
 
-_ENDPOINT_HEADING = object()
+ENDPOINT_HEADING = object()
 
 
 def angle_delta(a,b):
@@ -30,20 +30,25 @@ def endpoint_pose(instance, vehicle, reference):
     return None, 0.0
 
 
+def resolve_route_headings(instance,vehicle,origin,destination,start_yaw,end_yaw,end_yaw_tolerance):
+    if start_yaw is None:
+        start_yaw, _ = endpoint_pose(instance, vehicle, origin)
+    target, tolerance = endpoint_pose(instance, vehicle, destination)
+    if end_yaw is ENDPOINT_HEADING:
+        end_yaw = target
+    if end_yaw_tolerance is None:
+        end_yaw_tolerance = tolerance if end_yaw == target else 0.0
+    return start_yaw,end_yaw,end_yaw_tolerance
+
+
 def _ticks(seconds,delta):
     return ticks(seconds,delta)
 
 
-def route(instance,vehicle,origin,destination,*,start_yaw=None,end_yaw=_ENDPOINT_HEADING,end_yaw_tolerance=None,
+def route(instance,vehicle,origin,destination,*,start_yaw=None,end_yaw=ENDPOINT_HEADING,end_yaw_tolerance=None,
           start_time=0,loaded=False,action_id=None,job_id=None,graph=None,max_seconds=None):
     """origin/destination are 'kind:id' exact endpoint references."""
-    if start_yaw is None:
-        start_yaw, _ = endpoint_pose(instance, vehicle, origin)
-    target, tolerance = endpoint_pose(instance, vehicle, destination)
-    if end_yaw is _ENDPOINT_HEADING:
-        end_yaw = target
-    if end_yaw_tolerance is None:
-        end_yaw_tolerance = tolerance if end_yaw == target else 0.0
+    start_yaw,end_yaw,end_yaw_tolerance=resolve_route_headings(instance,vehicle,origin,destination,start_yaw,end_yaw,end_yaw_tolerance)
     allowance=instance.spatial_config.max_search_seconds if max_seconds is None else max_seconds
     deadline=time.monotonic()+allowance
     result=dict(status='NOT_FOUND_WITHIN_BUDGET',segments=[],duration=None,polyline=[],

@@ -30,7 +30,7 @@ def apply_profile(instance,profile):
 
 
 def _export_interrupted(instance, receipt, out, verified=None):
-    from math import isfinite, pi
+    from fms.validation.yaw import shortest_signed_arc
     from fms.validation.perturbations import verify_checkpoint
     from fms.visualization.spatial import export_spatial
 
@@ -64,8 +64,7 @@ def _export_interrupted(instance, receipt, out, verified=None):
                 # playback meets the authenticated last pose continuously.
                 for index, segment in enumerate(segments):
                     if segment['type'] == 'TURN' and segment['start'] < stop:
-                        arc = (segment['end_yaw'] - segment['start_yaw'] + pi) % (2*pi) - pi
-                        recorded_turn_arcs[index] = arc if isfinite(arc) else None
+                        recorded_turn_arcs[index] = shortest_signed_arc(segment['start_yaw'],segment['end_yaw'])
             else:
                 diagnostics.append(dict(code='TRACE_PREFIX_MISMATCH',
                                         detail='actual trace differs from verified checkpoint'))

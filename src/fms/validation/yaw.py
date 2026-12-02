@@ -87,3 +87,11 @@ def shortest_signed_arc(origin, target):
         # A positive multiple of the irrational period cannot place a rational
         # gap at an exact half-turn, zero residual or binary rounding boundary.
         terms *= 2
+
+def interpolate_heading(origin, target, fraction):
+    """Interpolate on the physical short arc without losing a turn at a large origin."""
+    if fraction == 0 or origin == target:
+        return origin
+    if fraction == 1:
+        return target
+    return shortest_signed_arc(0, origin) + fraction * shortest_signed_arc(origin, target)

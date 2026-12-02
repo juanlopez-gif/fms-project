@@ -7,6 +7,7 @@ import hashlib
 import json
 from collections import defaultdict
 from copy import deepcopy
+from fms.validation.yaw import interpolate_heading, within_yaw_tolerance
 from fms.validation.spacetime import digest
 
 
@@ -154,7 +155,6 @@ def _verify_checkpoint(instance, checkpoint, *, include_geometry=False, replay_e
         check_adapter_history(raw['commands'],raw['acknowledgements'],raw['trace'])
         check_fault_lifecycle(raw,checkpoint=True)
         # Full trajectory prefix plus the begun route defines continuous pose.
-        from math import pi
         for v in instance.vehicles:
             pos=list(v.initial_position);yaw=v.initial_yaw;t=raw['timestamp']
             segments=sorted([s for s in raw['paths']+raw['pending_segments'] if s['vehicle_id']==v.id],key=lambda s:(s['start'],s['end']))
@@ -162,9 +162,9 @@ def _verify_checkpoint(instance, checkpoint, *, include_geometry=False, replay_e
                 if t<s['start']:break
                 if t>=s['end']:pos=list(s['end_position']);yaw=s['end_yaw'];continue
                 q=(t-s['start'])/(s['end']-s['start']);pos=[x+q*(y-x) for x,y in zip(s['start_position'],s['end_position'])]
-                yaw=s['start_yaw']+q*((s['end_yaw']-s['start_yaw']+pi)%(2*pi)-pi);break
+                yaw=interpolate_heading(s['start_yaw'],s['end_yaw'],q);break
             got=raw['poses'][v.id]
-            if any(abs(x-y)>1e-8 for x,y in zip(pos,got['position'])) or abs(yaw-got['yaw'])>1e-8:raise ValueError('checkpoint continuous pose differs')
+            if any(abs(x-y)>1e-8 for x,y in zip(pos,got['position'])) or not within_yaw_tolerance(yaw,got['yaw'],1e-8):raise ValueError('checkpoint continuous pose differs')
             completed=[s for s in segments if s['end']<=t and s not in raw['pending_segments']]
             expected_pos=list(completed[-1]['end_position']) if completed else list(v.initial_position)
             expected_yaw=completed[-1]['end_yaw'] if completed else v.initial_yaw
@@ -327,7 +327,6 @@ def check_prefix_geometry(instance,cp):
 
 
 def check_observed_poses(instance,history,pending,segments,config):
-    from math import pi
     for o in [r['observation'] for r in history]+pending:
         category='observation';rule=config[category]
         n=int(hashlib.sha256((str(config['seed'])+':'+category+':'+o['observation_id']).encode()).hexdigest(),16)
@@ -341,10 +340,10 @@ def check_observed_poses(instance,history,pending,segments,config):
                 if t>=seg['end']:position=list(seg['end_position']);yaw=seg['end_yaw'];continue
                 q=(t-seg['start'])/(seg['end']-seg['start'])
                 position=[x+q*(y-x) for x,y in zip(seg['start_position'],seg['end_position'])]
-                yaw=seg['start_yaw']+q*((seg['end_yaw']-seg['start_yaw']+pi)%(2*pi)-pi);break
+                yaw=interpolate_heading(seg['start_yaw'],seg['end_yaw'],q);break
             pose=o['state']['poses'][v.id]
             validate_pose(pose)
-            if any(abs(x-y)>1e-8 for x,y in zip(position,pose['position'])) or abs(yaw-pose['yaw'])>1e-8:raise ValueError('observation pose differs from continuous physical history')
+            if any(abs(x-y)>1e-8 for x,y in zip(position,pose['position'])) or not within_yaw_tolerance(yaw,pose['yaw'],1e-8):raise ValueError('observation pose differs from continuous physical history')
 
 
 def _snapshot_identity(value):

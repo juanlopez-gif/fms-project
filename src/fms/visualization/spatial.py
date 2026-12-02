@@ -64,7 +64,7 @@ def pose_at(trajectories, vehicle, timestamp, *, recorded_turn_arcs=None):
         yaw = _angle(active['end_yaw'])
     elif recorded_turn_arcs is not None and index in recorded_turn_arcs:
         arc = recorded_turn_arcs[index]
-        yaw = None if arc is None else _angle(active['start_yaw'] + fraction * arc)
+        yaw = None if arc is None else _angle(_angle(active['start_yaw']) + fraction * arc)
     else:
         start_yaw, _, arc = _heading_arc(active)
         yaw = _angle(start_yaw + fraction * arc)
@@ -177,7 +177,7 @@ function poseAt(v,t){
   const [ax,ay]=s.start_position, [bx,by]=s.end_position;
   const arcs=data.render.recorded_turn_arcs;
   const useRecorded=f>0 && f<1 && Object.hasOwn(arcs,index);
-  const yaw=useRecorded ? (arcs[index]===null?null:reduceAngle(s.start_yaw+f*arcs[index]))
+  const yaw=useRecorded ? (arcs[index]===null?null:reduceAngle(reduceAngle(s.start_yaw)+f*arcs[index]))
                         : interpolateAngle(data.render.heading_arcs[index],f);
   return {...s,position:[ax+f*(bx-ax),ay+f*(by-ay)],yaw};
 }

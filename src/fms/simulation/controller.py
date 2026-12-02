@@ -9,6 +9,7 @@ from fms.domain.observed_state import ControllerCheckpoint
 from fms.simulation.engine import Engine, Violation
 from fms.simulation.perturbations import PerturbationConfig, duration_delay, draw
 from fms.validation.spacetime import digest
+from fms.validation.yaw import interpolate_heading
 
 
 def pose_at(position,yaw,segments,t):
@@ -19,8 +20,7 @@ def pose_at(position,yaw,segments,t):
             position=list(s['end_position']);yaw=s['end_yaw'];continue
         q=(t-s['start'])/(s['end']-s['start'])
         position=[a+q*(b-a) for a,b in zip(s['start_position'],s['end_position'])]
-        delta=(s['end_yaw']-s['start_yaw']+3.141592653589793)%(2*3.141592653589793)-3.141592653589793
-        yaw=s['start_yaw']+q*delta
+        yaw=interpolate_heading(s['start_yaw'],s['end_yaw'],q)
         break
     return dict(position=position,yaw=yaw)
 

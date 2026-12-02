@@ -11,7 +11,7 @@ import hashlib
 import json
 from math import atan2, cos, dist, hypot, isfinite, pi, sin
 
-from fms.validation.yaw import within_yaw_tolerance
+from fms.validation.yaw import shortest_signed_arc, within_yaw_tolerance
 
 TOL = 1e-8
 
@@ -26,9 +26,7 @@ def _angle(x):
 
 def _angle_delta(target, origin):
     """Signed short arc between two finite absolute headings."""
-    # Reduce both operands first. Raw subtraction can lose one heading at
-    # large magnitudes, or overflow even while both operands are finite.
-    return _angle(_angle(target) - _angle(origin))
+    return shortest_signed_arc(origin, target)
 
 
 def _interpolate_angle(origin, target, fraction):
@@ -38,7 +36,7 @@ def _interpolate_angle(origin, target, fraction):
         return start
     if fraction == 1:
         return end
-    return _angle(start + fraction * _angle(end - start))
+    return _angle(start + fraction * shortest_signed_arc(origin, target))
 
 
 def _point_segment(p, a, b):

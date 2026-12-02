@@ -9,7 +9,8 @@ import math
 import time
 
 from fms.routing.graph import build_graph
-from fms.routing.pathfinding import angle_delta
+from fms.routing.pathfinding import ENDPOINT_HEADING, angle_delta, resolve_route_headings
+from fms.validation.yaw import within_yaw_tolerance
 from fms.domain.units import travel_ticks, turn_ticks
 
 
@@ -105,7 +106,7 @@ class ReservationTable:
 
 def route(instance, vehicle, origin, destination, *, reservations=None,
           start_time=0, start_yaw=None, loaded=False, action_id=None, job_id=None,
-          end_yaw=None, graph=None, max_seconds=None, latest_arrival=None,
+          end_yaw=ENDPOINT_HEADING, end_yaw_tolerance=None, graph=None, max_seconds=None, latest_arrival=None,
           hold_until=None, goal_hold=0, max_states=200000):
     """A* over exact (node, heading, integer time), including waits and turns.
 
@@ -129,6 +130,7 @@ def route(instance, vehicle, origin, destination, *, reservations=None,
         result['diagnostics'] = [f'blocked or missing endpoint: {origin} -> {destination}'];return result
     start,goal = graph['endpoints'][origin],graph['endpoints'][destination]
     limit = instance.horizon if latest_arrival is None else min(latest_arrival,instance.horizon)
+    start_yaw,end_yaw,end_yaw_tolerance=resolve_route_headings(instance,vehicle,origin,destination,start_yaw,end_yaw,end_yaw_tolerance)
     yaw = vehicle.initial_yaw if start_yaw is None else start_yaw
     unit,profile = instance.time_unit.seconds_per_tick,vehicle.profile
     def segment(kind,t,d,a,b,ya,yb):
@@ -155,10 +157,11 @@ def route(instance, vehicle, origin, destination, *, reservations=None,
         result['expanded_states'] += 1
         a=graph['nodes'][node]['position']
         if node==goal:
-            turn=0 if end_yaw is None else turn_ticks(abs(angle_delta(heading,end_yaw)),profile.turn_seconds,unit)
-            valid_yaw=end_yaw is None or abs(angle_delta(heading,end_yaw))<=instance.spatial_config.tolerance or profile.turn_seconds>0
+            aligned=end_yaw is None or within_yaw_tolerance(heading,end_yaw,end_yaw_tolerance)
+            turn=0 if aligned else turn_ticks(abs(angle_delta(heading,end_yaw)),profile.turn_seconds,unit)
+            valid_yaw=aligned or profile.turn_seconds>0
             tail=[]
-            if turn:tail.append(segment('TURN',t,turn,a,a,heading,heading+angle_delta(heading,end_yaw)))
+            if turn:tail.append(segment('TURN',t,turn,a,a,heading,end_yaw))
             end=t+turn;dwell_end=max(end+goal_hold,hold_until or end)
             pose_yaw=tail[-1]['end_yaw'] if tail else heading
             hold=stationary(vehicle.id,a,pose_yaw,end,dwell_end,loaded=loaded)
@@ -176,7 +179,7 @@ def route(instance, vehicle, origin, destination, *, reservations=None,
             turn=turn_ticks(abs(change),profile.turn_seconds,unit)
             duration=travel_ticks(a,b,profile.speed,unit)
             if t+turn+duration>limit:continue
-            pieces=[];turned=heading+change
+            pieces=[];turned=target_yaw if turn else heading
             if turn:pieces.append(segment('TURN',t,turn,a,a,heading,turned))
             pieces.append(segment('MOVE' if loaded else 'EMPTY_MOVE',t+turn,duration,a,b,turned,turned))
             alternatives.append(((neighbour,target_yaw,t+turn+duration),pieces))

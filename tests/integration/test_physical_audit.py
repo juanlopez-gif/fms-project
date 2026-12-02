@@ -285,3 +285,51 @@ def test_explicit_empty_graph_never_becomes_a_default_graph(tmp_path):
     assert main(['solve','--profile','spatial-reference','--instance',str(case),'--graphs',str(graph),'--out',str(out)])==5
     assert json.loads((out/'plan.json').read_bytes())['status']=='MODEL_INVALID'
     assert not (out/'spatial_bundle.json').exists()
+
+
+def test_p9_half_turn_agrees_at_each_observed_checkpoint():
+    from fms.orchestration.snapshot import build_snapshot
+    from fms.simulation.controller import run
+    from fms.validation.perturbations import verify_checkpoint
+    from fms.visualization.spatial import pose_at
+    raw=load_instance(ROOT/'instances/perturbations/portable_cell.json').model_dump()
+    v=raw['vehicles'][0];v['initial_yaw']=0.;v['profile']['turn_seconds']=2.
+    for dock in raw['docks']:
+        dock['yaw']=0. if dock['id']=='source_dock' else math.pi
+        dock['yaw_tolerance']=0.
+    instance=Instance.model_validate(raw);samples=[]
+    result=run(instance,code_snapshot=build_snapshot(),on_checkpoint=samples.append)
+    assert result['executable']
+    segments=result['plan']['trajectories'];intermediate=[]
+    for checkpoint in samples:
+        tick=checkpoint['timestamp']
+        for turn in segments:
+            if turn['type']!='TURN' or turn['start_yaw']!=0 or turn['end_yaw']!=math.pi or not turn['start']<tick<turn['end']:
+                continue
+            fraction=(tick-turn['start'])/(turn['end']-turn['start'])
+            expected=math.pi*fraction
+            observed=checkpoint['poses'][v['id']]['yaw']
+            rendered=pose_at({'segments':segments},v,tick)['yaw']
+            assert observed==pytest.approx(expected) and rendered==pytest.approx(expected)
+            assert verify_checkpoint(instance,checkpoint)['valid']
+            intermediate.append(tick)
+    assert intermediate
+
+
+@pytest.mark.parametrize('origin,target',[(-3.,3.),(3.,-3.)])
+def test_reserved_route_preserves_wrapped_target_for_zero_tolerance_service(origin,target):
+    from fms.orchestration.snapshot import build_snapshot
+    from fms.routing.pathfinding import route as individual
+    from fms.routing.reservations import route as reserved
+    from fms.simulation.controller import run
+    raw=load_instance(ROOT/'instances/perturbations/portable_cell.json').model_dump()
+    raw['vehicles'][0]['initial_yaw']=origin;raw['vehicles'][0]['profile']['turn_seconds']=2.
+    for dock in raw['docks']:
+        dock['yaw']=origin if dock['id']=='source_dock' else target
+        dock['yaw_tolerance']=0.
+    instance=Instance.model_validate(raw);vehicle=instance.vehicles[0]
+    for route in (individual,reserved):
+        result=route(instance,vehicle,'dock:source_dock','dock:dock_M0')
+        assert result['status']=='FOUND' and result['end_yaw']==target
+    receipt=run(instance,code_snapshot=build_snapshot())
+    assert receipt['executable'] and receipt['status']=='FEASIBLE'
