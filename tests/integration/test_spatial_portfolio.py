@@ -47,4 +47,5 @@ def test_zero_improvement_budget_retains_authenticated_checkpoint(blocked_proble
     with pytest.raises(ValueError, match='exact instance'):
         portfolio.solve(changed, root=ROOT, max_seconds=0, warm_start=saved)
     with pytest.raises(ValueError, match='cannot inherit optimization certificates'):
-        SpatialSolution.model_validate({**resumed.model_dump(), 'status': 'OPTIMAL'})
+        SpatialSolution.model_validate({**resumed.model_dump(), 'status': 'OPTIMAL',
+                                        'best_bound': resumed.objective, 'gap': 0})

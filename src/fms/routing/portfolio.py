@@ -233,7 +233,7 @@ def _legacy(search, solver, stage, allowance, iterations, graphs):
     search.solver_seconds += result.metadata.get('cp_seconds', 0.0)
     search.build_seconds += result.build_runtime
     search.attempts.append(dict(stage=stage+'_receipt', status=result.status, retained=len(search.history)>before,
-                                build_seconds=result.build_runtime, wall_seconds=result.runtime,
+                                budget_seconds=allowance, build_seconds=result.build_runtime, wall_seconds=result.runtime,
                                 solver_seconds=result.metadata.get('cp_seconds', 0.0),
                                 search_attempts=result.metadata.get('search_attempts', [])))
     if result.status in {'OPTIMAL', 'FEASIBLE'} and (search.incumbent is None or
