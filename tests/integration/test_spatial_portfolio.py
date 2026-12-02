@@ -131,19 +131,23 @@ def test_cli_without_incumbent_reports_native_solver_failure(tmp_path, monkeypat
     assert {row['stage'] for row in result['solver_failures']} == {'legacy_parallel', 'legacy_missions'}
 
 
-@pytest.mark.parametrize('callback_uses_solver', [False, True])
-def test_exact_signature_outside_solver_is_not_recovered(blocked_problem, monkeypatch, callback_uses_solver):
+@pytest.mark.parametrize('callback_failure', ['application', 'inherited_solver', 'explicit_solver'])
+def test_exact_signature_outside_solver_is_not_recovered(blocked_problem, monkeypatch, callback_failure):
     instance, saved = blocked_problem
     def delegate(*args, on_incumbent, **kwargs):
         on_incumbent(saved)
 
     def fail_checkpoint(plan):
-        if callback_uses_solver:
+        if callback_failure == 'inherited_solver':
             native_failure()
+        if callback_failure == 'explicit_solver':
+            with recoverable_solver_errors():
+                native_failure()
         raise IndexError(NATIVE_ERROR)
 
     monkeypatch.setattr(portfolio.parallel, 'solve', delegate)
-    with pytest.raises(IndexError, match='raw_hash_map'):
+    error = RecoverableSolverError if callback_failure == 'explicit_solver' else IndexError
+    with pytest.raises(error, match='raw_hash_map'):
         portfolio.solve(instance, max_seconds=2, on_incumbent=fail_checkpoint)
 
 
@@ -161,3 +165,16 @@ def test_optional_cli_bound_failure_preserves_valid_plan(blocked_problem, tmp_pa
     assert result['solver_failures'][0]['stage'] == 'makespan_relaxation'
     assert certificate['lower_bound'] is None and certificate['gap'] is None
     assert certificate['solver_failure']['status'] == 'SOLVER_FAILURE'
+
+
+def test_arm_conflict_selects_only_occupants_at_half_open_boundary():
+    arm = {'kind': 'arm', 'id': 'shared'}
+    actions = [
+        dict(id='finished', start=3, end=6, resources=[arm]),
+        dict(id='first', start=4, end=7, resources=[arm]),
+        dict(id='second', start=6, end=8, resources=[arm]),
+        dict(id='other', start=4, end=7, resources=[{'kind': 'arm', 'id': 'other'}]),
+    ]
+    issue = dict(code='ARM_CAPACITY', resource_id='shared', timestamp=6)
+    assert portfolio._arm_conflict(actions, [issue]) == ('shared', 6, actions[1:3])
+    assert portfolio._arm_conflict(actions, [{**issue, 'timestamp': 7}]) is None

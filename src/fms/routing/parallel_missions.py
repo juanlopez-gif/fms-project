@@ -374,7 +374,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
                  + instance.solver_config.max_time_seconds if max_seconds is None else max_seconds)
     if isinstance(allowance, bool) or not isfinite(allowance) or allowance < 0:
         raise ValueError('max_seconds must be finite and nonnegative')
-    if not isfinite(legacy_reserve_seconds) or legacy_reserve_seconds <= 0:
+    if isinstance(legacy_reserve_seconds, bool) or not isfinite(legacy_reserve_seconds) or legacy_reserve_seconds <= 0:
         raise ValueError('legacy_reserve_seconds must be finite and positive')
     code = code_snapshot or snapshot(Path(root or Path.cwd()).resolve())
     search = parallel._Search(instance, code, allowance, progress, method=MISSION_SEARCH_METHOD,

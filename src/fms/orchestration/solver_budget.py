@@ -17,7 +17,7 @@ import uuid
 from fms.orchestration.state import atomic_json
 
 ENV='FMS_SOLVER_LEDGERS'
-_RECOVER_SOLVER_ERRORS = ContextVar('fms_recover_solver_errors', default=False)
+_RECOVER_SOLVER_ERRORS = ContextVar('fms_recover_solver_errors', default=None)
 _ORTOOLS_HASH_MAP_ERROR = 'absl::container_internal::raw_hash_map<>::at'
 
 
@@ -170,10 +170,11 @@ class SolverOutcome:
 class RecoverableSolverError(RuntimeError):
     """A recognized exception raised by the native CP-SAT call."""
 
-    def __init__(self, original: IndexError, lease: Lease):
+    def __init__(self, original: IndexError, lease: Lease, scope: object):
         super().__init__(str(original))
         self.allowance_seconds = lease.seconds
         self.lease_id = lease.lease_id if lease.paths else None
+        self.scope = scope
 
     def diagnostic(self):
         return dict(status='SOLVER_FAILURE', error_type='IndexError', detail=str(self),
@@ -184,9 +185,10 @@ class RecoverableSolverError(RuntimeError):
 @contextmanager
 def recoverable_solver_errors(*, enabled=True):
     """Opt in within a stage while preserving the native error for other callers."""
-    token = _RECOVER_SOLVER_ERRORS.set(enabled)
+    scope = object() if enabled else None
+    token = _RECOVER_SOLVER_ERRORS.set(scope)
     try:
-        yield
+        yield scope
     finally:
         _RECOVER_SOLVER_ERRORS.reset(token)
 
@@ -205,8 +207,9 @@ def budgeted_solve(solver,model,*,root=None):
     try:
         status=solver.solve(model)
     except IndexError as exc:
-        if _RECOVER_SOLVER_ERRORS.get() and exc.args == (_ORTOOLS_HASH_MAP_ERROR,):
-            raise RecoverableSolverError(exc, lease) from exc
+        scope = _RECOVER_SOLVER_ERRORS.get()
+        if scope is not None and exc.args == (_ORTOOLS_HASH_MAP_ERROR,):
+            raise RecoverableSolverError(exc, lease, scope) from exc
         raise
     settle(lease,solver.wall_time)
     return SolverOutcome(status,True,None,lease.seconds)

@@ -345,11 +345,13 @@ def main(argv=None):
                     from fms.orchestration.solver_budget import RecoverableSolverError, recoverable_solver_errors
                     bound_failure = None
                     try:
-                        with recoverable_solver_errors(enabled=portfolio_profile):
+                        with recoverable_solver_errors(enabled=portfolio_profile) as scope:
                             bound = (relaxation_bound(instance, root=args.root, max_seconds=args.bound_seconds,
                                                       code_snapshot=plan.code_snapshot) if args.bound_seconds
                                      else analytic_bound(instance, code_snapshot=plan.code_snapshot))
                     except RecoverableSolverError as exc:
+                        if exc.scope is not scope:
+                            raise
                         bound = None
                         bound_failure = {**exc.diagnostic(), 'stage': 'makespan_relaxation'}
                         solver_failures.append(bound_failure)

@@ -10,7 +10,7 @@ from time import monotonic
 from fms.domain.spatial_solution import PORTFOLIO_SEARCH_METHOD, SpatialSolution
 from fms.orchestration.snapshot import snapshot
 from fms.orchestration.solver_budget import RecoverableSolverError, recoverable_solver_errors
-from fms.routing import decomposed, parallel, parallel_events, parallel_missions, portfolio_routes
+from fms.routing import decomposed, parallel, parallel_events, parallel_missions, portfolio_pickups, portfolio_routes
 from fms.routing.mission_patterns import MissionPatterns
 from fms.routing.parallel_collision_cache import CollisionCache
 from fms.validation.spacetime import digest
@@ -102,6 +102,17 @@ def _connect_pickups(search, graphs, cache, deadline, *, repair_queue):
                                 wall_seconds=monotonic()-began, exploration=dict(observations)))
 
 
+def _prepare_pickup_headings(search, cache, deadline):
+    proposals = portfolio_pickups.advance_pickup_heading(search.instance, search.incumbent, deadline)
+    for data, evidence in proposals:
+        if search.evaluate(search.to_plan(data), 'pickup_heading', evidence):
+            break
+        _repair(search, data, 'pickup_heading_timing', min(deadline, monotonic()+1.0),
+                cache, evidence, max_shift=10)
+        if search.attempts[-1].get('retained'):
+            break
+
+
 def _swap_complete_jobs(patterns, order, job_pair):
     left, right = job_pair
     owners = {job: [index for index, chain in enumerate(order)
@@ -152,9 +163,11 @@ def _orders(patterns, base, jobs, deadline, rng):
 def _solver_stage(search, stage, solve, **evidence):
     started = monotonic()
     try:
-        with recoverable_solver_errors():
+        with recoverable_solver_errors() as scope:
             return solve()
     except RecoverableSolverError as exc:
+        if exc.scope is not scope:
+            raise
         search.attempts.append({**evidence, **exc.diagnostic(), 'stage': stage, 'retained': False,
                                 'incumbent_available': search.incumbent is not None,
                                 'wall_seconds': monotonic() - started})
@@ -385,6 +398,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
     rng = Random(instance.solver_config.random_seed)
     route_templates = parallel_missions._RouteTemplates(instance, graphs)
     cache = None if policy == 'no_cache' else CollisionCache()
+    differential = any(vehicle.profile.motion == 'differential' for vehicle in instance.vehicles)
 
     def arm_repair(proposal, rejection, deadline):
         _repair_arm_conflict(search, proposal, rejection, deadline, cache, route_templates)
@@ -395,6 +409,8 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
         previous = len(search.history)
         late = _late_jobs(search.incumbent)
         if policy not in {'fixed_timing', 'no_routes'}:
+            if differential and policy != 'no_anchor' and iteration == 0:
+                _prepare_pickup_headings(search, cache, monotonic()+min(search.available()*0.20, 4.0))
             _compact_routes(search, route_templates.graphs, monotonic()+min(search.available()*0.15, 4.0))
             observed = list(dict.fromkeys((late[0], late[iteration % len(late)])))
             _coordinated_advance(search, route_templates.graphs, monotonic()+min(search.available()*0.25, 6.0), observed,
