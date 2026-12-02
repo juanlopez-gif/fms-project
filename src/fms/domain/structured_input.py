@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 from yaml.composer import ComposerError
 from yaml.constructor import ConstructorError
-from yaml.nodes import ScalarNode
+from yaml.nodes import ScalarNode, SequenceNode
 
 
 _JSON_WHITESPACE = re.compile(r"[ \t\n\r]*")
@@ -134,9 +134,11 @@ class _StrictSafeLoader(yaml.SafeLoader):
 
         self._flattening.add(node)
         try:
-            self._check_explicit_keys(node)
+            has_merge = self._check_explicit_keys(node)
             # SafeLoader applies merge sequence precedence and explicit overrides.
             super().flatten_mapping(node)
+            if has_merge:
+                self._check_merge_key_collisions(node)
             self._flattened.add(node)
         finally:
             self._flattening.remove(node)
@@ -144,7 +146,7 @@ class _StrictSafeLoader(yaml.SafeLoader):
     def _check_explicit_keys(self, node):
         key_marks = {}
         merge_mark = None
-        for key_node, _ in node.value:
+        for key_node, value_node in node.value:
             mark = key_node.start_mark
             if key_node.tag == _YAML_MERGE_TAG:
                 if merge_mark is not None:
@@ -153,6 +155,7 @@ class _StrictSafeLoader(yaml.SafeLoader):
                         "Duplicate merge key '<<'", mark,
                     )
                 merge_mark = mark
+                self._check_merge_source_tags(value_node)
                 continue
 
             if key_node.tag == _YAML_VALUE_TAG:
@@ -171,14 +174,50 @@ class _StrictSafeLoader(yaml.SafeLoader):
                     f"Duplicate key {key!r}", mark,
                 )
             key_marks[key] = mark
+        return merge_mark is not None
+
+    def _check_merge_source_tags(self, source):
+        if isinstance(source, SequenceNode):
+            if source.tag != self.DEFAULT_SEQUENCE_TAG:
+                raise ConstructorError(
+                    None, None,
+                    f"Unsupported YAML merge source tag {source.tag!r}",
+                    source.start_mark,
+                )
+            mappings = source.value
+        else:
+            mappings = (source,)
+
+        for mapping in mappings:
+            if mapping.tag != self.DEFAULT_MAPPING_TAG:
+                raise ConstructorError(
+                    None, None,
+                    f"Unsupported YAML merge source tag {mapping.tag!r}",
+                    mapping.start_mark,
+                )
+
+    def _check_merge_key_collisions(self, node):
+        first_nodes = {}
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node)
+            first_node = first_nodes.setdefault(key, key_node)
+            if first_node.tag != key_node.tag:
+                raise ConstructorError(
+                    f"First YAML key {first_node.value!r} ({first_node.tag})",
+                    first_node.start_mark,
+                    f"Distinct YAML key {key_node.value!r} ({key_node.tag}) "
+                    "collides with the first key in Python",
+                    key_node.start_mark,
+                )
 
 
 def load_mapping_document(text: str, fmt: str):
     """Load a JSON or YAML document and return its data for caller validation.
 
-    Repeated explicit mapping keys, nonfinite numbers, and YAML ordered-map
-    and pairs tags raise ValueError. YAML aliases, scalar types, and merge
-    precedence follow PyYAML SafeLoader.
+    Repeated explicit mapping keys, nonfinite numbers, unsupported merge
+    source tags, and merges that collide across YAML key types raise ValueError.
+    YAML ordered-map and pairs tags are also rejected. YAML aliases, scalar
+    types, and merge precedence follow PyYAML SafeLoader.
     """
     if fmt == "json":
         return _JSONDocument(text).load()

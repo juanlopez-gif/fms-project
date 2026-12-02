@@ -255,3 +255,10 @@ def test_operational_configurations_reject_duplicate_seed(tmp_path,ext,payload,c
         assert main([*command,'--out',str(tmp_path/'unused')])==2
         saved=capsys.readouterr()
         assert 'duplicate' in saved.err.lower() and 'seed' in saved.err
+
+@pytest.mark.parametrize("config", ["item: {<<: {true: inherited}, 1: explicit}", "item: {<<: !custom {solver: 3}}"])
+def test_yaml_merge_rejects_unrepresentable_or_tagged_mapping(config):
+    from fms.domain.structured_input import load_mapping_document
+    with pytest.raises(ValueError):
+        load_mapping_document(config, 'yaml')
+    assert load_mapping_document("item: {<<: {solver: 2}, solver: 3}", "yaml")=={"item":{"solver":3}}
