@@ -68,6 +68,7 @@ def migrate(path, data):
         conn.execute('CREATE TABLE leases(id TEXT PRIMARY KEY, body TEXT NOT NULL) WITHOUT ROWID')
         conn.execute('INSERT INTO balance VALUES(1,?,?,?)', (_encode(metadata), reserved, len(open_rows)))
         conn.executemany('INSERT INTO leases VALUES(?,?)', ((i, _encode(row)) for i,row in entries.items()))
+        _open_balance(conn)
     if export(path, header) != data:
         raise ValueError('solver index migration lost ledger information')
     atomic_json(path, header)
@@ -81,9 +82,22 @@ def export(path, header):
         return data
 
 
+def _open_balance(conn):
+    # Scan only active reservations. Recomputing their total also handles a
+    # large lease settling while a much smaller one remains open.
+    conn.execute("""CREATE INDEX IF NOT EXISTS open_leases
+                    ON leases(id, json_extract(body, '$.reserved_seconds'))
+                    WHERE json_extract(body, '$.status') = 'running'""")
+    rows = conn.execute("""SELECT json_extract(body, '$.reserved_seconds') FROM leases
+                           WHERE json_extract(body, '$.status') = 'running' ORDER BY id""")
+    amounts = [row[0] for row in rows]
+    return sum(amounts), len(amounts)
+
+
 def summary(path, header):
     with _connection(path, header) as conn:
-        body, reserved = conn.execute('SELECT body,reserved FROM balance WHERE id=1').fetchone()
+        body = conn.execute('SELECT body FROM balance WHERE id=1').fetchone()[0]
+        reserved, _ = _open_balance(conn)
     data = json.loads(body)
     if reserved < 0:
         raise ValueError('invalid reserved solver balance')
@@ -111,7 +125,7 @@ def deny(path, header):
 def reserve(path, header, ident, entry):
     with _connection(path, header) as conn:
         conn.execute('INSERT INTO leases VALUES(?,?)', (ident, _encode(entry)))
-        conn.execute('UPDATE balance SET reserved=reserved+?, open_count=open_count+1 WHERE id=1', (entry['reserved_seconds'],))
+        conn.execute('UPDATE balance SET reserved=?, open_count=? WHERE id=1', _open_balance(conn))
 
 
 def entry(path, header, ident):
@@ -127,6 +141,6 @@ def settle(path, header, ident, row):
         data = _metadata(conn)
         data['measured_seconds'] += row['measured_seconds']
         conn.execute('UPDATE leases SET body=? WHERE id=?', (_encode(row), ident))
-        # Floating-point cancellation can leave tiny residues after the last open lease.
-        conn.execute('UPDATE balance SET body=?, reserved=CASE WHEN open_count=1 THEN 0 ELSE MAX(0.0,reserved-?) END, open_count=open_count-1 WHERE id=1',
-                     (_encode(data), row['reserved_seconds']))
+        reserved, count = _open_balance(conn)
+        conn.execute('UPDATE balance SET body=?, reserved=?, open_count=? WHERE id=1',
+                     (_encode(data), reserved, count))
