@@ -113,17 +113,6 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
         from fms.routing.decomposed import solve
         plan=solve(instance,code_snapshot=code,root=root,max_seconds=config.routing_seconds,max_iterations=config.max_iterations)
     receipt['planning_wall_seconds']=time.perf_counter()-planning_started
-    if config.profile in BUDGETED_SPATIAL_PROFILES and config.bound_seconds:
-        from fms.routing.parallel_bounds import relaxation_bound
-        start_bound = time.perf_counter()
-        # The analytic bound is reproducible on every hit. An optional stronger
-        # solve is evidence for this attempt and does not affect the race.
-        supplemental = relaxation_bound(
-            instance, root=root, max_seconds=config.bound_seconds, code_snapshot=code,
-        )
-        receipt['additional_relaxation'] = supplemental
-        receipt['bound_wall_seconds'] = time.perf_counter() - start_bound
-        receipt['bound_solver_seconds'] = supplemental.get('solver', {}).get('runtime_seconds', 0.0)
     seed=plan.metadata.get('production_seed', {})
     measured_cp=(plan.metadata.get('cp_seconds',0.0) if config.profile in BUDGETED_SPATIAL_PROFILES else
                  seed.get('runtime',0.0) if config.profile=='spatial-decomposed' else plan.runtime)
@@ -132,6 +121,29 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
         optimization_passes=[p.model_dump() for p in plan.optimization_passes],reasons=plan.diagnostics)
     evidence_dir=cache_dir/'evidence'/key;path=evidence_dir/'plan.json';atomic_json(path,plan.model_dump())
     receipt['evidence']['plan']=dict(path=str(path.resolve()),sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+    portfolio_profile = config.profile == 'spatial-portfolio'
+    solver_failures = [row for row in plan.metadata.get('search_attempts', [])
+                       if row.get('status') == 'SOLVER_FAILURE'] if portfolio_profile else []
+    if config.profile in BUDGETED_SPATIAL_PROFILES and config.bound_seconds:
+        from fms.orchestration.solver_budget import RecoverableSolverError, recoverable_solver_errors
+        from fms.routing.parallel_bounds import relaxation_bound
+        start_bound = time.perf_counter()
+        # The saved plan and analytic bound are available independently of this optional solve.
+        try:
+            with recoverable_solver_errors(enabled=portfolio_profile) as scope:
+                supplemental = relaxation_bound(
+                    instance, root=root, max_seconds=config.bound_seconds, code_snapshot=code,
+                )
+        except RecoverableSolverError as exc:
+            if exc.scope is not scope:
+                raise
+            solver_failures.append({**exc.diagnostic(), 'stage': 'makespan_relaxation'})
+        else:
+            receipt['additional_relaxation'] = supplemental
+            receipt['bound_solver_seconds'] = supplemental.get('solver', {}).get('runtime_seconds', 0.0)
+        receipt['bound_wall_seconds'] = time.perf_counter() - start_bound
+    if solver_failures:
+        receipt.update(solver_failures=solver_failures, stop_reason=plan.metadata['stop_reason'])
     if plan.status in ('OPTIMAL','FEASIBLE'):
         t=time.perf_counter();bundle=verify_bundle(instance,plan,code_snapshot=code)
         receipt['verification_runtime']=time.perf_counter()-t

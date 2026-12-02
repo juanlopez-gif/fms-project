@@ -10,6 +10,7 @@ import pytest
 from fms.domain.schemas import Instance, load_instance
 from fms.domain.spatial_solution import PORTFOLIO_SEARCH_METHOD, SpatialSolution
 from fms.cli import main as cli
+from fms.layout.evaluator import evaluate
 from fms.orchestration.solver_budget import (
     ENV, RecoverableSolverError, budgeted_solve, recoverable_solver_errors, summary,
 )
@@ -129,6 +130,40 @@ def test_cli_without_incumbent_reports_native_solver_failure(tmp_path, monkeypat
     assert result['status'] == 'UNKNOWN' and result['stop_reason'] == 'SOLVER_FAILURE'
     assert plan['diagnostics'] == ['SOLVER_FAILURE'] and not plan['actions']
     assert {row['stage'] for row in result['solver_failures']} == {'legacy_parallel', 'legacy_missions'}
+
+
+def test_layout_bound_failure_retains_replay_and_analytic_bound(tmp_path, monkeypatch):
+    instance = load_instance(INSTANCE)
+    config = dict(profile='spatial-portfolio', routing_seconds=8, bound_seconds=1)
+
+    def fail_after_save(*args, **kwargs):
+        [saved] = (tmp_path / 'evidence').glob('*/plan.json')
+        assert json.loads(saved.read_text())['status'] == 'FEASIBLE'
+        native_failure()
+
+    monkeypatch.setattr(parallel_bounds, 'relaxation_bound', fail_after_save)
+    result = evaluate(instance, config, ROOT, tmp_path)
+    assert (result['status'], result['objective'], result['movement']) == ('FEASIBLE', 14, 6)
+    assert result['solver_failures'][0]['stage'] == 'makespan_relaxation'
+    assert 'additional_relaxation' not in result and 'additional_relaxation_gap' not in result
+    assert result['makespan_certificate']['lower_bound_ticks'] <= result['objective']
+    bundle = json.loads(Path(result['evidence']['bundle']['path']).read_text())
+    assert verify_bundle(Instance.model_validate(bundle['instance']), bundle['plan'])['report']['executable']
+    cached = evaluate(instance, config, ROOT, tmp_path)
+    assert cached['cache_hit'] and cached['objective'] == result['objective']
+    assert 'solver_failures' not in cached
+    assert cached['original_execution']['solver_failures'] == result['solver_failures']
+
+
+def test_layout_records_no_validated_incumbent_failure(tmp_path, monkeypatch):
+    monkeypatch.setattr(portfolio.parallel, 'solve', native_failure)
+    monkeypatch.setattr(portfolio.parallel_missions, 'solve', native_failure)
+    result = evaluate(load_instance(INSTANCE), dict(profile='spatial-portfolio', routing_seconds=2),
+                      ROOT, tmp_path)
+    assert result['status'] == 'UNKNOWN' and result['stop_reason'] == 'SOLVER_FAILURE'
+    assert result['objective'] is None
+    assert {row['stage'] for row in result['solver_failures']} == {'legacy_parallel', 'legacy_missions'}
+    assert set(result['evidence']) == {'plan'}
 
 
 @pytest.mark.parametrize('callback_failure', ['application', 'inherited_solver', 'explicit_solver'])
