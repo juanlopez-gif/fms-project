@@ -36,7 +36,8 @@ def tree_files(root):
 
 def tree_identity(files):
     value = sha256()
-    for name, hashed in sorted(files.items()):
+    for name in sorted(files, key=Path):
+        hashed = files[name]
         value.update(name.encode() + b'\0' + bytes.fromhex(hashed))
     return value.hexdigest()
 

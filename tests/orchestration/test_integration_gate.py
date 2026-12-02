@@ -86,3 +86,11 @@ apply(gate,sys.argv[6],source,dest,store,state,after_write=lambda name:os._exit(
     one=apply(path,key,source,base,store,state)
     assert tree_files(base)==tree_files(source) and apply(path,key,source,base,store,state)==one
     assert read_sealed(store,key)==path.read_bytes()
+
+
+def test_gate_and_release_snapshot_use_identical_nested_ordering(tmp_path):
+    from fms.orchestration.snapshot import snapshot
+    (tmp_path/'notes').mkdir()
+    (tmp_path/'notes'/'current').write_text('nested')
+    (tmp_path/'notes.json').write_text('{}')
+    assert tree_identity(tree_files(tmp_path))==snapshot(tmp_path)
