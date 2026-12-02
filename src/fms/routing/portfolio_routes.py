@@ -231,3 +231,54 @@ def compressible_legs(instance, raw):
         if motion > distance_ticks:
             ranked.append((motion-distance_ticks, row))
     return sorted(ranked, key=lambda pair: (-pair[0], pair[1]['start'], pair[1]['id']))
+
+
+def intermediate_parking(raw):
+    """Find an empty trip through parking immediately before another pickup."""
+    movements = defaultdict(list)
+    for row in raw['vehicle_timeline']:
+        if row['type'] != 'WAIT':
+            movements[row['vehicle_id']].append(row)
+    stops = []
+    for rows in movements.values():
+        rows.sort(key=lambda row: (row['start'], row['end']))
+        for left, right, pickup in zip(rows, rows[1:], rows[2:]):
+            if (left['type'] == right['type'] == 'EMPTY_MOVE' and left['destination']['kind'] == 'parking'
+                    and left['destination'] == right['origin'] and pickup['type'] in {'C', 'C_source'}
+                    and right['destination'] == pickup['origin']):
+                stops.append((left, right, pickup))
+    actions = {a['id']: a for a in raw['actions']}
+    delivered = {a['job_id']: a['end'] for a in raw['actions'] if a['type'] == 'D_sink'}
+    return sorted(stops, key=lambda stop: (-delivered[actions[stop[2]['action_id']]['job_id']], stop[0]['start']))
+
+
+def bypass_parking(instance, raw, stop, graphs, deadline, observations):
+    """Search the full empty connection while keeping the next pickup booked."""
+    left, right, pickup = stop
+    vid = left['vehicle_id']
+    vehicle = next(v for v in instance.vehicles if v.id == vid)
+    legs = {_link(left), _link(right)}
+    former = [segment for segment in raw['trajectories'] if segment['action_id'] in legs]
+    former.sort(key=lambda segment: (segment['start'], segment['end']))
+    if not former:
+        return None
+    if vid not in graphs:
+        graph = build_graph(instance, vehicle, deadline=deadline)
+        if graph['status'] != 'OK':
+            return None
+        graphs[vid] = graph
+    table = ReservationTable(instance, (s for s in raw['trajectories'] if s['vehicle_id'] != vid))
+    observations['parking_access_searches'] += 1
+    result = route(instance, vehicle, _ref(left['origin']), _ref(right['destination']), reservations=table,
+                   start_time=left['start'], start_yaw=former[0]['start_yaw'], end_yaw=former[-1]['end_yaw'],
+                   action_id=_link(right), graph=graphs[vid], latest_arrival=pickup['start'],
+                   hold_until=pickup['start'], max_seconds=min(0.65, max(0.0, deadline-monotonic())))
+    observations['parking_access_' + result['status']] += 1
+    if result['status'] != 'FOUND':
+        return None
+    row = {**right, 'origin': left['origin'], 'start': left['start'], 'end': left['start']+result['duration']}
+    events = [row if event['id'] == right['id'] else event for event in raw['vehicle_timeline']
+              if event['id'] != left['id']]
+    sections = [segment for segment in raw['trajectories'] if segment['action_id'] not in legs]
+    sections.extend(result['segments'])
+    return _with_waits(instance, {**raw, 'vehicle_timeline': events, 'trajectories': sections})

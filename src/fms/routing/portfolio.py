@@ -75,6 +75,28 @@ def _compact_routes(search, graphs, deadline):
                                 wall_seconds=monotonic()-started, exploration=dict(observations)))
 
 
+def _connect_pickups(search, graphs, cache, deadline):
+    observations = Counter()
+    began = monotonic()
+    tested = set()
+    while monotonic() < deadline and len(tested) < 8:
+        raw = search.incumbent.model_dump(mode='json')
+        stop = next((s for s in portfolio_routes.intermediate_parking(raw) if s[1]['id'] not in tested), None)
+        if stop is None:
+            break
+        left, right, pickup = stop
+        tested.add(right['id'])
+        candidate = portfolio_routes.bypass_parking(search.instance, raw, stop, graphs, deadline, observations)
+        if candidate is not None:
+            context = {'via_parking': left['destination']['id'], 'pickup': pickup['action_id'],
+                       'routed_vehicle': left['vehicle_id']}
+            search.evaluate(search.to_plan(candidate), 'direct_connection_to_pickup', context)
+            local = min(deadline, monotonic()+1.4)
+            _repair(search, candidate, 'connection_and_queue_repair', local, cache, context, max_shift=6)
+    search.attempts.append(dict(stage='parking_connection_neighborhood', status='SAMPLED', retained=False,
+                                wall_seconds=monotonic()-began, exploration=dict(observations)))
+
+
 def _swap_complete_jobs(patterns, order, job_pair):
     left, right = job_pair
     owners = {job: [index for index, chain in enumerate(order)
@@ -219,7 +241,8 @@ def _legacy(search, solver, stage, allowance, iterations, graphs):
 
 
 def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iterations=8,
-          warm_start=None, graphs=None, progress=None, on_incumbent=None, policy='portfolio'):
+          warm_start=None, graphs=None, progress=None, on_incumbent=None, policy='portfolio',
+          cold_seed_share=None):
     """Retain only validated lexicographic improvements found in the finite search."""
     if max_iterations < 1 or policy not in _POLICIES:
         raise ValueError('require positive max_iterations and a supported portfolio policy')
@@ -227,6 +250,9 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
                  + instance.solver_config.max_time_seconds if max_seconds is None else max_seconds)
     if not isfinite(allowance) or allowance < 0:
         raise ValueError('max_seconds must be finite and nonnegative')
+    if cold_seed_share is not None and (isinstance(cold_seed_share, bool) or
+                                        not isfinite(cold_seed_share) or not 0 < cold_seed_share < 1):
+        raise ValueError('cold_seed_share must be a fraction strictly between zero and one')
     code = code_snapshot or snapshot(Path(root or Path.cwd()).resolve())
     search = parallel._Search(instance, code, allowance, progress,
                               method=PORTFOLIO_SEARCH_METHOD, on_incumbent=on_incumbent)
@@ -240,7 +266,9 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
         if not search.evaluate(warm, 'explicit_warm_start', {'source_plan_hash': digest(warm)}):
             raise ValueError('warm start failed independent replay')
     else:
-        _legacy(search, parallel.solve, 'legacy_parallel', min(search.available(), allowance*0.60),
+        mission_count = sum(len(job.operations)+1 for job in instance.jobs)
+        share = cold_seed_share if cold_seed_share is not None else (0.82 if mission_count > 32 else 0.60)
+        _legacy(search, parallel.solve, 'legacy_parallel', min(search.available(), allowance*share),
                 max_iterations, graphs)
     if search.incumbent is None and search.available():
         _legacy(search, parallel_missions.solve, 'legacy_missions', search.available(), max_iterations, graphs)
@@ -258,6 +286,8 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
             _compact_routes(search, route_templates.graphs, monotonic()+min(search.available()*0.15, 4.0))
             observed = list(dict.fromkeys((late[0], late[iteration % len(late)])))
             _coordinated_advance(search, route_templates.graphs, monotonic()+min(search.available()*0.25, 6.0), observed)
+            if iteration == 0 or len(search.history) > previous:
+                _connect_pickups(search, route_templates.graphs, cache, monotonic()+min(search.available()*0.20, 5.0))
         raw = search.incumbent.model_dump(mode='json')
         # A small timing window lets CP move a traffic queue jointly while
         # retaining the incumbent as a hint. These are local subproblems.
