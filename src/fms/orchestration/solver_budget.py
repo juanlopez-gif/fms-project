@@ -150,7 +150,7 @@ def managed_paths(root=None):
     paths=inherited_paths()
     if paths:return paths
     project=Path(root or Path.cwd()).resolve();checkpoint=project/'state/project_state.json'
-    if checkpoint.exists() or (checkpoint.parent/'events.jsonl').exists():
+    if any((checkpoint.parent/name).exists() for name in ('project_state.json','events.jsonl','checkpoint_witness.json')):
         state=read_state(checkpoint.parent)
         return [str(initialize_ledger(project,state))]
     return []
