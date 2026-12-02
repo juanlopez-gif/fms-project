@@ -4,6 +4,7 @@ import fcntl
 from hashlib import sha256
 import json
 import os
+import subprocess
 from pathlib import Path
 import tempfile
 
@@ -52,6 +53,19 @@ def evidence_file(root, name):
 ROUNDS = ('math_verifier', 'simulation_verifier') * 2
 
 
+def frozen_commit(source, expected):
+    if not (source/'.git').exists():
+        if expected is not None:
+            raise ValueError('expected a version-controlled frozen source')
+        return None
+    argv = ['git', '-C', str(source)]
+    actual = subprocess.check_output([*argv, 'rev-parse', 'HEAD'], text=True).strip()
+    changed = subprocess.check_output([*argv, 'status', '--porcelain', '--untracked-files=no'])
+    if expected != actual or changed:
+        raise ValueError('Git source differs from the approved commit')
+    return actual
+
+
 def qualify(base, source, evidence, decision_path, review_paths, store, *, authors, bindings):
     """Seal each approval, command, backing artifact and pre/postcondition in one gate."""
     evidence = evidence.resolve()
@@ -59,6 +73,7 @@ def qualify(base, source, evidence, decision_path, review_paths, store, *, autho
     candidate = tree_identity(after)
     document = json.loads(decision_path.read_bytes())
     decision = Decision.model_validate(document['decision'])
+    commit = frozen_commit(source, document.get('source_commit'))
     if (decision.selected_alternative != 'integrate' or document['source_snapshot'] != candidate
             or document['base_snapshot'] != tree_identity(before)
             or set(document['authors']) != set(authors) or not authors
@@ -107,7 +122,7 @@ def qualify(base, source, evidence, decision_path, review_paths, store, *, autho
     changes = {p: [before.get(p), after.get(p)] for p in sorted(before.keys() | after.keys())
                if before.get(p) != after.get(p)}
     return dict(schema_version=1, decision='integrate', base=tree_identity(before), candidate=candidate,
-                changes=changes, sealed=sealed, reviews=reviews, authors=sorted(authors))
+                changes=changes, sealed=sealed, reviews=reviews, authors=sorted(authors), source_commit=commit)
 
 
 def sync_dir(path):
@@ -137,6 +152,7 @@ def apply(gate_file, expected_gate, source, destination, store, state_dir, *, af
     if (source == destination or state_dir.is_relative_to(source) or state_dir.is_relative_to(destination)
             and not state_dir.is_relative_to(destination/'artifacts')):
         raise ValueError('transaction state must be independent from tracked product files')
+    frozen_commit(source, gate.get('source_commit'))
     lock_key = digest(os.fsencode(destination))
     with (state_dir / (lock_key+'.lock')).open('a+b') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
