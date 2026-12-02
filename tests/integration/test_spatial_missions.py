@@ -1,3 +1,4 @@
+from itertools import permutations, product
 from pathlib import Path
 from time import monotonic
 
@@ -28,13 +29,15 @@ def planner_cases():
 
 
 def _interleaving(plan):
-    missions = plan.vehicle_sequences[0].mission_ids
-    assert missions[:3] == ['J0/mission/0', 'J1/mission/0', 'J0/mission/1']
-    delivered = next(a for a in plan.actions if a.type == 'D' and a.job_id == 'J0')
-    process = next(a for a in plan.actions if a.type == 'PROCESS' and a.job_id == 'J0')
-    carries_b = next(a for a in plan.actions if a.type == 'MOVE' and a.mission_id == 'J1/mission/0')
-    picks_a = next(a for a in plan.actions if a.type == 'C' and a.job_id == 'J0')
-    assert delivered.vehicle_id == carries_b.vehicle_id == picks_a.vehicle_id == 'AMR0'
+    sequence = max(plan.vehicle_sequences, key=lambda row: len(row.mission_ids))
+    moves = {a.mission_id: a for a in plan.actions if a.type == 'MOVE'}
+    first, *following = [moves[mid] for mid in sequence.mission_ids]
+    carries_b = next(a for a in following if a.job_id != first.job_id)
+    comes_back = next(a for a in following if a.job_id == first.job_id)
+    delivered = next(a for a in plan.actions if a.type == 'D' and a.mission_id == first.mission_id)
+    process = next(a for a in plan.actions if a.type == 'PROCESS' and a.job_id == first.job_id)
+    picks_a = next(a for a in plan.actions if a.type == 'C' and a.mission_id == comes_back.mission_id)
+    assert delivered.vehicle_id == carries_b.vehicle_id == picks_a.vehicle_id == sequence.vehicle_id
     assert delivered.end <= carries_b.start < carries_b.end <= picks_a.start
     assert max(process.start, carries_b.start) < min(process.end, carries_b.end)
 
@@ -84,13 +87,36 @@ def test_interleaving_keeps_single_capacity_buffer_reservations(planner_cases):
 def test_interleaving_detours_around_permanently_idle_vehicle(planner_cases):
     instance, plan = planner_cases['interleaving_detour']
     _interleaving(plan)
-    load = next(a for a in plan.actions if a.type == 'MOVE' and a.mission_id == 'J0/mission/0')
+    load = next(a for a in plan.actions if a.type == 'MOVE' and a.origin_dock_id == 'source_dock'
+                and a.destination_dock_id == 'dock_M0')
     translation = [s for s in plan.trajectories if s.action_id == load.id and s.type == 'MOVE']
     assert len(translation) >= 2
     assert any(s.end_position[1] != 1.0 for s in translation)
     holds = [s for s in plan.trajectories if s.vehicle_id == 'blocker']
     assert len(holds) == 1 and holds[0].type == 'WAIT' and holds[0].end == instance.horizon
     assert holds[0].start_position == holds[0].end_position == [2.0, 1.0]
+
+
+def test_small_order_enumeration_covers_precedence_and_compatible_fleets(planner_cases):
+    instance, plan = planner_cases['interleaving_detour']
+    first = {a.job_id: a.mission_id for a in plan.actions if a.type == 'C_source'}
+    second = {a.job_id: a.mission_id for a in plan.actions if a.type == 'C'}
+    sequence_ids = [*first.values(), *second.values()]
+    expected = {(order, ()) for order in permutations(sequence_ids)
+                if all(order.index(first[job]) < order.index(second[job]) for job in first)}
+    patterns = MissionPatterns(instance, plan.model_dump(mode='json')['actions'])
+    observed = list(patterns.small_orders())
+    assert len(observed) == len(expected) == 6
+    assert set(observed) == expected
+
+    instance, plan = planner_cases['handoff']
+    missions = [next(a.mission_id for a in plan.actions if a.type == kind) for kind in ('C_source', 'C')]
+    expected = {tuple(tuple(mid for mid, assignment in zip(missions, choices) if assignment == carrier)
+                      for carrier in range(2)) for choices in product(range(2), repeat=2)}
+    patterns = MissionPatterns(instance, plan.model_dump(mode='json')['actions'])
+    observed = list(patterns.small_orders())
+    assert len(observed) == len(expected) == 4
+    assert set(observed) == expected
 
 
 def test_nearby_mission_insertion_preserves_idle_trajectory_and_reuses_paths(planner_cases):

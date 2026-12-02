@@ -105,6 +105,40 @@ class MissionPatterns:
         by_vehicle = {s.vehicle_id: tuple(s.mission_ids) for s in plan.vehicle_sequences}
         return tuple(by_vehicle[v.id] for v in self.vehicles)
 
+    @property
+    def small_order_domain(self):
+        return len(self.missions) <= 4 and len(self.vehicles) <= 2
+
+    def small_orders(self):
+        """Enumerate compatible carrier orders induced by piece precedence."""
+        if not self.small_order_domain:
+            raise ValueError('order enumeration requires at most four missions and two vehicles')
+        chains = tuple(self.chains.values())
+        cursors = [0] * len(chains)
+        sequences = [[] for _ in self.vehicles]
+        seen = set()
+
+        def visit(remaining):
+            if remaining == 0:
+                pattern = tuple(map(tuple, sequences))
+                if pattern not in seen:
+                    seen.add(pattern)
+                    yield pattern
+                return
+            for job, chain in enumerate(chains):
+                cursor = cursors[job]
+                if cursor == len(chain):
+                    continue
+                mission = chain[cursor]
+                cursors[job] += 1
+                for vehicle in self.compatible[mission]:
+                    sequences[vehicle].append(mission)
+                    yield from visit(remaining - 1)
+                    sequences[vehicle].pop()
+                cursors[job] -= 1
+
+        yield from visit(len(self.missions))
+
     def greedy(self, policy):
         """Advance the next available piece against the next available vehicle."""
         sequences = [[] for _ in self.vehicles]
