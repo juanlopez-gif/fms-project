@@ -29,3 +29,12 @@ def test_data_identity_tracks_inputs_and_ignores_unrelated_environments(tmp_path
     one=data_project_snapshot(tmp_path)
     (inputs/'case.yaml').write_text('horizon: 11')
     assert len({empty,one,data_project_snapshot(tmp_path)})==3
+
+def test_invalid_data_identity_fails_before_solving_or_publishing(tmp_path):
+    from fms.cli import main
+    config=tmp_path/'config.txt';config.write_text('{}')
+    (tmp_path/'config.json').symlink_to(config)
+    result=tmp_path/'output'
+    case=Path(__file__).resolve().parents[2]/'instances/tiny/p1_alternatives.yaml'
+    assert main(['--root',str(tmp_path),'solve','--instance',str(case),'--out',str(result)])==2
+    assert not result.exists()

@@ -280,6 +280,7 @@ def main(argv=None):
             from fms.scheduling.fleet_model import solve as solve_fleet
             from fms.scheduling.handling_model import solve as solve_handling
             from fms.scheduling.model_builder import solve
+            data_identity = data_project_snapshot(args.root.resolve())
             instance = load_instance(args.instance)
             if args.profile == 'auto':args.profile=instance.default_solver_profile
             from math import isfinite
@@ -372,7 +373,7 @@ def main(argv=None):
                 if portfolio_profile and solver_failures:
                     result.update(stop_reason=plan.metadata['stop_reason'], solver_failures=solver_failures)
                 result['code_snapshot'] = plan.code_snapshot
-                result['data_project_snapshot'] = data_project_snapshot(args.root.resolve())
+                result['data_project_snapshot'] = data_identity
                 print(json.dumps(result, indent=2))
                 return 0 if executable else 5 if plan.status=='MODEL_INVALID' else 4
             if (args.out/'.fms-run').exists():
@@ -391,7 +392,7 @@ def main(argv=None):
             result = {"status": plan.status, "objective": plan.objective, "best_bound": plan.best_bound,
                       "profile": plan.model_profile, "executable": False, "plan": str(args.out / "plan.json")}
             result['code_snapshot'] = plan.code_snapshot
-            result['data_project_snapshot'] = data_project_snapshot(args.root.resolve())
+            result['data_project_snapshot'] = data_identity
             print(json.dumps(result, indent=2))
             return 0 if plan.status in {"OPTIMAL", "FEASIBLE"} else 5 if plan.status == "MODEL_INVALID" else 4
         elif args.command == "verify":

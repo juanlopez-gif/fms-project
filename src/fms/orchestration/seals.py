@@ -49,7 +49,20 @@ def _open_directory(path, create=False):
         os.close(fd)
 
 
-def _read_regular(directory, name, *, sealed=False):
+def _remove_abandoned_link(directory, metadata):
+    """Remove the private temporary name left by an interrupted publisher."""
+    if metadata.st_nlink != 2 or metadata.st_uid != os.geteuid():
+        return
+    for name in os.listdir(directory):
+        if re.fullmatch(r"\.seal-[0-9a-f]{32}", name) is None:
+            continue
+        candidate = os.stat(name, dir_fd=directory, follow_symlinks=False)
+        if os.path.samestat(metadata, candidate):
+            os.unlink(name, dir_fd=directory)
+            return
+
+
+def _read_regular(directory, name, *, sealed=False, recover=False):
     try:
         fd = os.open(name, _FILE_FLAGS, dir_fd=directory)
     except OSError as error:
@@ -60,16 +73,18 @@ def _read_regular(directory, name, *, sealed=False):
         metadata = os.fstat(file.fileno())
         if not stat.S_ISREG(metadata.st_mode):
             raise ValueError(f"expected a regular file: {name}")
-        if sealed and (stat.S_IMODE(metadata.st_mode) != 0o400 or metadata.st_nlink != 1):
-            raise ValueError(f"sealed object must be owner-read-only and have one link: {name}")
-        return file.read()
-
-
-def _read_object(directory, identity):
-    contents = _read_regular(directory, identity, sealed=True)
-    if hashlib.sha256(contents).hexdigest() != identity:
-        raise ValueError(f"sealed object is corrupt: {identity}")
-    return contents
+        if sealed and stat.S_IMODE(metadata.st_mode) != 0o400:
+            raise ValueError(f"sealed object must be owner-read-only: {name}")
+        contents = file.read()
+        if sealed:
+            if hashlib.sha256(contents).hexdigest() != name:
+                raise ValueError(f"sealed object is corrupt: {name}")
+            if recover and metadata.st_nlink != 1:
+                _remove_abandoned_link(directory, metadata)
+                metadata = os.fstat(file.fileno())
+            if metadata.st_nlink != 1:
+                raise ValueError(f"sealed object must have one link: {name}")
+        return contents
 
 
 def seal(path, store, expected=None):
@@ -87,6 +102,9 @@ def seal(path, store, expected=None):
     with _open_directory(Path(store), create=True) as directory:
         # Hold the lock until the temporary link is removed and the directory is synced.
         fcntl.flock(directory, fcntl.LOCK_EX)
+        metadata = os.fstat(directory)
+        if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o022:
+            raise ValueError("store must be owned by the publisher and writable only by its owner")
         temporary = f".seal-{secrets.token_hex(16)}"
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
         fd = os.open(temporary, flags, 0o600, dir_fd=directory)
@@ -100,7 +118,7 @@ def seal(path, store, expected=None):
                 os.link(temporary, identity, src_dir_fd=directory,
                         dst_dir_fd=directory, follow_symlinks=False)
             except FileExistsError:
-                _read_object(directory, identity)
+                _read_regular(directory, identity, sealed=True, recover=True)
         finally:
             os.unlink(temporary, dir_fd=directory)
         os.fsync(directory)
@@ -112,4 +130,4 @@ def read_sealed(store, identity):
     _validate_identity(identity)
     with _open_directory(Path(store)) as directory:
         fcntl.flock(directory, fcntl.LOCK_SH)
-        return _read_object(directory, identity)
+        return _read_regular(directory, identity, sealed=True)

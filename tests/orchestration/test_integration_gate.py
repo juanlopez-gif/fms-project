@@ -111,3 +111,25 @@ def test_sealing_rejects_an_existing_alias_of_a_mutable_original(tmp_path):
         assert set(executor.map(lambda _:seal(original,store),range(12)))=={h}
     original.write_bytes(b'addendum')
     assert read_sealed(store,h)==b'document'
+
+def test_sealing_recovers_an_interruption_after_link_and_rejects_shared_store(tmp_path):
+    store=tmp_path/'sealed'
+    source=tmp_path/'approved';source.write_bytes(b'approved document')
+    content_hash=digest(source.read_bytes())
+    pid=os.fork()
+    if pid==0:
+        publish=os.link
+        def interrupted(*args,**kwargs):
+            publish(*args,**kwargs)
+            os._exit(92)
+        os.link=interrupted
+        seal(source,store)
+        os._exit(0)
+    _,result=os.waitpid(pid,0)
+    assert os.waitstatus_to_exitcode(result)==92
+    assert seal(source,store)==content_hash
+    assert read_sealed(store,content_hash)==source.read_bytes()
+    assert (store/content_hash).stat().st_nlink==1
+    shared=tmp_path/'shared';shared.mkdir();shared.chmod(0o777)
+    with pytest.raises((ValueError,PermissionError)):
+        seal(source,shared)
