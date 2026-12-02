@@ -120,13 +120,18 @@ def test_scenario_identity_preserves_the_physical_operation_sequence():
     assert scenario_identity(Instance.model_validate(revised)) != earlier
 
 
-def test_layout_cache_preserves_the_certified_ranking_bound(tmp_path):
+@pytest.mark.parametrize(('profile', 'method'), [
+    ('spatial-parallel', 'parallel_reservation_search'),
+    ('spatial-missions', 'mission_reservation_search'),
+])
+def test_layout_cache_preserves_the_certified_ranking_bound(tmp_path, profile, method):
     instance = load_instance(ROOT/'instances/tiny/parallel_two_jobs.json')
-    evaluator = dict(profile='spatial-parallel', solver_seconds=5.0, routing_seconds=10.0,
+    evaluator = dict(profile=profile, solver_seconds=5.0, routing_seconds=10.0,
                      max_iterations=3, workers=1, seed=0, bound_seconds=2.0)
     cold = evaluate(instance, evaluator, ROOT, tmp_path)
     warm = evaluate(instance, evaluator, ROOT, tmp_path)
     assert cold['status'] == warm['status'] == 'FEASIBLE'
+    assert cold['method'] == warm['method'] == method
     assert cold['additional_relaxation']['solver']['invoked']
     assert cold['additional_relaxation']['lower_bound_ticks'] > cold['makespan_lower_bound']['lower_bound_ticks']
     assert cold['cache_key'] == warm['cache_key'] and warm['cache_hit']

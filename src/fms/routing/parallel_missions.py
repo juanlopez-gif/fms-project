@@ -22,12 +22,12 @@ class _RouteUnavailable(Exception):
 class _RouteTemplates:
     """Cache fixed paths within one instance, including the permanently idle fleet."""
 
-    def __init__(self, instance):
+    def __init__(self, instance, graphs=None):
         self.instance = instance
         self.end_yaws = {reference(loc(kind, place.id)): place.yaw
                          for kind, places in (('dock', instance.docks), ('parking', instance.parking_slots))
                          for place in places}
-        self.graphs = {}
+        self.graphs = dict(graphs or {})
         self.tables = {}
         self.completed = {}
         self.hits = 0
@@ -180,7 +180,7 @@ def _candidate_patterns(patterns, start, deadline, max_iterations):
 
 
 def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iterations=8,
-          warm_start=None, progress=None, on_incumbent=None):
+          warm_start=None, progress=None, on_incumbent=None, graphs=None):
     """Compare complete, validated plans. Pattern and path restrictions are local."""
     if isinstance(max_iterations, bool) or not isinstance(max_iterations, int) or max_iterations < 1:
         raise ValueError('max_iterations must be positive')
@@ -201,7 +201,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
             raise ValueError('warm start failed independent replay')
     elif search.available():
         previous = parallel.solve(instance, code_snapshot=code, root=root, max_seconds=search.available() * 0.25,
-                                  max_iterations=min(4, max_iterations))
+                                  max_iterations=min(4, max_iterations), graphs=graphs)
         search.solver_seconds += previous.metadata.get('cp_seconds', 0.0)
         search.build_seconds += previous.build_runtime
         if previous.status in {'FEASIBLE', 'OPTIMAL'}:
@@ -227,7 +227,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
     orders = _candidate_patterns(patterns, start, rank_started + min(1.0, search.available() * 0.18), max_iterations)
     search.attempts.append({'stage': 'mission_pattern_ranking', 'seconds': monotonic()-rank_started,
                             'patterns': len(orders), 'purpose': 'heuristic order only, no global bound'})
-    templates = _RouteTemplates(instance)
+    templates = _RouteTemplates(instance, graphs)
     for index, (order, score) in enumerate(orders):
         if not search.available():
             break

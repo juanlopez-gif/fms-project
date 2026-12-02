@@ -3,7 +3,8 @@ import time
 import hashlib
 from pathlib import Path
 from fms.domain.schemas import Instance
-from fms.layout.config import EvaluatorConfig
+from fms.domain.spatial_solution import MISSION_SEARCH_METHOD
+from fms.layout.config import BUDGETED_SPATIAL_PROFILES, EvaluatorConfig
 from fms.layout.geometry import validate_layout
 from fms.layout import cache
 from fms.orchestration.snapshot import snapshot
@@ -16,6 +17,7 @@ _METHOD_BY_PROFILE = {
     'spatial-reference': 'joint_cp_sat',
     'spatial-decomposed': 'reservation_decomposition',
     'spatial-parallel': 'parallel_reservation_search',
+    'spatial-missions': MISSION_SEARCH_METHOD,
 }
 
 
@@ -48,7 +50,7 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
             best_bound=plan.best_bound if verified_solver_run else None,
             gap=plan.gap if verified_solver_run else None,
             optimization_passes=[p.model_dump() for p in plan.optimization_passes] if verified_solver_run else [])
-        if config.profile == 'spatial-parallel':
+        if config.profile in BUDGETED_SPATIAL_PROFILES:
             from fms.routing.parallel_bounds import gap_against_validated_makespan
             receipt['makespan_certificate'] = gap_against_validated_makespan(
                 instance, receipt['makespan_lower_bound'], metrics['makespan'],
@@ -71,7 +73,7 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
     receipt['geometry']=dict(geometry);receipt['geometry'].pop('graphs')
     if geometry['status']!='VALID':
         receipt.update(status=geometry['status'],reasons=geometry['reasons'],elapsed=time.perf_counter()-started);return receipt
-    if config.profile == 'spatial-parallel':
+    if config.profile in BUDGETED_SPATIAL_PROFILES:
         from fms.routing.parallel_bounds import analytic_bound
         receipt['makespan_lower_bound'] = analytic_bound(instance, code_snapshot=code)
     cache_start=time.perf_counter()
@@ -97,15 +99,18 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
     if config.profile=='spatial-reference':
         from fms.routing.spacetime_model import solve
         plan=solve(instance,code_snapshot=code,root=root,graphs=geometry['graphs'],max_build_seconds=config.routing_seconds)
-    elif config.profile == 'spatial-parallel':
-        from fms.routing.parallel import solve
+    elif config.profile in BUDGETED_SPATIAL_PROFILES:
+        if config.profile == 'spatial-missions':
+            from fms.routing.parallel_missions import solve
+        else:
+            from fms.routing.parallel import solve
         plan = solve(instance, code_snapshot=code, root=root, max_seconds=config.routing_seconds,
                      max_iterations=config.max_iterations, graphs=geometry['graphs'])
     else:
         from fms.routing.decomposed import solve
         plan=solve(instance,code_snapshot=code,root=root,max_seconds=config.routing_seconds,max_iterations=config.max_iterations)
     receipt['planning_wall_seconds']=time.perf_counter()-planning_started
-    if config.profile=='spatial-parallel' and config.bound_seconds:
+    if config.profile in BUDGETED_SPATIAL_PROFILES and config.bound_seconds:
         from fms.routing.parallel_bounds import relaxation_bound
         start_bound = time.perf_counter()
         # The analytic bound is reproducible on every hit. An optional stronger
@@ -117,7 +122,7 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
         receipt['bound_wall_seconds'] = time.perf_counter() - start_bound
         receipt['bound_solver_seconds'] = supplemental.get('solver', {}).get('runtime_seconds', 0.0)
     seed=plan.metadata.get('production_seed', {})
-    measured_cp=(plan.metadata.get('cp_seconds',0.0) if config.profile=='spatial-parallel' else
+    measured_cp=(plan.metadata.get('cp_seconds',0.0) if config.profile in BUDGETED_SPATIAL_PROFILES else
                  seed.get('runtime',0.0) if config.profile=='spatial-decomposed' else plan.runtime)
     build_runtime=(seed.get('build_runtime',0.0) if config.profile=='spatial-decomposed' else plan.build_runtime)
     receipt.update(solver_status=plan.status,method=plan.method,solver_runtime=measured_cp,build_runtime=build_runtime,

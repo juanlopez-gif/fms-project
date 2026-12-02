@@ -7,7 +7,7 @@ import random
 from pathlib import Path
 from fms.domain.schemas import load_instance
 from fms.layout.candidates import apply_candidate, scenario_identity
-from fms.layout.config import LayoutConfig
+from fms.layout.config import BUDGETED_SPATIAL_PROFILES, LayoutConfig
 from fms.layout.evaluator import evaluate
 from fms.layout.cache import digest, VERSION
 from fms.orchestration.state import atomic_json
@@ -219,7 +219,7 @@ def optimize(config,out,root):
     certificate=dict(kind=kind,all_candidates_evaluated=len(visited)==len(candidates),candidate_count=len(candidates),evaluated_count=len(visited),
         scope='declared finite candidate set, admissibility, scenario average, finite graph/orientations/horizon; no continuous global optimum',
         global_continuous_optimum=False)
-    if config.evaluator.profile=='spatial-parallel':
+    if config.evaluator.profile in BUDGETED_SPATIAL_PROFILES:
         competitive=[s['candidate_id'] for s in summaries if best is None or
                      not _strictly_dominated(s['primary_lower_sum'],best['score_sum'][0])]
         certificate['uncertainty']=dict(
