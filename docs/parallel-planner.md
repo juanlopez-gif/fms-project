@@ -45,6 +45,13 @@ best validated plan generated in the mission neighborhoods, including if the
 previous-profile continuation wins overall. The attempted neighborhoods,
 timings and winner's origin appear in plan metadata.
 
+For up to four missions and two vehicles, order selection generates the
+compatible per-vehicle sequences induced by precedence-respecting orders of
+the pieces' missions. It deduplicates the sequences and uses the same ranking,
+deadline and iteration limit to decide which to route. This broadens the
+order search within a small case. Production modes, sampled paths and time
+limits still restrict the scheduling attempts.
+
 Production modes are fixed within each order neighborhood. The ranking
 surrogate, a failed routing probe and the CP timing bound apply only within
 their respective searches. The plan's bound is explicitly trivial. The CLI

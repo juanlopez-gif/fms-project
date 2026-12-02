@@ -232,24 +232,27 @@ def _detour_step(template, graphs):
 
 
 def _candidate_patterns(patterns, start, deadline, max_iterations):
-    seeds = [patterns.greedy(policy) for policy in ('earliest_delivery', 'earliest_pickup', 'long_processing_first')]
-    if start is not None:
-        seeds.append(start)
-    unique = tuple(dict.fromkeys(pattern for pattern in seeds if pattern is not None))
+    if patterns.small_order_domain:
+        unique = ()
+        alternatives = patterns.small_orders()
+    else:
+        seeds = [patterns.greedy(policy) for policy in ('earliest_delivery', 'earliest_pickup', 'long_processing_first')]
+        if start is not None:
+            seeds.append(start)
+        unique = tuple(dict.fromkeys(pattern for pattern in seeds if pattern is not None))
+        alternatives = (insertion.pattern for seed in unique for insertion in patterns.insertions(seed))
     scores = {}
     for pattern in unique:
         score = patterns.estimate(pattern)
         if score is not None:
             scores[pattern] = score
-    for seed in unique:
-        for insertion in patterns.insertions(seed):
-            if monotonic() >= deadline:
-                break
-            pattern = insertion.pattern
-            if pattern not in scores:
-                score = patterns.estimate(pattern)
-                if score is not None:
-                    scores[pattern] = score
+    for pattern in alternatives:
+        if monotonic() >= deadline:
+            break
+        if pattern not in scores:
+            score = patterns.estimate(pattern)
+            if score is not None:
+                scores[pattern] = score
     scores = sorted(scores.items(), key=lambda item: (item[1], item[0]))
     return scores[:max_iterations]
 
@@ -465,7 +468,9 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
     orders = (_candidate_patterns(patterns, start, rank_started + min(1.0, remaining * 0.18),
                                   max_iterations-attempted) if remaining else [])
     search.attempts.append({'stage': 'mission_pattern_ranking', 'seconds': monotonic()-rank_started,
-                            'patterns': len(orders), 'purpose': 'heuristic order only, no global bound'})
+                            'patterns': len(orders),
+                            'strategy': 'small_compatible_orders' if patterns.small_order_domain else 'insertion_neighborhoods',
+                            'purpose': 'heuristic order only, no global bound'})
     for index, (order, score) in enumerate(orders):
         remaining = mission_time()
         if remaining <= 0:
