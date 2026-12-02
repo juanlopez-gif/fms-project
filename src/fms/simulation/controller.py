@@ -251,7 +251,7 @@ def run(instance,config=None,*,max_seconds=10.,max_events=100000,code_snapshot=N
     from fms.scheduling.replan import restore
     if checkpoint is not None:
         # restore authenticates the complete input before any field is trusted.
-        c = restore(instance, checkpoint, repair=repair)
+        c = restore(instance, checkpoint, repair=repair, max_events=max_events)
         recorded = c.engine.trace.code_snapshot
         if code_snapshot is not None and code_snapshot != recorded:
             raise ValueError('checkpoint code snapshot differs; explicit migration is unsupported')

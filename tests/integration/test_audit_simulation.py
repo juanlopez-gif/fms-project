@@ -142,3 +142,16 @@ def test_legacy_and_rehashed_counter(tmp_path):
     checkpoint['dispatch_counter'] = 0
     checkpoint['digest'] = digest(checkpoint)
     assert not verify_checkpoint(instance, checkpoint)['valid']
+
+
+def test_resumption_preserves_immutable_history_at_an_event_limit():
+    instance = load_instance(PORTABLE)
+    original = run(instance, code_snapshot=SNAPSHOT)
+    active = next(cp for cp in original['checkpoints'] if cp['state']['active'])
+    size = len(active['trace']['events'])
+    with pytest.raises(ValueError, match='immutable checkpoint'):
+        run(instance, checkpoint=active, max_events=size-1, code_snapshot=SNAPSHOT)
+    limited = run(instance, checkpoint=active, max_events=size, code_snapshot=SNAPSHOT)
+    assert limited['status'] == 'TIMEOUT'
+    assert limited['checkpoint']['trace']['events'] == active['trace']['events']
+    assert limited['checkpoint']['state'] == active['state']

@@ -5,10 +5,11 @@ optimizer: resources can block it. All actions pass the independent engine.
 """
 from copy import deepcopy
 from math import dist
-from fms.simulation.engine import Engine,Violation,ticks,loc
+from fms.simulation.engine import Engine,Violation,ticks,loc,validate_event_budget
 from fms.simulation.diagnostics import classify_dispatch_wait
 
 def dispatch(instance,*,code_snapshot='unversioned',max_events=100000):
+    validate_event_budget(max_events)
     e=Engine(instance,mode='policy',code_snapshot=code_snapshot);counter=0
     def action(kind,jid,origin,dest,resources,duration,**kw):
         nonlocal counter
