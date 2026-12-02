@@ -1,5 +1,6 @@
 """Atomic checkpoint replacement and append-only journal under an OS lock."""
 from contextlib import contextmanager
+from datetime import datetime
 import fcntl
 import hashlib
 import json
@@ -102,6 +103,25 @@ def _state_events(path):
 
 def last_state_event(path):
     return next(_state_events(path), None) if path.exists() else None
+
+
+def historical_acceptance_time(path, snapshot, audit_sequence):
+    """Look up the actual accepted transition between final audit and the checkpoint."""
+    if not path.is_file() or type(audit_sequence) is not int or audit_sequence <= 0:
+        return None
+    for event in _state_events(path):
+        if event['sequence'] <= audit_sequence:
+            break
+        detail = event.get('detail', {})
+        if (event.get('kind') == 'global_acceptance' and isinstance(detail, dict) and detail.get('completed') is True
+                and detail.get('snapshot') == snapshot and isinstance(event.get('timestamp'), str)):
+            try:
+                value = datetime.fromisoformat(event['timestamp'])
+                if value.tzinfo is not None:
+                    return value.timestamp()
+            except ValueError:
+                continue
+    return None
 
 
 def _digest(state):
