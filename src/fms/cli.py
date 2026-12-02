@@ -170,6 +170,9 @@ def main(argv=None):
             return 0 if result['executable'] else 4
         elif args.command == "visualize":
             from fms.visualization.spatial import export_spatial
+            outdir = args.out.parent if args.out.suffix == '.html' else args.out
+            if (outdir/'.fms-run').exists() and args.trace.parent.resolve() != outdir.resolve():
+                raise ValueError('visualization destination belongs to another run; choose a fresh --out')
             perturbation_path=args.trace if args.trace.name=='perturbation_bundle.json' else args.trace.parent/'perturbation_bundle.json'
             if perturbation_path.exists():
                 from fms.validation.perturbations import verify_execution
@@ -179,7 +182,6 @@ def main(argv=None):
                 report=verify_execution(instance,bundle)
                 if not report['executable']:raise ValueError('perturbed visualization requires a passing independent history check')
                 if args.trace.name!='perturbation_bundle.json' and json.loads(args.trace.read_text())!=bundle['trace']:raise ValueError('trace differs from perturbation bundle')
-                outdir=args.out.parent if args.out.suffix=='.html' else args.out
                 paths=export_spatial(instance,bundle['trajectories'],bundle['trace'],report,outdir)
                 if args.out.suffix=='.html':args.out.write_text(Path(paths['html']).read_text())
                 print(json.dumps(dict(artifacts=paths,executable=True),indent=2));return 0
@@ -194,7 +196,6 @@ def main(argv=None):
             if bundle['plan'].get('model_profile') == 'FLEET_SPATIAL':
                 from fms.simulation.spacetime_replay import validate_bundle
             instance = validate_bundle(bundle)
-            outdir = args.out.parent if args.out.suffix == '.html' else args.out
             paths = export_spatial(instance, bundle['trajectories'], bundle['trace'], bundle['report'], outdir)
             if args.out.suffix == '.html':
                 source = Path(paths['html'])
@@ -362,6 +363,8 @@ def main(argv=None):
                 result['data_project_snapshot'] = snapshot(args.root.resolve())
                 print(json.dumps(result, indent=2))
                 return 0 if executable else 5 if plan.status=='MODEL_INVALID' else 4
+            if (args.out/'.fms-run').exists():
+                raise ValueError('output belongs to a previous run; choose a fresh --out')
             selected_solve = solve_fleet if args.profile == "fleet" else solve_handling if args.profile == "handling" else solve
             selected_verify = verify_fleet if args.profile == "fleet" else verify_handling if args.profile == "handling" else verify
             plan = selected_solve(instance, root=args.root)
