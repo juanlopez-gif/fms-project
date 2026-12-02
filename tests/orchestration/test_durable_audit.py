@@ -361,3 +361,18 @@ def test_settling_dominant_lease_preserves_remaining_small_reservation(tmp_path)
     ledger.settle(dominant, 0)
     assert ledger.summary(path)["reserved_seconds"] == 1
     assert ledger.summary(path) == ledger._summary(ledger._read(path))
+
+
+def test_historical_date_uses_recorded_acceptance_transition(tmp_path):
+    from datetime import datetime
+    from fms.orchestration.state import append_event
+    s = Supervisor(tmp_path)
+    initial = s.initialize()
+    state = dict(initial,status="completed",final_evidence={"snapshot":"a"*64},
+                 final_audit={"registered_at":200.0,"event_seq":2,"report":{"snapshot":"a"*64}})
+    legacy = {"sequence":3,"checkpoint":dict(state,event_seq=3),"kind":"global_acceptance",
+              "detail":{"completed":True,"snapshot":"a"*64},"timestamp":"2026-01-01T01:02:03+00:00"}
+    append_event(s.state_dir/"events.jsonl",legacy)
+    result = s.status()["last_accepted"]
+    assert result["date_source"] == "journal_global_acceptance"
+    assert result["recorded_at"] == datetime.fromisoformat(legacy["timestamp"]).timestamp()

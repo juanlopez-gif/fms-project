@@ -16,7 +16,7 @@ from fms.orchestration.backend import BackendUnavailable
 from fms.orchestration.provider_io import check_environment, private_directory, private_text, shareable_receipt
 from fms.orchestration.schemas import Budget, Decision, ExecutionReport, ReviewReport, TaskSpec
 from fms.orchestration.snapshot import snapshot
-from fms.orchestration.state import append_event, atomic_json, locked, journal_entry, last_state_event, read_state
+from fms.orchestration.state import append_event, atomic_json, historical_acceptance_time, locked, journal_entry, last_state_event, read_state
 from fms.orchestration.solver_budget import initialize_ledger, summary as solver_summary, inherited_paths, ENV as SOLVER_ENV
 
 
@@ -123,17 +123,17 @@ class Supervisor:
             self._save(state, "initialize", {})
             return state
 
-    @staticmethod
-    def _historical_acceptance(state):
+    def _historical_acceptance(self, state):
         historical = state.get("last_accepted")
         if historical is None and state["status"] == "completed":
             # Legacy state stores the historical final C registration time.
             audit = state.get("final_audit", {})
             declared = state.get("final_evidence", {}).get("snapshot")
             if declared and audit.get("report", {}).get("snapshot") == declared:
+                accepted = historical_acceptance_time(self.state_dir / "events.jsonl", declared, audit.get("event_seq"))
                 historical = dict(snapshot=declared, completed=True,
-                                  recorded_at=audit.get("registered_at"),
-                                  date_source="final_audit_registration")
+                                  recorded_at=accepted if accepted is not None else audit.get("registered_at"),
+                                  date_source="journal_global_acceptance" if accepted is not None else "final_audit_registration")
         return historical
 
     def _current_verdict(self, state):

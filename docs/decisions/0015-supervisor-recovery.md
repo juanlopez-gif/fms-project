@@ -1,6 +1,6 @@
 # Recuperación del supervisor y contabilidad local
 
-`Supervisor.status()` y `Supervisor.acceptance()` calculan el veredicto para el snapshot de la consulta. Validan las fases, el manifiesto de ingeniería, la auditoría final, los presupuestos y las operaciones pendientes. `checked_at` usa segundos UNIX UTC. `last_accepted` conserva fecha, snapshot y veredicto de la aceptación anterior. Para checkpoints históricos con estado completado y registros finales coincidentes, `date_source=final_audit_registration` identifica la fecha disponible de registro de C.
+`Supervisor.status()` y `Supervisor.acceptance()` calculan el veredicto para el snapshot de la consulta. Validan las fases, el manifiesto de ingeniería, la auditoría final, los presupuestos y las operaciones pendientes. `checked_at` usa segundos UNIX UTC. `last_accepted` conserva fecha, snapshot y veredicto de la aceptación anterior. Para checkpoints históricos con estado completado y registros finales coincidentes, `date_source=journal_global_acceptance` identifica la transición de aceptación en el journal. Si solo se conserva el checkpoint o un segmento posterior, `date_source=final_audit_registration` identifica la fecha de registro de C.
 
 ## Recuperar el estado de una copia
 
