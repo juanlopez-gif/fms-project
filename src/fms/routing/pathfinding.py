@@ -7,6 +7,7 @@ No other vehicles are considered here; multi-vehicle coordination is P6.
 import heapq
 import math
 import time
+from fms.domain.spatial import validate_route_graph
 from fms.routing.graph import build_graph
 from fms.validation.yaw import within_yaw_tolerance, shortest_signed_arc
 from fms.domain.units import ticks, travel_ticks, turn_ticks
@@ -55,9 +56,18 @@ def route(instance,vehicle,origin,destination,*,start_yaw=None,end_yaw=ENDPOINT_
                 executable=False,scope='individual route only; no fleet collision certificate',diagnostics=[])
     if allowance<=0:
         result.update(status='BUDGET_EXHAUSTED',diagnostics=['route deadline exhausted']);return result
+    if graph is not None:
+        try:
+            validate_route_graph(graph, deadline)
+        except TimeoutError as exc:
+            result.update(status='BUDGET_EXHAUSTED', diagnostics=[str(exc)])
+            return result
+        except (ValueError, OverflowError) as exc:
+            result.update(status='MODEL_INVALID', diagnostics=[str(exc)])
+            return result
     graph=build_graph(instance,vehicle,deadline=deadline) if graph is None else graph
-    result['graph_key']=graph['cache_key']
-    if graph['status']!='OK':result.update(status=graph['status'],diagnostics=graph['diagnostics']);return result
+    result['graph_key']=graph.get('cache_key','explicit_graph')
+    if graph['status']!='OK':result.update(status=graph['status'],diagnostics=graph.get('diagnostics',[]));return result
     if origin not in graph['endpoints'] or destination not in graph['endpoints']:
         result.update(status='ENDPOINT_BLOCKED',diagnostics=[f'endpoint blocked or unknown: {origin} -> {destination}']);return result
     start,goal=graph['endpoints'][origin],graph['endpoints'][destination]
@@ -79,7 +89,7 @@ def route(instance,vehicle,origin,destination,*,start_yaw=None,end_yaw=ENDPOINT_
             final_turn = 0 if aligned else turn_ticks(abs(shortest_signed_arc(heading, end_yaw)), profile.turn_seconds, delta)
             if value+final_turn<best_cost:best=state;best_cost=value+final_turn
         a=graph['nodes'][node]['position']
-        for neighbour in graph['edges'][node]:
+        for neighbour in graph['edges'].get(node,[]):
             b=graph['nodes'][neighbour]['position']
             direction=math.atan2(b[1]-a[1],b[0]-a[0])
             next_yaw=direction if profile.motion=='differential' else heading

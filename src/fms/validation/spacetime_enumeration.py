@@ -9,6 +9,7 @@ import itertools
 import math
 import time
 from fractions import Fraction
+from fms.domain.spatial import validate_graph_structure
 from fms.validation.yaw import within_yaw_tolerance, shortest_signed_arc
 
 
@@ -107,6 +108,12 @@ def _separated(a,b,c,d,distance):
 
 
 def _automaton(instance,v,g,deadline,max_states):
+    def check_budget():
+        if time.monotonic() >= deadline:
+            raise TimeoutError('automaton budget')
+    validate_graph_structure(g, check_budget)
+    if g.get('status') == 'BUDGET_EXHAUSTED':
+        raise TimeoutError('graph budget exhausted')
     if g.get('status')!='OK':raise ValueError('graph is not complete/OK')
     nodes=g['nodes']; endpoints=g['endpoints']; edges=g['edges']
     for name,row in nodes.items():
@@ -199,6 +206,8 @@ def enumerate_joint(instance,graphs,*,max_seconds=10.,max_states=300000,max_tran
         result.update(status='UNSUPPORTED_FEATURE',diagnostics=['tiny oracle requires one job/one operation and one or two vehicles']);return done()
     vs=instance.vehicles;job=instance.jobs[0];operation=job.operations[0];unit=instance.time_unit.seconds_per_tick
     try:
+        if not isinstance(graphs, dict) or set(graphs) != {v.id for v in vs}:
+            raise ValueError('explicit graphs must provide one graph per vehicle')
         autos=[_automaton(instance,v,graphs[v.id],deadline,max_states) for v in vs]
     except TimeoutError as e:result['diagnostics']=[str(e)];return done()
     except (ValueError,KeyError,TypeError,OverflowError) as e:result.update(status='UNSUPPORTED_FEATURE',diagnostics=[str(e)]);return done()

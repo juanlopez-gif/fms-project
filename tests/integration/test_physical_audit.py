@@ -333,3 +333,58 @@ def test_reserved_route_preserves_wrapped_target_for_zero_tolerance_service(orig
         assert result['status']=='FOUND' and result['end_yaw']==target
     receipt=run(instance,code_snapshot=build_snapshot())
     assert receipt['executable'] and receipt['status']=='FEASIBLE'
+
+
+@pytest.mark.parametrize('change', ['wait_text','wait_integer','nodes_list','edge_as_text','unknown_node','coordinate_bool','coordinate_shape','bad_endpoint'])
+def test_explicit_graph_requires_typed_topology_before_certification(tmp_path,change):
+    from fms.validation.spacetime_enumeration import enumerate_joint
+    instance=load_instance(TINY);vehicle=instance.vehicles[0]
+    graph=build_graph(instance,vehicle,use_cache=False);node=next(iter(graph['nodes']))
+    if change=='wait_text':graph['nodes'][node]['can_wait']='false'
+    elif change=='wait_integer':graph['nodes'][node]['can_wait']=1
+    elif change=='nodes_list':graph['nodes']=[]
+    elif change=='edge_as_text':graph['edges'][node]=node
+    elif change=='unknown_node':graph['edges'][node]=['missing-node']
+    elif change=='coordinate_bool':graph['nodes'][node]['position']=[True,1.]
+    elif change=='coordinate_shape':graph['nodes'][node]['position']=[1.]
+    elif change=='bad_endpoint':graph['endpoints']['initial:'+vehicle.id]=[]
+    graphs={vehicle.id:graph}
+    path=tmp_path/'graph.json';path.write_text(json.dumps(graphs));out=tmp_path/'run'
+    assert main(['solve','--profile','spatial-reference','--instance',str(TINY),'--graphs',str(path),'--out',str(out)])==5
+    assert json.loads((out/'plan.json').read_bytes())['status']=='MODEL_INVALID'
+    assert not (out/'spatial_bundle.json').exists()
+    oracle = enumerate_joint(instance, graphs)
+    assert not oracle['exhaustive'] and oracle['status'] == 'UNSUPPORTED_FEATURE'
+    assert oracle['diagnostics']
+
+
+@pytest.mark.parametrize('change', ['initial', 'drift', 'discontinuity'])
+def test_replay_requires_exact_heading_without_an_explicit_turn(change):
+    raw = load_instance(TINY).model_dump()
+    raw['vehicles'][0]['initial_yaw'] = 0.1
+    for dock in raw['docks']:
+        dock.update(yaw=0.1, yaw_tolerance=0)
+    nominal = Instance.model_validate(raw)
+    plan = solve(nominal, root=ROOT).model_dump()
+    assert (plan['objective'], plan['movement_objective']) == (12, 4)
+    assert verify_bundle(nominal, plan)['report']['executable']
+    assert nominal.vehicles[0].profile.turn_seconds == 0
+    segments = plan['trajectories']
+    if change == 'initial':
+        raw['vehicles'][0]['initial_yaw'] += 5e-9
+        expected = 'INITIAL_POSE'
+    elif change == 'discontinuity':
+        segments[-1].update(start_yaw=0.100000005, end_yaw=0.100000005)
+        expected = 'CONTINUITY'
+    else:
+        for dock in raw['docks']:
+            dock['yaw'] = None
+        for index, segment in enumerate(segments):
+            segment.update(start_yaw=0.1 + index * 4.5e-9, end_yaw=0.1 + (index + 1) * 4.5e-9)
+        assert segments[-1]['end_yaw'] - segments[0]['start_yaw'] > 1e-8
+        expected = 'ANGULAR_SPEED'
+    instance = Instance.model_validate(raw)
+    plan['instance_hash'] = instance.content_hash()
+    report = verify_bundle(instance, plan)['report']
+    assert not report['executable'] and report['status'] == 'SPATIAL_INVALID'
+    assert expected in {issue['code'] for issue in report['diagnostics']}

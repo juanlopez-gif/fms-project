@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 import ortools
 from ortools.sat.python import cp_model
+from fms.domain.spatial import validate_graph_structure
 from fms.domain.schemas import Instance
 from fms.domain.units import ticks, travel_ticks, turn_ticks
 from fms.domain.spatial_solution import SpatialSolution
@@ -36,6 +37,7 @@ def expand_graph(instance,vehicle,graph,deadline=None,*,clock=None):
         if deadline is not None and now() >= deadline:
             raise BuildBudgetExceeded('automaton', 'automaton build deadline')
     check()
+    validate_graph_structure(graph,check)
     if graph.get('status') == 'BUDGET_EXHAUSTED':
         raise BuildBudgetExceeded('graph', '; '.join(graph.get('diagnostics', [])) or 'graph budget exhausted')
     if graph.get('status')!='OK':raise ValueError('graph not OK: '+str(graph.get('status')))
@@ -131,6 +133,7 @@ def build_model(instance,graphs=None,*,max_build_seconds=None):
         if not isinstance(graph, dict):
             raise ValueError('vehicle graph must be an object')
         if graph.get('status') == 'BUDGET_EXHAUSTED':
+            validate_graph_structure(graph)
             raise BuildBudgetExceeded('graph', '; '.join(graph.get('diagnostics', [])) or 'graph budget exhausted')
     check()
     built=handling_core(instance,fleet=True,spatial=True);m=built.model;H=instance.horizon

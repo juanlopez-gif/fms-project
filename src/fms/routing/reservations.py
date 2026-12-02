@@ -8,6 +8,7 @@ import heapq
 import math
 import time
 
+from fms.domain.spatial import validate_route_graph
 from fms.routing.graph import build_graph
 from fms.routing.pathfinding import ENDPOINT_HEADING, angle_delta, resolve_route_headings
 from fms.validation.yaw import within_yaw_tolerance
@@ -122,10 +123,19 @@ def route(instance, vehicle, origin, destination, *, reservations=None,
     if allowance <= 0:
         result.update(status='BUDGET_EXHAUSTED',diagnostics=['route time budget exhausted']);return result
     table = reservations if reservations is not None else ReservationTable(instance)
+    if graph is not None:
+        try:
+            validate_route_graph(graph, deadline)
+        except TimeoutError as exc:
+            result.update(status='BUDGET_EXHAUSTED', diagnostics=[str(exc)])
+            return result
+        except (ValueError, OverflowError) as exc:
+            result.update(status='MODEL_INVALID', diagnostics=[str(exc)])
+            return result
     graph = build_graph(instance,vehicle,deadline=deadline) if graph is None else graph
-    result['graph_key'] = graph['cache_key']
+    result['graph_key'] = graph.get('cache_key','explicit_graph')
     if graph['status'] != 'OK':
-        result.update(status=graph['status'],diagnostics=graph['diagnostics']);return result
+        result.update(status=graph['status'],diagnostics=graph.get('diagnostics',[]));return result
     if origin not in graph['endpoints'] or destination not in graph['endpoints']:
         result['diagnostics'] = [f'blocked or missing endpoint: {origin} -> {destination}'];return result
     start,goal = graph['endpoints'][origin],graph['endpoints'][destination]
@@ -168,9 +178,9 @@ def route(instance, vehicle, origin, destination, *, reservations=None,
             if valid_yaw and end<=limit and dwell_end<=instance.horizon and clear(tail+[hold]):
                 best=state;finish=tail;break
         alternatives=[]
-        if graph['nodes'][node]['can_wait'] and t<limit:
+        if graph['nodes'][node].get('can_wait',False) and t<limit:
             alternatives.append(((node,heading,t+1),[segment('WAIT',t,1,a,a,heading,heading)]))
-        for neighbour in graph['edges'][node]:
+        for neighbour in graph['edges'].get(node,[]):
             b=graph['nodes'][neighbour]['position']
             direction=math.atan2(b[1]-a[1],b[0]-a[0])
             target_yaw=direction if profile.motion=='differential' else heading
