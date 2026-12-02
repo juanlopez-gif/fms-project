@@ -3,6 +3,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import pytest
+
 from fms.domain.schemas import load_instance
 from fms.experiments.analysis import analyze
 from fms.experiments.report import generate_report,_campaign,_demo,_portability,_read
@@ -11,6 +12,7 @@ from fms.routing.spacetime_model import solve
 from fms.simulation.controller import run
 from fms.simulation.portability import apply_profile
 from fms.simulation.spacetime_replay import verify_bundle
+
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -28,21 +30,28 @@ def package(tmp_path_factory):
     assert bundle['report']['executable']
     write(root,'artifacts/demo.json',bundle);write(root,'artifacts/tiny.json',plan)
     write(root,'artifacts/reference_instance.json',instance.model_dump(mode='json'))
-    rows=[]
-    for scenario,seed,baseline,candidate in [('one',0,10,9),('one',1,12,11),('two',0,15,None)]:
-        for method,value in [('A',baseline),('C',candidate)]:
-            rows.append(dict(scenario_id=scenario,replicate_seed=seed,method=method,status='FEASIBLE' if value is not None else 'TIMEOUT',objective=value,movement=2 if value is not None else None,executable=value is not None,time_unit_seconds=1,resource_signature='resources-'+scenario,realization_hash=f'{scenario}-{seed}',evaluation_partition='evaluation',config_hash='config-'+method,code_snapshot=version,common_budget={'solver_seconds':2},runtime_seconds=.5,cache_hit=False))
-    summary=analyze(rows,baseline='A',bootstrap_samples=10)
-    write(root,'artifacts/rows.json',rows);write(root,'artifacts/analysis.json',summary);write(root,'artifacts/manifest.json',{'code_snapshot':version})
+    from fms.experiments.config import BenchmarkConfig
+    from fms.experiments.runner import run as run_benchmark
+    blocked=load_instance(ROOT/'instances/perturbations/blocked_access.json')
+    write(root,'artifacts/blocked.json',blocked.model_dump(mode='json'))
+    config=BenchmarkConfig(scenarios=[
+        dict(id='design',instance='artifacts/reference_instance.json'),
+        dict(id='one',instance='artifacts/reference_instance.json',process_scale=1.5,horizon=30),
+        dict(id='two',instance='artifacts/blocked.json',process_scale=2)],
+        design_scenario_ids=['design'],evaluation_scenario_ids=['one','two'],
+        methods=['A','B','C'],candidates=[{'id':'layout'}],bootstrap_samples=10)
+    campaign=run_benchmark(config,root/'artifacts/campaign',root)
+    assert campaign['manifest']['completed']==3 and campaign['manifest']['attempted']==6
     base=load_instance(ROOT/'instances/perturbations/portable_cell.json');write(root,'artifacts/scenario.json',base.model_dump(mode='json'));portable=[]
     for index,profile in enumerate([dict(radius=.1,margin=.01,speed=1,motion='holonomic',turn_seconds=1),dict(radius=.12,margin=.01,speed=.5,motion='differential',turn_seconds=2)]):
         applied=apply_profile(base,profile);receipt=run(applied,dict(seed=13),max_seconds=5,code_snapshot=version)
         assert receipt['executable']
         path=f'artifacts/receipt{index}.json';write(root,path,receipt)
-        portable.append(dict(profile=f'profile{index}',profile_data=profile,scenario='artifacts/scenario.json',seed=13,instance_hash=applied.content_hash(),evidence=path,status=receipt['status'],executable=True,metrics=receipt['metrics']))
-    write(root,'artifacts/portability.json',dict(simulated=True,hardware_validated=False,rows=portable,scope='unit fixture; real local simulations'))
+        portable.append(dict(expected_compatible=True,assessment=dict(expectation='executable',observed='executable',verdict='matched',blocked_initial_vehicles=[]),profile=f'profile{index}',profile_data=profile,scenario='artifacts/scenario.json',seed=13,instance_hash=applied.content_hash(),evidence=path,status=receipt['status'],executable=True,metrics=receipt['metrics']))
+    write(root,'artifacts/portability.json',dict(simulated=True,hardware_validated=False,rows=portable,status='SIMULATED_PORTABILITY_COMPLETED',
+        config=dict(instance='artifacts/scenario.json',seeds=[13],profiles=[dict(name=r['profile'],profile=r['profile_data']) for r in portable]),scope='unit fixture; real local simulations'))
     write(root,'artifacts/runtime.json',dict(status='unit fixture, not provider proof'))
-    config=dict(demos=[dict(name='tiny',bundle='artifacts/demo.json')],experiments=[dict(name='paired',raw_rows='artifacts/rows.json',analysis='artifacts/analysis.json',manifest='artifacts/manifest.json')],portability='artifacts/portability.json',tiny_plan='artifacts/tiny.json',tiny_instance='artifacts/reference_instance.json',runtime_cycle='artifacts/runtime.json')
+    config=dict(demos=[dict(name='tiny',bundle='artifacts/demo.json')],experiments=[dict(name='paired',raw_rows='artifacts/campaign/raw_runs.json',analysis='artifacts/campaign/analysis/summary.json',manifest='artifacts/campaign/manifest.json')],portability='artifacts/portability.json',tiny_plan='artifacts/tiny.json',tiny_instance='artifacts/reference_instance.json',runtime_cycle='artifacts/runtime.json')
     return root,version,config
 
 
@@ -51,13 +60,13 @@ def test_report_preserves_failure_coverage_units_and_no_completion_claim(package
     r=generate_report(root,config,root/'artifacts/output')
     assert r['code_snapshot']==version and r['report_kind']=='scientific_synthesis_not_acceptance'
     assert 'completed' not in r and r['demos'][0]['makespan_ticks']==12
-    c=r['experiments'][0];assert c['status_counts']=={'FEASIBLE':5,'TIMEOUT':1}
+    c=r['experiments'][0];assert c['status_counts']['FEASIBLE']==3 and sum(c['status_counts'].values())==6
     candidate=next(m for m in c['methods'] if m['method']=='C')
-    assert (candidate['successful'],candidate['attempted'])==(2,3)
+    assert (candidate['successful'],candidate['attempted'])==(1,2)
     assert c['comparisons'][0]['objective_delta_seconds']['interval95'] is None
     assert r['portability']['hardware_validated'] is False
     assert r['reference_model']['model_statistics']['variables']>0
-    assert r['input_artifacts']['artifacts/rows.json']
+    assert r['input_artifacts']['artifacts/campaign/raw_runs.json']
     assert 'Amenazas a validez' in (root/'artifacts/output/report.md').read_text()
     with pytest.raises(ValueError,match='preserve existing'):generate_report(root,config,root/'artifacts/output')
 
@@ -103,3 +112,23 @@ def test_report_rejects_nonfinite_and_outside_project_inputs(package,tmp_path):
     with pytest.raises(ValueError):_read(root,'artifacts/nonfinite.json',{})
     outside=tmp_path/'external.json';outside.write_text('{}')
     with pytest.raises(ValueError,match='inside project'):_read(root,str(outside),{})
+
+
+def test_campaign_refuses_crossed_manifest_and_rehashed_counts(package, tmp_path):
+    root,version,config=package
+    row=config['experiments'][0]
+    original=json.loads((root/row['manifest']).read_text())
+    copied=root/'artifacts/other'
+    import shutil
+    shutil.copytree((root/row['manifest']).parent,copied)
+    with pytest.raises(ValueError,match='does not own'):
+        _campaign(root,dict(row,manifest=str(copied/'manifest.json')),version,{})
+    bad=dict(original,attempted=original['attempted']+1)
+    write(root,'artifacts/campaign/counts.json',bad)
+    with pytest.raises(ValueError,match='counts differ'):
+        _campaign(root,dict(row,manifest='artifacts/campaign/counts.json'),version,{})
+    artifact=next(copied.glob('attempts/*/*/*/receipt.json'))
+    artifact.write_text('{}')
+    with pytest.raises(ValueError,match='artifact hash differs'):
+        _campaign(root,dict(name='altered',manifest=str(copied/'manifest.json'),raw_rows=str(copied/'raw_runs.json'),
+                            analysis=str(copied/'analysis/summary.json')),version,{})

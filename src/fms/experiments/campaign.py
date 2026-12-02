@@ -4,7 +4,11 @@ import json
 from pathlib import Path
 
 from fms.experiments.config import BenchmarkConfig
-from fms.experiments.scenarios import digest
+from fms.experiments.scenarios import digest, generate, realization_hash, resource_signature
+from fms.domain.schemas import load_instance
+from fms.layout.candidates import LayoutCandidate, apply_candidate, scenario_identity
+from fms.layout.evaluator import configured_instance
+from fms.experiments.baselines import parking_control
 
 
 def validate_campaign(root, descriptor, manifest, rows, saved, version, inputs):
@@ -18,7 +22,7 @@ def validate_campaign(root, descriptor, manifest, rows, saved, version, inputs):
         raise ValueError('campaign artifact hashes required')
     for name, expected in files.items():
         path = (folder/name).resolve()
-        if Path(name).is_absolute() or not path.is_relative_to(folder) or Path(name).as_posix()!=name:
+        if Path(name).is_absolute() or '..' in Path(name).parts or not path.is_relative_to(folder) or Path(name).as_posix()!=name:
             raise ValueError('campaign artifact escapes output directory')
         with path.open('rb') as stream:
             observed = file_digest(stream, 'sha256').hexdigest()
@@ -44,6 +48,7 @@ def validate_campaign(root, descriptor, manifest, rows, saved, version, inputs):
         raise ValueError('campaign budget differs')
     if set(manifest['input_hashes']) != {s.id for s in config.scenarios}:
         raise ValueError('campaign instance coverage differs')
+    bases={}
     for scenario in config.scenarios:
         path = (root/scenario.instance).resolve()
         if not path.is_relative_to(root):
@@ -53,6 +58,11 @@ def validate_campaign(root, descriptor, manifest, rows, saved, version, inputs):
         if observed != manifest['input_hashes'][scenario.id]:
             raise ValueError('campaign scenario input changed')
         inputs[str(path.relative_to(root))] = observed
+        bases[scenario.id] = generate(scenario,load_instance(path))
+    for sid in config.design_scenario_ids:
+        if (selection['design_instance_hashes'][sid]!=bases[sid].content_hash() or
+                selection['design_realization_hashes'][sid]!=realization_hash(bases[sid])):
+            raise ValueError('frozen design input differs')
     expected = {(sid,seed,m) for sid in config.evaluation_scenario_ids
                 for seed in config.replicate_seeds for m in config.methods}
     actual = {(r['scenario_id'],r['replicate_seed'],r['method']) for r in rows}
@@ -71,6 +81,22 @@ def validate_campaign(root, descriptor, manifest, rows, saved, version, inputs):
                 or row['effective_budget']['requested'] != preset
                 or row['common_budget'] != {k:v for k,v in preset.items() if k!='seed'}):
             raise ValueError('campaign attempt configuration/selection differs')
+        base = bases[sid]
+        effective = base
+        if candidate is not None:
+            try:
+                effective=configured_instance(apply_candidate(base, LayoutCandidate.model_validate(candidate)),
+                                              config.evaluator.model_copy(update={'seed':seed}))
+            except ValueError:
+                if row['status']!='ERROR':
+                    raise ValueError('recorded candidate cannot reproduce its effective input')
+        if (row['input_instance_hash'] != base.content_hash() or row['instance_hash'] != effective.content_hash()
+                or row['resource_signature'] != resource_signature(effective) or row['realization_hash'] != realization_hash(effective)
+                or row['time_unit_seconds'] != effective.time_unit.seconds_per_tick):
+            raise ValueError('campaign physical input differs from scenario and layout')
+        if ('physical_scenario_hash' in row and row['physical_scenario_hash']!=scenario_identity(base)
+                or 'parking_control' in row and row['parking_control']!=parking_control(effective)):
+            raise ValueError('campaign physical group or parking contrast differs')
         attempt = Path('attempts')/digest({'scenario_id':sid})/str(seed)/method
         receipt_path = attempt/'receipt.json'
         # Bind archived absolute paths by their complete attempt-relative suffix.

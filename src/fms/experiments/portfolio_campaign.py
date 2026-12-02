@@ -2,6 +2,7 @@
 import argparse
 import fcntl
 import hashlib
+import importlib.metadata
 import json
 import os
 from pathlib import Path
@@ -37,6 +38,13 @@ def installed_identity(wheel):
     with ZipFile(wheel) as archive:
         if not manifest.is_file() or archive.read('fms/_build_manifest.json') != manifest.read_bytes():
             raise ValueError('the executing distribution must match the supplied frozen wheel')
+        declared=read(manifest)['files']
+        archived={name.removeprefix('fms/'):hashlib.sha256(archive.read(name)).hexdigest()
+                  for name in archive.namelist() if name.startswith('fms/') and name.endswith('.py')}
+        metadata=[name for name in archive.namelist() if name.endswith('.dist-info/METADATA')]
+        if (archived!=declared or len(metadata)!=1 or archive.read(metadata[0]).decode()!=
+                importlib.metadata.distribution('fms-research').read_text('METADATA')):
+            raise ValueError('wheel source or metadata differs from executing distribution')
     return dict(wheel_sha256=sha(wheel),build_snapshot=build_snapshot(),module=str(package),interpreter=sys.executable)
 
 
@@ -67,14 +75,23 @@ def configured(task,source):
     return Instance.model_validate(data)
 
 
-def solver_time(plan):
-    from fms.orchestration.solver_budget import inherited_paths
+def process_leases():
+    from fms.orchestration.solver_budget import inherited_paths, _locks, _read
     paths=inherited_paths()
-    if paths:
-        ledger=read(Path(paths[0]))
-        leases=[v for v in ledger['leases'].values() if v.get('pid')==os.getpid()]
-        return dict(seconds=sum(v.get('measured_seconds',0.) for v in leases),
-                    source='measured leases for this child PID',calls=len(leases))
+    if not paths:
+        return None
+    path=Path(paths[0])
+    with _locks([path]):
+        ledger=_read(path)
+    return {key:v for key,v in ledger['leases'].items() if v.get('pid')==os.getpid()}
+
+
+def solver_time(plan, before):
+    leases=process_leases()
+    if leases is not None:
+        rows=[v for key,v in leases.items() if key not in before]
+        return dict(seconds=sum(v.get('measured_seconds',0.) for v in rows),
+                    source='measured leases for this child PID and attempt',calls=len(rows))
     return dict(seconds=plan.metadata.get('cp_seconds'),source='portfolio planner CP runtime',calls=None)
 
 
@@ -91,6 +108,7 @@ def observe(task,instance,folder,identity):
         name=f'incumbent-{len(curve):03}.json'
         atomic_json(folder/name,raw)
         curve.append(dict(at_s=at,plan=name,sha256=sha(folder/name),plan_hash=digest(raw)))
+    prior_leases=process_leases()
     cpu=time.process_time()
     start=time.monotonic()
     final=solve(instance,code_snapshot=code,root=folder,max_seconds=task['seconds'],
@@ -117,22 +135,27 @@ def observe(task,instance,folder,identity):
                 stop_reason=final.metadata.get('stop_reason'),initial_footprint_blocked=blocked,
                 search_wall_s=search_wall,overrun_s=max(0,search_wall-task['seconds']),search_cpu_s=search_cpu,
                 wall_including_audit_s=time.monotonic()-start,cpu_including_audit_s=time.process_time()-cpu,
-                peak_RSS_KiB=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,solver_time=solver_time(final),
+                peak_RSS_KiB=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,solver_time=solver_time(final,prior_leases),
                 diagnostics=final.diagnostics,search_attempts=final.metadata.get('search_attempts',[]),
                 seconds_per_tick=unit,bound=bound,curve=curve,cuts=by_cut,final_plan_sha256=sha(folder/'final_plan.json'))
 
 
 def summarize(rows):
-    summaries=[];pairs=[]
+    summaries=[];by_map=[];pairs=[]
     for cut in rows[0]['task']['cuts']:
         key=str(cut)
         for policy in sorted({r['task']['policy'] for r in rows}):
             group=[r for r in rows if r['task']['policy']==policy]
-            times=[r['curve'][0]['at_s'] if r.get('cuts',{}).get(key) is not None else None for r in group]
-            observed=[t for t in times if t is not None]
-            summaries.append(dict(cut_s=cut,policy=policy,attempted=len(group),executable=len(observed),
-                rate=len(observed)/len(group),censored=len(group)-len(observed),first_plan_s=times,
-                median_first_s=median(observed) if observed else None,range_first_s=[min(observed),max(observed)] if observed else None))
+            def coverage(group):
+                times=[r['curve'][0]['at_s'] if r.get('cuts',{}).get(key) is not None else None for r in group]
+                observed=[t for t in times if t is not None]
+                return dict(cut_s=cut,policy=policy,attempted=len(group),executable=len(observed),
+                    rate=len(observed)/len(group),censored=len(group)-len(observed),first_plan_s=times,
+                    median_first_s=median(observed) if observed else None,
+                    range_first_s=[min(observed),max(observed)] if observed else None)
+            summaries.append(coverage(group))
+            for case,role in sorted({(r['task']['map'],r['task']['role']) for r in group}):
+                by_map.append(dict(map=case,role=role,**coverage([r for r in group if r['task']['map']==case and r['task']['role']==role])))
         grouped={}
         for row in rows:
             t=row['task']
@@ -144,7 +167,7 @@ def summarize(rows):
                 delta_movement_s=b['movement_s']-a['movement_s'] if a and b else None))
     valid=all(r['status'] not in {'PROCESS_ERROR','INTERRUPTED'} and
               (r['task']['role']!='control_negativo' or (r['initial_footprint_blocked'] and not r['curve'])) for r in rows)
-    return dict(complete=valid,attempts=len(rows),coverage=summaries,paired_differences=pairs,
+    return dict(complete=valid,attempts=len(rows),coverage=summaries,coverage_by_map=by_map,paired_differences=pairs,
         limits='Conditional on these reserved maps; solver seeds and cold restarts are repeated measures of the same geometry.')
 
 
