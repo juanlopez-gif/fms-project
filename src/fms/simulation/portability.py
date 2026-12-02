@@ -35,9 +35,9 @@ def _export_interrupted(instance, receipt, out):
     trace = receipt['actual_trace']
     checkpoint = receipt.get('checkpoint')
     diagnostics = [*receipt.get('diagnostics', []), *trace.get('diagnostics', [])]
-    segments, terminal_poses = [], {}
+    segments, terminal_poses, observed_intervals = [], {}, []
     if checkpoint is not None:
-        verified = verify_checkpoint(instance, checkpoint)
+        verified = verify_checkpoint(instance, checkpoint, include_geometry=True)
         diagnostics.extend(verified['diagnostics'])
         if verified['valid']:
             # The controller reports the outcome separately from the prefix's
@@ -45,13 +45,25 @@ def _export_interrupted(instance, receipt, out):
             if trace == dict(checkpoint['trace'], status=trace['status']):
                 segments = [*checkpoint['paths'], *checkpoint['pending_segments']]
                 terminal_poses = checkpoint['poses']
+                # The checker establishes stationary gaps and an active service
+                # from the recorded commands. Only their observed portion is
+                # presented; the full validation footprint remains available to
+                # the checker. Recorded moves keep their original interpolation.
+                existing = {(s['vehicle_id'], s['start'], s['end']) for s in segments}
+                stop = checkpoint['timestamp']
+                observed_intervals = [
+                    {**s, 'end': min(s['end'], stop)} for s in verified['verified_segments']
+                    if s['type'] in {'WAIT', 'SERVICE'} and s['start'] < stop
+                    and (s['vehicle_id'], s['start'], s['end']) not in existing
+                ]
             else:
                 diagnostics.append(dict(code='TRACE_PREFIX_MISMATCH',
                                         detail='actual trace differs from verified checkpoint'))
     trajectories = dict(horizon=instance.horizon, segments=segments, instance_hash=trace['instance_hash'],
                         code_snapshot=trace['code_snapshot'], plan_hash=trace['plan_hash'], trace_hash=digest(trace))
     report = dict(status=receipt['status'], executable=False, geometry_validated=False, diagnostics=diagnostics)
-    export_spatial(instance, trajectories, trace, report, out, terminal_poses=terminal_poses)
+    export_spatial(instance, trajectories, trace, report, out, terminal_poses=terminal_poses,
+                   observed_intervals=observed_intervals)
 
 
 def export_run(receipt,out,*,instance=None):
