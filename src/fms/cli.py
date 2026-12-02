@@ -49,6 +49,11 @@ def main(argv=None):
     verify_parser = commands.add_parser("verify")
     verify_parser.add_argument("--instance", type=Path, required=True)
     verify_parser.add_argument("--plan", type=Path, required=True)
+    certificate = commands.add_parser("certify-missions", help="bound a validated plan in the exact-translation domain")
+    certificate.add_argument("--instance", type=Path, required=True)
+    certificate.add_argument("--plan", type=Path, required=True)
+    certificate.add_argument("--solver-seconds", type=float, default=0.0)
+    certificate.add_argument("--out", type=Path, required=True)
     simulation = commands.add_parser("simulate")
     simulation.add_argument("--instance", type=Path, required=True)
     simulation.add_argument("--plan", type=Path)
@@ -347,6 +352,20 @@ def main(argv=None):
             report = selected_verify(load_instance(args.instance), raw)
             print(json.dumps(report, indent=2))
             return 0 if report["valid"] else 4
+        elif args.command == "certify-missions":
+            from fms.routing.mission_bounds import gap_against_exact_mission_plan, ordered_mission_bound
+            instance = load_instance(args.instance)
+            plan = _read_object(args.plan, 'plan')
+            code_snapshot = snapshot(args.root.resolve())
+            bound = ordered_mission_bound(instance, root=args.root, max_seconds=args.solver_seconds,
+                                          code_snapshot=code_snapshot)
+            comparison = gap_against_exact_mission_plan(instance, bound, plan)
+            atomic_json(args.out, dict(lower_bound=bound, comparison=comparison))
+            result = dict(status=comparison['status'], scope=comparison['scope'],
+                          lower_bound_ticks=comparison['lower_bound_ticks'], gap=comparison['gap'],
+                          certificate=str(args.out))
+            print(json.dumps(result, indent=2))
+            return 0 if comparison['gap'] is not None else 4
         elif args.command == "snapshot":
             result = {"snapshot": snapshot(args.root.resolve())}
         elif args.command == "export-schemas":
