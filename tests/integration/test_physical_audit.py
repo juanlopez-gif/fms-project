@@ -219,3 +219,10 @@ def test_layout_decisions_compare_common_physical_units(tmp_path, monkeypatch):
         assert not search._strictly_dominated(scores['center'][1],scores['left'][0])
         assert all(row['seconds_per_tick']==unit for row in result['design_results']+result['oos_results'])
         assert result['certificate']['score_unit']=={'unit':'ticks','seconds_per_tick':unit}
+
+
+@pytest.mark.parametrize('tag',['!!omap','!!pairs'])
+def test_ordered_pair_tags_cannot_bypass_mapping_validation(tag):
+    from fms.domain.structured_input import load_mapping_document
+    with pytest.raises(ValueError,match='budget|YAML'):
+        load_mapping_document(f'budget: {tag} [{{solver: 1}}, {{solver: 2}}]', 'yaml')

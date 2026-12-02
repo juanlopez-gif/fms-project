@@ -96,3 +96,18 @@ def test_gate_and_release_snapshot_use_identical_nested_ordering(tmp_path):
     (tmp_path/'notes'/'current').write_text('nested')
     (tmp_path/'notes.json').write_text('{}')
     assert tree_identity(tree_files(tmp_path))==snapshot(tmp_path)
+
+
+def test_sealing_rejects_an_existing_alias_of_a_mutable_original(tmp_path):
+    original=tmp_path/'original';original.write_bytes(b'document')
+    store=tmp_path/'objects';store.mkdir(mode=0o700)
+    h=digest(original.read_bytes())
+    os.link(original,store/h)
+    with pytest.raises(ValueError):
+        seal(original,store)
+    (store/h).unlink()
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        assert set(executor.map(lambda _:seal(original,store),range(12)))=={h}
+    original.write_bytes(b'addendum')
+    assert read_sealed(store,h)==b'document'

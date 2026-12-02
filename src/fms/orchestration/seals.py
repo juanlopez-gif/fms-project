@@ -1,6 +1,7 @@
 """Store and verify immutable, content-addressed report snapshots."""
 
 import errno
+import fcntl
 import hashlib
 import os
 from pathlib import Path
@@ -48,7 +49,7 @@ def _open_directory(path, create=False):
         os.close(fd)
 
 
-def _read_regular(directory, name):
+def _read_regular(directory, name, *, sealed=False):
     try:
         fd = os.open(name, _FILE_FLAGS, dir_fd=directory)
     except OSError as error:
@@ -56,13 +57,16 @@ def _read_regular(directory, name):
             raise ValueError(f"symlink is not allowed: {name}") from error
         raise
     with os.fdopen(fd, 'rb') as file:
-        if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+        metadata = os.fstat(file.fileno())
+        if not stat.S_ISREG(metadata.st_mode):
             raise ValueError(f"expected a regular file: {name}")
+        if sealed and (stat.S_IMODE(metadata.st_mode) != 0o400 or metadata.st_nlink != 1):
+            raise ValueError(f"sealed object must be owner-read-only and have one link: {name}")
         return file.read()
 
 
 def _read_object(directory, identity):
-    contents = _read_regular(directory, identity)
+    contents = _read_regular(directory, identity, sealed=True)
     if hashlib.sha256(contents).hexdigest() != identity:
         raise ValueError(f"sealed object is corrupt: {identity}")
     return contents
@@ -81,6 +85,8 @@ def seal(path, store, expected=None):
         raise ValueError("report does not match the expected identity")
 
     with _open_directory(Path(store), create=True) as directory:
+        # Hold the lock until the temporary link is removed and the directory is synced.
+        fcntl.flock(directory, fcntl.LOCK_EX)
         temporary = f".seal-{secrets.token_hex(16)}"
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
         fd = os.open(temporary, flags, 0o600, dir_fd=directory)
@@ -105,4 +111,5 @@ def read_sealed(store, identity):
     """Return the stored bytes after verifying their SHA-256 digest."""
     _validate_identity(identity)
     with _open_directory(Path(store)) as directory:
+        fcntl.flock(directory, fcntl.LOCK_SH)
         return _read_object(directory, identity)

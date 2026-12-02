@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 import yaml
+from yaml.composer import ComposerError
 from yaml.constructor import ConstructorError
 from yaml.nodes import ScalarNode
 
@@ -12,6 +13,10 @@ _JSON_WHITESPACE = re.compile(r"[ \t\n\r]*")
 _YAML_MERGE_TAG = "tag:yaml.org,2002:merge"
 _YAML_VALUE_TAG = "tag:yaml.org,2002:value"
 _YAML_STRING_TAG = "tag:yaml.org,2002:str"
+_UNSUPPORTED_YAML_TAGS = {
+    "tag:yaml.org,2002:omap": "!!omap",
+    "tag:yaml.org,2002:pairs": "!!pairs",
+}
 
 
 class _JSONDocument:
@@ -89,6 +94,21 @@ class _StrictSafeLoader(yaml.SafeLoader):
         self._flattening = set()
         self._flattened = set()
 
+    def compose_node(self, parent, index):
+        node = super().compose_node(parent, index)
+        tag = _UNSUPPORTED_YAML_TAGS.get(node.tag)
+        if tag is not None:
+            context = "While loading a YAML document"
+            if isinstance(index, ScalarNode):
+                context = f"While loading YAML field {index.value!r}"
+            elif isinstance(index, int):
+                context = f"While loading YAML sequence item {index}"
+            raise ComposerError(
+                context, parent.start_mark if parent is not None else None,
+                f"Unsupported YAML tag {tag}", node.start_mark,
+            )
+        return node
+
     def construct_object(self, node, deep=False):
         try:
             value = super().construct_object(node, deep=deep)
@@ -156,8 +176,9 @@ class _StrictSafeLoader(yaml.SafeLoader):
 def load_mapping_document(text: str, fmt: str):
     """Load a JSON or YAML document and return its data for caller validation.
 
-    Repeated explicit mapping keys and nonfinite numbers raise ValueError.
-    YAML aliases, scalar types, and merge precedence follow PyYAML SafeLoader.
+    Repeated explicit mapping keys, nonfinite numbers, and YAML ordered-map
+    and pairs tags raise ValueError. YAML aliases, scalar types, and merge
+    precedence follow PyYAML SafeLoader.
     """
     if fmt == "json":
         return _JSONDocument(text).load()
