@@ -75,7 +75,7 @@ def _compact_routes(search, graphs, deadline):
                                 wall_seconds=monotonic()-started, exploration=dict(observations)))
 
 
-def _connect_pickups(search, graphs, cache, deadline):
+def _connect_pickups(search, graphs, cache, deadline, *, repair_queue):
     observations = Counter()
     began = monotonic()
     tested = set()
@@ -91,8 +91,9 @@ def _connect_pickups(search, graphs, cache, deadline):
             context = {'via_parking': left['destination']['id'], 'pickup': pickup['action_id'],
                        'routed_vehicle': left['vehicle_id']}
             search.evaluate(search.to_plan(candidate), 'direct_connection_to_pickup', context)
-            local = min(deadline, monotonic()+1.4)
-            _repair(search, candidate, 'connection_and_queue_repair', local, cache, context, max_shift=6)
+            if repair_queue:
+                local = min(deadline, monotonic()+1.4)
+                _repair(search, candidate, 'connection_and_queue_repair', local, cache, context, max_shift=6)
     search.attempts.append(dict(stage='parking_connection_neighborhood', status='SAMPLED', retained=False,
                                 wall_seconds=monotonic()-began, exploration=dict(observations)))
 
@@ -286,8 +287,10 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
             _compact_routes(search, route_templates.graphs, monotonic()+min(search.available()*0.15, 4.0))
             observed = list(dict.fromkeys((late[0], late[iteration % len(late)])))
             _coordinated_advance(search, route_templates.graphs, monotonic()+min(search.available()*0.25, 6.0), observed)
-            if policy != 'no_anchor' and (iteration == 0 or len(search.history) > previous):
-                _connect_pickups(search, route_templates.graphs, cache, monotonic()+min(search.available()*0.20, 5.0))
+            if iteration == 0 or len(search.history) > previous:
+                _connect_pickups(search, route_templates.graphs, cache,
+                                 monotonic()+min(search.available()*0.20, 5.0),
+                                 repair_queue=policy != 'no_anchor')
         raw = search.incumbent.model_dump(mode='json')
         # A small timing window lets CP move a traffic queue jointly while
         # retaining the incumbent as a hint. These are local subproblems.
