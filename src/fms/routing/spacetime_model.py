@@ -14,6 +14,7 @@ from fms.domain.spatial_solution import SpatialSolution
 from fms.routing.graph import build_graph, endpoint_positions
 from fms.routing.geometry import geometry_issues, segment_free
 from fms.routing.pathfinding import angle_delta
+from fms.validation.yaw import within_yaw_tolerance, shortest_signed_arc
 from fms.routing.spatial_export import assemble
 from fms.scheduling.handling_model import build_model as handling_core
 from fms.scheduling.fleet_model import mission_circuit, initial, loc
@@ -21,35 +22,59 @@ from fms.orchestration.snapshot import build_snapshot
 from fms.orchestration.solver_budget import budgeted_solve
 
 
-class BuildBudgetExceeded(Exception):pass
+class BuildBudgetExceeded(Exception):
+    def __init__(self, stage, detail):
+        super().__init__(detail)
+        self.stage = stage
 
 
-def expand_graph(instance,vehicle,graph,deadline=None):
+
+def expand_graph(instance,vehicle,graph,deadline=None,*,clock=None):
     """Public finite automaton: node states plus compulsory transit states."""
+    now = time.monotonic if clock is None else clock
     def check():
-        if deadline is not None and time.monotonic()>=deadline:raise BuildBudgetExceeded('automaton build deadline')
+        if deadline is not None and now() >= deadline:
+            raise BuildBudgetExceeded('automaton', 'automaton build deadline')
+    check()
+    if graph.get('status') == 'BUDGET_EXHAUSTED':
+        raise BuildBudgetExceeded('graph', '; '.join(graph.get('diagnostics', [])) or 'graph budget exhausted')
     if graph.get('status')!='OK':raise ValueError('graph not OK: '+str(graph.get('status')))
     issues=geometry_issues(instance,vehicle)
     if issues:raise ValueError('; '.join(issues))
     nodes=graph['nodes'];edges=graph['edges'];dt=instance.time_unit.seconds_per_tick
-    def canon(y):return (y+math.pi)%(2*math.pi)-math.pi
-    yaws={canon(vehicle.initial_yaw)}
-    yaws.update(canon(p.yaw) for p in [*instance.docks,*instance.parking_slots] if p.yaw is not None)
-    if vehicle.profile.motion=='differential':
-        if vehicle.profile.turn_seconds<=0:raise ValueError('differential spatial profile requires positive turn_seconds')
-        yaws.update(canon(math.atan2(nodes[b]['position'][1]-nodes[a]['position'][1],nodes[b]['position'][0]-nodes[a]['position'][0])) for a,bs in edges.items() for b in bs)
+    # Retain input floats: at zero service tolerance even one ULP matters.
+    yaws = {vehicle.initial_yaw}
+    yaws.update(p.yaw for p in [*instance.docks, *instance.parking_slots] if p.yaw is not None)
+    if vehicle.profile.motion == 'differential':
+        if vehicle.profile.turn_seconds <= 0:
+            raise ValueError('differential spatial profile requires positive turn_seconds')
+        for a, neighbors in edges.items():
+            for b in neighbors:
+                check()
+                p, q = nodes[a]['position'], nodes[b]['position']
+                yaws.add(math.atan2(q[1]-p[1], q[0]-p[0]))
     yaws=sorted(yaws);states=[];nodal={};transitions=[];macros=[]
     for n,data in nodes.items():
         check()
         if not segment_free(instance,vehicle,data['position'],data['position']):raise ValueError('blocked graph node '+n)
         for y in yaws:
+            check()
             nodal[n,y]=len(states);states.append(dict(node=n,position=list(data['position']),yaw=y))
+    beyond_horizon = 0
     def macro(kind,a,b,duration,p,q,ya,yb):
+        nonlocal beyond_horizon
+        check()
+        if duration > instance.horizon:
+            beyond_horizon += 1
+            return
         mid=len(macros);macros.append(dict(type=kind,duration=duration,start_position=list(p),end_position=list(q),start_yaw=ya,end_yaw=yb))
         previous=a
+        arc = angle_delta(ya, yb)
         for k in range(duration):
+            check()
             pos0=[p[i]+(q[i]-p[i])*k/duration for i in range(2)];pos1=[p[i]+(q[i]-p[i])*(k+1)/duration for i in range(2)]
-            yaw0=ya+(yb-ya)*k/duration;yaw1=ya+(yb-ya)*(k+1)/duration
+            yaw0=ya if k==0 else ya+arc*k/duration
+            yaw1=yb if k+1==duration else ya+arc*(k+1)/duration
             target=b if k==duration-1 else len(states)
             if k<duration-1:states.append(dict(node=None,position=pos1,yaw=yaw1))
             transitions.append(dict(source=previous,target=target,macro=mid,progress=k,start_position=pos0,end_position=pos1,start_yaw=yaw0,end_yaw=yaw1,type=kind))
@@ -59,25 +84,30 @@ def expand_graph(instance,vehicle,graph,deadline=None):
         for y in yaws:
             if data.get('can_wait',False):macro('WAIT',nodal[n,y],nodal[n,y],1,p,p,y,y)
             for yy in yaws:
+                check()
                 d=abs(angle_delta(y,yy))
-                if d>1e-10 and vehicle.profile.turn_seconds>0:
+                if y != yy and vehicle.profile.turn_seconds>0:
+                    if d == 0:
+                        d = abs(shortest_signed_arc(y, yy))
                     duration=turn_ticks(d,vehicle.profile.turn_seconds,dt)
-                    macro('TURN',nodal[n,y],nodal[n,yy],duration,p,p,y,y+angle_delta(y,yy))
+                    macro('TURN',nodal[n,y],nodal[n,yy],duration,p,p,y,yy)
             for other in edges.get(n,[]):
+                check()
                 q=nodes[other]['position']
                 if math.dist(p,q)<=1e-10:raise ValueError('zero-length graph edge')
                 if not segment_free(instance,vehicle,p,q):raise ValueError('blocked graph edge')
-                heading=canon(math.atan2(q[1]-p[1],q[0]-p[0]))
+                heading=math.atan2(q[1]-p[1],q[0]-p[0])
                 if vehicle.profile.motion=='differential' and abs(angle_delta(y,heading))>1e-10:continue
                 duration=travel_ticks(p,q,vehicle.profile.speed,dt)
                 macro('MOVE',nodal[n,y],nodal[other,y],duration,p,q,y,y)
     expected_endpoints=endpoint_positions(instance,vehicle)
     for ref,n in graph['endpoints'].items():
+        check()
         if n not in nodes:raise ValueError('unknown endpoint node '+ref)
         if ref not in expected_endpoints or math.dist(nodes[n]['position'],expected_endpoints[ref])>instance.spatial_config.tolerance:raise ValueError('endpoint position differs from instance '+ref)
     start_ref='initial:'+vehicle.id
     if start_ref not in graph['endpoints']:raise ValueError('initial endpoint missing')
-    return dict(states=states,nodal=nodal,transitions=transitions,macros=macros,initial=nodal[graph['endpoints'][start_ref],canon(vehicle.initial_yaw)],yaws=yaws)
+    return dict(pruned_by_horizon=beyond_horizon,states=states,nodal=nodal,transitions=transitions,macros=macros,initial=nodal[graph['endpoints'][start_ref],vehicle.initial_yaw],yaws=yaws)
 
 
 def conflict(a,b,radius,tolerance):
@@ -92,22 +122,43 @@ def build_model(instance,graphs=None,*,max_build_seconds=None):
     if not instance.layout.source_dock_id or not instance.layout.sink_dock_id:raise ValueError('spatial source/sink docks required')
     deadline=time.monotonic()+(instance.spatial_config.max_search_seconds if max_build_seconds is None else max_build_seconds)
     def check():
-        if time.monotonic()>=deadline:raise BuildBudgetExceeded('joint model build deadline')
+        if time.monotonic()>=deadline:raise BuildBudgetExceeded('model', 'joint model build deadline')
     graphs=graphs or {v.id:build_graph(instance,v,deadline=deadline) for v in instance.vehicles}
+    for graph in graphs.values():
+        if graph.get('status') == 'BUDGET_EXHAUSTED':
+            raise BuildBudgetExceeded('graph', '; '.join(graph.get('diagnostics', [])) or 'graph budget exhausted')
+    check()
     built=handling_core(instance,fleet=True,spatial=True);m=built.model;H=instance.horizon
     automata={};positions={};steps={};move_cost=[]
+    def bounded(items):
+        for index, item in enumerate(items):
+            if index % 32 == 0:
+                check()
+            yield item
+
     for v in instance.vehicles:
         check();a=expand_graph(instance,v,graphs[v.id],deadline);automata[v.id]=a
-        if not a['transitions']:raise ValueError('empty transition graph')
-        pos=[m.new_int_var(0,len(a['states'])-1,f'pos:{v.id}:{t}') for t in range(H+1)]
-        tr=[m.new_int_var(0,len(a['transitions'])-1,f'transition:{v.id}:{t}') for t in range(H)]
-        rows=[(r['source'],i,r['target']) for i,r in enumerate(a['transitions'])]
+        if not a['transitions']:
+            if not a['pruned_by_horizon']:
+                raise ValueError('empty transition graph')
+            # A well-formed graph with no usable transition cannot span H ticks.
+            m.add(False)
+        pos=[m.new_int_var(0,len(a['states'])-1,f'pos:{v.id}:{t}') for t in bounded(range(H+1))]
+        tr=[m.new_int_var(0,max(0,len(a['transitions'])-1),f'transition:{v.id}:{t}') for t in bounded(range(H))]
+        rows = []
+        costs = []
+        for index, transition in enumerate(bounded(a['transitions'])):
+            rows.append((transition['source'], index, transition['target']))
+            costs.append(int(transition['type'] != 'WAIT'))
         for t in range(H):
+            check()
             m.add_allowed_assignments([pos[t],tr[t],pos[t+1]],rows)
             cost=m.new_bool_var(f'motion:{v.id}:{t}')
-            m.add_element(tr[t],[int(r['type']!='WAIT') for r in a['transitions']],cost);move_cost.append(cost)
+            if costs:
+                m.add_element(tr[t], costs, cost)
+            move_cost.append(cost)
         m.add(pos[0]==a['initial']);m.add_allowed_assignments([pos[-1]],[(n,) for n in a['nodal'].values()])
-        for t in range(min(H,ticks(v.availability,instance.time_unit.seconds_per_tick))+1):m.add(pos[t]==a['initial'])
+        for t in bounded(range(min(H,ticks(v.availability,instance.time_unit.seconds_per_tick))+1)):m.add(pos[t]==a['initial'])
         positions[v.id]=pos;steps[v.id]=tr
     for i,v in enumerate(instance.vehicles):
         for w in instance.vehicles[i+1:]:
@@ -116,8 +167,10 @@ def build_model(instance,graphs=None,*,max_build_seconds=None):
             for ai,a in enumerate(automata[v.id]['transitions']):
                 check()
                 for bi,b in enumerate(automata[w.id]['transitions']):
+                    if bi % 32 == 0: check()
                     if conflict(a,b,radius,max(1e-8,instance.spatial_config.tolerance)):forbidden.append((ai,bi))
             for t in range(H):
+                check()
                 if forbidden:m.add_forbidden_assignments([steps[v.id][t],steps[w.id][t]],forbidden)
     def both(*cs):
         if all(isinstance(c,int) for c in cs):return int(all(cs))
@@ -133,7 +186,7 @@ def build_model(instance,graphs=None,*,max_build_seconds=None):
         graph=graphs[v.id];a=automata[v.id];ref='dock:'+dock
         if ref not in graph['endpoints']:return []
         d=next(d for d in instance.docks if d.id==dock)
-        return [sid for (n,y),sid in a['nodal'].items() if n==graph['endpoints'][ref] and (d.yaw is None or abs(angle_delta(y,d.yaw))<=d.yaw_tolerance+1e-10)]
+        return [sid for (n,y),sid in bounded(a['nodal'].items()) if n==graph['endpoints'][ref] and (d.yaw is None or within_yaw_tolerance(y,d.yaw,d.yaw_tolerance))]
     def at_time(v,when,allowed,presence):
         at=m.new_int_var(0,len(automata[v.id]['states'])-1,'at_event');m.add_element(when,positions[v.id],at)
         if allowed:m.add_allowed_assignments([at],[(n,) for n in allowed]).only_enforce_if(presence)
@@ -152,6 +205,7 @@ def build_model(instance,graphs=None,*,max_build_seconds=None):
                     p=both(z,x);allowed=dock_states(v,dock)
                     at_time(v,interval[0],allowed,p);at_time(v,interval[1],allowed,p)
                     for t in range(H):
+                        check()
                         on=both(p,active(*interval,t))
                         if allowed:
                             m.add_allowed_assignments([positions[v.id][t]],[(n,) for n in allowed]).only_enforce_if(on)
@@ -165,7 +219,7 @@ def build_model(instance,graphs=None,*,max_build_seconds=None):
             size=m.new_int_var(0,H,'cargo_span');m.add(size==t['unload'][1]-t['load'][0]).only_enforce_if(z)
             intervals.append(m.new_optional_interval_var(t['load'][0],size,t['unload'][1],z,'cargo'))
         m.add_no_overlap(intervals)
-        for pos in positions[v.id]:m.add(pos==automata[v.id]['initial']).only_enforce_if(idle)
+        for pos in bounded(positions[v.id]):m.add(pos==automata[v.id]['initial']).only_enforce_if(idle)
         for (a,b),q in arcs.items():
             if a and b:m.add(built.missions[a-1]['unload'][1]<=built.missions[b-1]['load'][0]).only_enforce_if(q)
             if a and not b:
@@ -173,13 +227,15 @@ def build_model(instance,graphs=None,*,max_build_seconds=None):
                 if v.terminal_parking_id:
                     ref='parking:'+v.terminal_parking_id;parking=next(p for p in instance.parking_slots if p.id==v.terminal_parking_id)
                     node=graphs[v.id]['endpoints'].get(ref)
-                    allowed=[sid for (n,y),sid in automata[v.id]['nodal'].items() if n==node and (parking.yaw is None or abs(angle_delta(y,parking.yaw))<=parking.yaw_tolerance+1e-10)]
+                    allowed=[sid for (n,y),sid in bounded(automata[v.id]['nodal'].items()) if n==node and (parking.yaw is None or within_yaw_tolerance(y,parking.yaw,parking.yaw_tolerance))]
                     at_time(v,H,allowed,q)
                 else:
                     for x,dock in last['destinations']:
                         for tick in range(H):
+                            check()
                             finished=m.new_bool_var('last_unloaded');m.add(last['unload'][1]<=tick).only_enforce_if(finished);m.add(last['unload'][1]>tick).only_enforce_if(finished.Not())
                             on=both(q,x,finished);m.add(positions[v.id][tick+1]==positions[v.id][tick]).only_enforce_if(on)
+    check()
     built.spatial=dict(graphs=graphs,automata=automata,positions=positions,steps=steps,selection=selection,circuits=circuits,movement=sum(move_cost))
     return built
 
@@ -250,7 +306,13 @@ def solve(instance,code_snapshot=None,*,graphs=None,root=None,max_build_seconds=
         data=dict(instance_hash=instance.content_hash(),code_snapshot=digest,solver_version=ortools.__version__,method='joint_cp_sat',omitted_constraints=['full_arm_kinematics'],time_unit=instance.time_unit,horizon=instance.horizon,status=status,objective=None,best_bound=None,gap=None,runtime=0.,build_runtime=time.perf_counter()-start,seeds=instance.seeds,workers=instance.solver_config.workers,solver_config=instance.solver_config,assignments=[],actions=[],resource_reservations=[],terminal_states=[],converted_data=[],model_statistics={},diagnostics=diagnostics,solver_invoked=False,metadata=dict(scope='joint production/services/finite graph paths; disk geometry; fixed horizon'))
         data.update(extras);return SpatialSolution(**data)
     try:built=build_model(instance,graphs,max_build_seconds=max_build_seconds)
-    except BuildBudgetExceeded as exc:return empty('UNKNOWN',['BUDGET_EXHAUSTED: '+str(exc)])
+    except BuildBudgetExceeded as exc:
+        return empty('UNKNOWN', ['BUDGET_EXHAUSTED: '+str(exc)],
+                     metadata=dict(scope='finite graph and model construction', stage=exc.stage,
+                                   retryable=True, reason='BUDGET_EXHAUSTED',
+                                   budget=dict(max_nodes=instance.spatial_config.max_nodes,
+                                               build_seconds=(instance.spatial_config.max_search_seconds
+                                                              if max_build_seconds is None else max_build_seconds))))
     except (ValueError,OverflowError,TypeError,KeyError) as exc:return empty('MODEL_INVALID',[type(exc).__name__+': '+str(exc)])
     build_runtime=time.perf_counter()-start
     def search(objective):

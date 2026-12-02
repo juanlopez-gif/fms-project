@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 import hashlib
 import json
 
-import yaml
+from fms.domain.structured_input import read_document
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Positive = Annotated[float, Field(gt=0, allow_inf_nan=False)]
@@ -273,10 +273,21 @@ class Instance(StrictModel):
                 raise ValueError("duplicate directed travel entry")
             if any(a not in docks or b not in docks for a, b in pairs):
                 raise ValueError("unknown directed travel dock")
+        resources = {('dock', item.id): item.position for item in self.docks}
+        resources.update({('parking', item.id): item.position for item in self.parking_slots})
+        for vehicle in self.vehicles:
+            ref = vehicle.initial_location_ref
+            if ref is not None:
+                if (ref.kind, ref.id) not in resources:
+                    raise ValueError(f"{vehicle.id}: unknown initial_location_ref {ref.kind}:{ref.id}")
+                if resources[ref.kind, ref.id] != vehicle.initial_position:
+                    raise ValueError(f"{vehicle.id}: initial location reference position mismatch at {ref.kind}:{ref.id}")
+            parking = vehicle.terminal_parking_id
+            if parking is not None and ('parking', parking) not in resources:
+                raise ValueError(f"{vehicle.id}: unknown terminal parking {parking}")
         if self.fleet_transport is not None:
             vehicles={v.id:v for v in self.vehicles}
-            locations={('dock',d.id):d.position for d in self.docks}
-            locations.update({('parking',p.id):p.position for p in self.parking_slots})
+            locations=dict(resources)
             locations.update({('initial',v.id):v.initial_position for v in self.vehicles})
             seen=set()
             for t in self.fleet_transport.travel_times:
@@ -294,11 +305,8 @@ class Instance(StrictModel):
                 if len(set(v.compatible_load_classes))!=len(v.compatible_load_classes): raise ValueError('duplicate load class')
                 matches=[key for key,pos in locations.items() if key[0]!='initial' and pos==v.initial_position]
                 if matches and v.initial_location_ref is None: raise ValueError('initial_location_ref required at dock/parking')
-                if v.initial_location_ref is not None:
-                    ref=v.initial_location_ref
-                    if ref.kind=='initial' or (ref.kind,ref.id) not in locations or locations[ref.kind,ref.id]!=v.initial_position: raise ValueError('initial location reference position mismatch')
-                    if len(matches)>1: raise ValueError('ambiguous coincident initial resources')
-                if v.terminal_parking_id is not None and ('parking',v.terminal_parking_id) not in locations: raise ValueError('unknown terminal parking')
+                if v.initial_location_ref is not None and len(matches)>1:
+                    raise ValueError('ambiguous coincident initial resources')
             # The physical initial instant precedes any t=0 departures. Empty
             # half-open dwell must not erase an already over-capacity state.
             capacities={('dock',d.id):d.capacity for d in self.docks}
@@ -363,22 +371,4 @@ def load_instance(path: str | Path) -> Instance:
     malformed .json document is never retried as YAML, which could silently
     accept non-JSON syntax or change a numeric token into a string.
     """
-    source = Path(path)
-    text = source.read_text(encoding="utf-8")
-    suffix = source.suffix.lower()
-    if suffix == ".json":
-        def reject_constant(value):
-            raise ValueError(f"invalid JSON numeric constant: {value}")
-        def unique_members(pairs):
-            result = {}
-            for key, value in pairs:
-                if key in result:
-                    raise ValueError(f"duplicate JSON member: {key}")
-                result[key] = value
-            return result
-        data = json.loads(text, parse_constant=reject_constant, object_pairs_hook=unique_members)
-    elif suffix in {".yaml", ".yml"}:
-        data = yaml.safe_load(text)
-    else:
-        raise ValueError("unsupported instance format: use .json, .yaml or .yml")
-    return Instance.model_validate(data)
+    return Instance.model_validate(read_document(path, label="instance"))
