@@ -1,0 +1,66 @@
+schema_version: '1'
+instance_id: alvik_bottleneck
+default_solver_profile: spatial-missions
+time_unit: {seconds_per_tick: 1.0, rounding: ceil}
+horizon: 300
+layout:
+  width: 26.0
+  height: 14.0
+  source: [2.0, 3.0]
+  sink: [22.0, 3.0]
+  source_dock_id: source_dock
+  sink_dock_id: sink_dock
+obstacles: []
+machines:
+  - {id: M0, position: [8.0, 9.0], radius: 0.30, capacity: 1, in_buffer: IN_M0, out_buffer: OUT_M0, dock: dock_M0}
+  - {id: M1, position: [16.0, 9.0], radius: 0.30, capacity: 1, in_buffer: IN_M1, out_buffer: OUT_M1, dock: dock_M1}
+arms:
+  - {id: R_source, position: [2.0, 4.0], radius: 0.12, capacity: 1, reach: 1.5, initial_pose: home, profile: home, service_duration: 1.0, compatible_machines: [], serves_source: true}
+  - {id: R_sink, position: [22.0, 4.0], radius: 0.12, capacity: 1, reach: 1.5, initial_pose: home, profile: home, service_duration: 1.0, compatible_machines: [], serves_sink: true}
+  - {id: R0, position: [8.0, 8.3], radius: 0.12, capacity: 1, reach: 2.3, initial_pose: home, profile: home, service_duration: 1.0, compatible_machines: [M0]}
+  - {id: R1, position: [16.0, 8.3], radius: 0.12, capacity: 1, reach: 2.3, initial_pose: home, profile: home, service_duration: 1.0, compatible_machines: [M1]}
+vehicles:
+  - id: Alvik0
+    initial_position: [2.0, 1.0]
+    initial_yaw: 0.0
+    availability: 0.0
+    capacity: 1
+    profile: {radius: 0.22, margin: 0.06, speed: 1.0, turn_seconds: 0.5, motion: differential}
+    initial_location_ref: {kind: parking, id: park0}
+    terminal_parking_id: park0
+    compatible_load_classes: [general]
+buffers:
+  - {id: IN_M0, position: [7.5, 8.8], radius: 0.12, capacity: 2, machine_id: M0, kind: IN}
+  - {id: OUT_M0, position: [8.5, 8.8], radius: 0.12, capacity: 2, machine_id: M0, kind: OUT}
+  - {id: IN_M1, position: [15.5, 8.8], radius: 0.12, capacity: 2, machine_id: M1, kind: IN}
+  - {id: OUT_M1, position: [16.5, 8.8], radius: 0.12, capacity: 2, machine_id: M1, kind: OUT}
+docks:
+  - {id: source_dock, position: [2.0, 3.0], radius: 0.32, capacity: 1}
+  - {id: sink_dock, position: [22.0, 3.0], radius: 0.32, capacity: 1}
+  - {id: dock_M0, position: [8.0, 7.0], radius: 0.32, capacity: 1}
+  - {id: dock_M1, position: [16.0, 7.0], radius: 0.32, capacity: 1}
+parking_slots:
+  - {id: park0, position: [2.0, 1.0], radius: 0.40, capacity: 1}
+  - {id: park1, position: [5.0, 1.0], radius: 0.40, capacity: 1}
+jobs:
+  - id: J0
+    release: 12.0
+    operations: [{id: J0_op, alternatives: [{machine_id: M0, duration: 4.0}]}]
+  - id: J1
+    release: 12.0
+    operations: [{id: J1_op, alternatives: [{machine_id: M1, duration: 4.0}]}]
+  - id: J2
+    release: 18.0
+    operations: [{id: J2_op, alternatives: [{machine_id: M0, duration: 4.0}]}]
+  - id: J3
+    release: 18.0
+    operations: [{id: J3_op, alternatives: [{machine_id: M1, duration: 4.0}]}]
+policies:
+  buffer_reservation: deposit_start_to_withdrawal_end
+  delivery: final_sink_unload
+  arm_pose: home_return_included
+  initial_state: all_jobs_at_source
+  buffer_layout: attached_to_machine
+solver_config: {max_time_seconds: 1.0, workers: 1, random_seed: 0}
+seeds: {scenario: 0, solver: 0}
+spatial_config: {schema_version: '1', resolution: 2.0, connectivity: 8, tolerance: 1.0e-8, max_nodes: 10000, max_search_seconds: 3.0, allow_wait: true}
