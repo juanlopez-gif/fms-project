@@ -228,8 +228,8 @@ function pause(){
   frameId=null;playing=false;last=null;el('play').textContent='Play';
 }
 function advance(now){
-  if(!playing)return;
-  const elapsed=Math.max(0,now-last)/1000;
+  if(!playing || now<=last)return;
+  const elapsed=(now-last)/1000;
   last=now;
   const remaining=(limit-time)*delta/rate;
   playbackSeconds+=Math.min(elapsed,remaining);
@@ -240,8 +240,12 @@ function frame(now){
   advance(now);
   if(playing)frameId=requestAnimationFrame(frame);
 }
-function setWindow(){
+function pauseForAction(){
+  advance(performance.now());
   pause();
+}
+function setWindow(){
+  pauseForAction();
   const expanded=windowData.full_horizon_available && el('full-horizon').checked;
   limit=expanded ? windowData.horizon : windowData.visual_end;
   el('gantt-useful').hidden=expanded;
@@ -257,17 +261,21 @@ function setWindow(){
   setTime(time);
 }
 el('play').onclick=()=>{
-  if(playing){advance(performance.now());pause();return}
+  if(playing){pauseForAction();return}
   if(limit===0)return;
   if(time===limit){playbackSeconds=0;setTime(0)}
   playing=true;last=performance.now();el('play').textContent='Pause';
   frameId=requestAnimationFrame(frame);
 };
 el('speed').onchange=()=>{advance(performance.now());rate=Number(el('speed').value)};
-el('tick').onclick=()=>{pause();setTime(time+1)};
-el('event').onclick=()=>{pause();setTime(events.find(t=>t>time&&t<=limit)??limit)};
+el('tick').onclick=()=>{pauseForAction();setTime(time+1)};
+el('event').onclick=()=>{pauseForAction();setTime(events.find(t=>t>time&&t<=limit)??limit)};
 el('reset').onclick=()=>{pause();playbackSeconds=0;setTime(0)};
-el('time').oninput=()=>{pause();setTime(Number(el('time').value))};
+el('time').oninput=()=>{
+  const destination=Number(el('time').value);
+  pauseForAction();
+  setTime(destination);
+};
 el('full-horizon').onchange=setWindow;
 el('piece').onchange=draw;
 setWindow();
