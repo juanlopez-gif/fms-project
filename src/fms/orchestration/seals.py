@@ -49,20 +49,7 @@ def _open_directory(path, create=False):
         os.close(fd)
 
 
-def _remove_abandoned_link(directory, metadata):
-    """Remove the private temporary name left by an interrupted publisher."""
-    if metadata.st_nlink != 2 or metadata.st_uid != os.geteuid():
-        return
-    for name in os.listdir(directory):
-        if re.fullmatch(r"\.seal-[0-9a-f]{32}", name) is None:
-            continue
-        candidate = os.stat(name, dir_fd=directory, follow_symlinks=False)
-        if os.path.samestat(metadata, candidate):
-            os.unlink(name, dir_fd=directory)
-            return
-
-
-def _read_regular(directory, name, *, sealed=False, recover=False):
+def _read_regular(directory, name, *, sealed=False):
     try:
         fd = os.open(name, _FILE_FLAGS, dir_fd=directory)
     except OSError as error:
@@ -79,48 +66,71 @@ def _read_regular(directory, name, *, sealed=False, recover=False):
         if sealed:
             if hashlib.sha256(contents).hexdigest() != name:
                 raise ValueError(f"sealed object is corrupt: {name}")
-            if recover and metadata.st_nlink != 1:
-                _remove_abandoned_link(directory, metadata)
-                metadata = os.fstat(file.fileno())
             if metadata.st_nlink != 1:
                 raise ValueError(f"sealed object must have one link: {name}")
         return contents
 
 
-def seal(path, store, expected=None):
-    """Publish a private copy of a report and return its SHA-256 digest."""
-    if expected is not None:
-        _validate_identity(expected)
+def _trusted_store(directory):
+    metadata = os.fstat(directory)
+    if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o022:
+        raise ValueError("store must be owned by the publisher and writable only by its owner")
 
+
+def _write_snapshot(fd, contents):
+    with os.fdopen(fd, 'wb') as output:
+        output.write(contents)
+        output.flush()
+        os.fchmod(output.fileno(), 0o400)
+        os.fsync(output.fileno())
+
+
+def _publish(directory, identity, contents):
+    """Keep the inode anonymous until a single atomic publication."""
+    if hasattr(os, 'O_TMPFILE') and os.path.isdir('/proc/self/fd'):
+        try:
+            fd = os.open('.', os.O_TMPFILE | os.O_RDWR, 0o600, dir_fd=directory)
+        except OSError as error:
+            if error.errno not in (errno.EOPNOTSUPP, errno.EISDIR, errno.EINVAL):
+                raise
+        else:
+            try:
+                _write_snapshot(os.dup(fd), contents)
+                os.link(f'/proc/self/fd/{fd}', identity, dst_dir_fd=directory,
+                        follow_symlinks=True)
+                return
+            finally:
+                os.close(fd)
+
+    # Private store and exclusive writer lock protect the absent destination.
+    # A single rename publishes exactly one directory link on other filesystems.
+    name = f'.seal-{secrets.token_hex(16)}'
+    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
+    try:
+        _write_snapshot(fd, contents)
+        os.rename(name, identity, src_dir_fd=directory, dst_dir_fd=directory)
+    finally:
+        try:
+            os.unlink(name, dir_fd=directory)
+        except FileNotFoundError:
+            pass
+
+
+def seal(path, store, expected=None):
+    """Publish an immutable copy and return its SHA-256 identity."""
     source = Path(path)
-    with _open_directory(source.parent) as directory:
-        contents = _read_regular(directory, source.name)
+    with _open_directory(source.parent) as parent:
+        contents = _read_regular(parent, source.name)
     identity = hashlib.sha256(contents).hexdigest()
     if expected is not None and expected != identity:
         raise ValueError("report does not match the expected identity")
-
     with _open_directory(Path(store), create=True) as directory:
-        # Hold the lock until the temporary link is removed and the directory is synced.
+        _trusted_store(directory)
         fcntl.flock(directory, fcntl.LOCK_EX)
-        metadata = os.fstat(directory)
-        if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o022:
-            raise ValueError("store must be owned by the publisher and writable only by its owner")
-        temporary = f".seal-{secrets.token_hex(16)}"
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-        fd = os.open(temporary, flags, 0o600, dir_fd=directory)
         try:
-            with os.fdopen(fd, 'wb') as file:
-                file.write(contents)
-                file.flush()
-                os.fchmod(file.fileno(), 0o400)
-                os.fsync(file.fileno())
-            try:
-                os.link(temporary, identity, src_dir_fd=directory,
-                        dst_dir_fd=directory, follow_symlinks=False)
-            except FileExistsError:
-                _read_regular(directory, identity, sealed=True, recover=True)
-        finally:
-            os.unlink(temporary, dir_fd=directory)
+            _read_regular(directory, identity, sealed=True)
+        except FileNotFoundError:
+            _publish(directory, identity, contents)
         os.fsync(directory)
     return identity
 
@@ -129,5 +139,6 @@ def read_sealed(store, identity):
     """Return the stored bytes after verifying their SHA-256 digest."""
     _validate_identity(identity)
     with _open_directory(Path(store)) as directory:
+        _trusted_store(directory)
         fcntl.flock(directory, fcntl.LOCK_SH)
         return _read_regular(directory, identity, sealed=True)

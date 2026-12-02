@@ -126,10 +126,21 @@ def test_sealing_recovers_an_interruption_after_link_and_rejects_shared_store(tm
         seal(source,store)
         os._exit(0)
     _,result=os.waitpid(pid,0)
-    assert os.waitstatus_to_exitcode(result)==92
+    assert os.waitstatus_to_exitcode(result) in (0,92)
+    assert read_sealed(store,content_hash)==source.read_bytes()
     assert seal(source,store)==content_hash
     assert read_sealed(store,content_hash)==source.read_bytes()
     assert (store/content_hash).stat().st_nlink==1
     shared=tmp_path/'shared';shared.mkdir();shared.chmod(0o777)
     with pytest.raises((ValueError,PermissionError)):
         seal(source,shared)
+
+
+def test_sealing_never_unlinks_original_named_like_a_staging_file(tmp_path):
+    store=tmp_path/'store';store.mkdir(mode=0o700)
+    source=store/('.seal-'+'1'*32);source.write_bytes(b'approved')
+    source.chmod(0o400)
+    identity=digest(source.read_bytes());os.link(source,store/identity)
+    with pytest.raises(ValueError):
+        seal(source,store)
+    assert source.exists() and source.read_bytes()==b'approved'

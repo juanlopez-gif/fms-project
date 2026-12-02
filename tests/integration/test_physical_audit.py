@@ -262,3 +262,17 @@ def test_yaml_merge_rejects_unrepresentable_or_tagged_mapping(config):
     with pytest.raises(ValueError):
         load_mapping_document(config, 'yaml')
     assert load_mapping_document("item: {<<: {solver: 2}, solver: 3}", "yaml")=={"item":{"solver":3}}
+
+@pytest.mark.parametrize('source', ['x: !!null bogus', "x: !!binary '@@@'"])
+def test_malformed_explicit_yaml_scalar_identifies_location(source):
+    from fms.domain.structured_input import load_mapping_document
+    with pytest.raises(ValueError, match='line 1'):
+        load_mapping_document(source, 'yaml')
+
+
+def test_yaml_duplicate_alias_points_to_each_key_use():
+    from fms.domain.structured_input import load_mapping_document
+    with pytest.raises(ValueError) as error:
+        load_mapping_document("name: &field solver\nbudget:\n  ? *field\n  : 2\n  ? *field\n  : 3\n", 'yaml')
+    assert "line 3, column 5" in str(error.value) and "line 5, column 5" in str(error.value)
+    assert load_mapping_document("x: !!binary 'aGk='\ny: !!null null", 'yaml')=={'x':b'hi','y':None}

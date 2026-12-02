@@ -1,3 +1,5 @@
+import base64
+import binascii
 import json
 import math
 import re
@@ -6,7 +8,7 @@ from pathlib import Path
 import yaml
 from yaml.composer import ComposerError
 from yaml.constructor import ConstructorError
-from yaml.nodes import ScalarNode, SequenceNode
+from yaml.nodes import MappingNode, ScalarNode, SequenceNode
 
 
 _JSON_WHITESPACE = re.compile(r"[ \t\n\r]*")
@@ -93,8 +95,12 @@ class _StrictSafeLoader(yaml.SafeLoader):
         super().__init__(stream)
         self._flattening = set()
         self._flattened = set()
+        self._input_key_marks = {}
 
     def compose_node(self, parent, index):
+        if isinstance(parent, MappingNode) and index is None:
+            # PyYAML reuses the anchor node for aliases; keep the key's use location.
+            self._input_key_marks.setdefault(parent, []).append(self.peek_event().start_mark)
         node = super().compose_node(parent, index)
         tag = _UNSUPPORTED_YAML_TAGS.get(node.tag)
         if tag is not None:
@@ -110,6 +116,14 @@ class _StrictSafeLoader(yaml.SafeLoader):
         return node
 
     def construct_object(self, node, deep=False):
+        if isinstance(node, ScalarNode):
+            if node.tag == "tag:yaml.org,2002:null" and node.value not in {"", "~", "null", "Null", "NULL"}:
+                raise ConstructorError(None, None, f"Invalid YAML null {node.value!r}", node.start_mark)
+            if node.tag == "tag:yaml.org,2002:binary":
+                try:
+                    base64.b64decode("".join(node.value.split()), validate=True)
+                except (ValueError, binascii.Error) as error:
+                    raise ConstructorError(None, None, "Invalid YAML binary scalar", node.start_mark) from error
         try:
             value = super().construct_object(node, deep=deep)
         except (ValueError, OverflowError, KeyError, IndexError, AttributeError) as exc:
@@ -146,8 +160,8 @@ class _StrictSafeLoader(yaml.SafeLoader):
     def _check_explicit_keys(self, node):
         key_marks = {}
         merge_mark = None
-        for key_node, value_node in node.value:
-            mark = key_node.start_mark
+        for position, (key_node, value_node) in enumerate(node.value):
+            mark = self._input_key_marks[node][position]
             if key_node.tag == _YAML_MERGE_TAG:
                 if merge_mark is not None:
                     raise ConstructorError(
