@@ -8,7 +8,7 @@ import ortools
 
 from fms.domain.schemas import Instance
 from fms.domain.spatial_solution import SpatialSolution
-from fms.orchestration.snapshot import snapshot
+from fms.orchestration.snapshot import build_snapshot
 from fms.routing import decomposed, parallel_events, parallel_routes, parallel_timing
 from fms.routing.spatial_export import assemble
 from fms.simulation.spacetime_replay import verify_bundle
@@ -305,7 +305,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
     )
     if not isfinite(allowance) or allowance < 0:
         raise ValueError('max_seconds must be finite and nonnegative')
-    code = code_snapshot or snapshot(Path(root or Path.cwd()).resolve())
+    code = code_snapshot or build_snapshot()
     search = _Search(instance, code, allowance, progress, on_incumbent=on_incumbent)
     search.root = root
     if allowance == 0:

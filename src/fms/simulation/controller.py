@@ -224,8 +224,8 @@ def run(instance,config=None,*,max_seconds=10.,max_events=100000,code_snapshot=N
         code_snapshot=checkpoint['trace']['code_snapshot']
     if code_snapshot is None:
         from pathlib import Path
-        from fms.orchestration.snapshot import snapshot
-        code_snapshot=snapshot(Path.cwd())
+        from fms.orchestration.snapshot import build_snapshot
+        code_snapshot=build_snapshot()
     c=restore(instance,checkpoint,repair=repair) if checkpoint is not None else Controller(instance,config,code_snapshot=code_snapshot)
     receipt=dispatch(instance,controller=c,max_seconds=max_seconds,max_events=max_events,code_snapshot=code_snapshot)
     receipt.update(config=c.config.model_dump(mode='json'),actual_trace=c.engine.trace.model_dump(mode='json'),

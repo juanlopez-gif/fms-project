@@ -17,7 +17,7 @@ from fms.routing.pathfinding import angle_delta
 from fms.routing.spatial_export import assemble
 from fms.scheduling.handling_model import build_model as handling_core
 from fms.scheduling.fleet_model import mission_circuit, initial, loc
-from fms.orchestration.snapshot import snapshot
+from fms.orchestration.snapshot import build_snapshot
 from fms.orchestration.solver_budget import budgeted_solve
 
 
@@ -245,7 +245,7 @@ def _extract(instance,built,solver):
 
 
 def solve(instance,code_snapshot=None,*,graphs=None,root=None,max_build_seconds=None):
-    instance=Instance.model_validate(instance.model_dump());digest=code_snapshot or snapshot((root or Path.cwd()).resolve());start=time.perf_counter()
+    instance=Instance.model_validate(instance.model_dump());digest=code_snapshot or build_snapshot();start=time.perf_counter()
     def empty(status,diagnostics,**extras):
         data=dict(instance_hash=instance.content_hash(),code_snapshot=digest,solver_version=ortools.__version__,method='joint_cp_sat',omitted_constraints=['full_arm_kinematics'],time_unit=instance.time_unit,horizon=instance.horizon,status=status,objective=None,best_bound=None,gap=None,runtime=0.,build_runtime=time.perf_counter()-start,seeds=instance.seeds,workers=instance.solver_config.workers,solver_config=instance.solver_config,assignments=[],actions=[],resource_reservations=[],terminal_states=[],converted_data=[],model_statistics={},diagnostics=diagnostics,solver_invoked=False,metadata=dict(scope='joint production/services/finite graph paths; disk geometry; fixed horizon'))
         data.update(extras);return SpatialSolution(**data)

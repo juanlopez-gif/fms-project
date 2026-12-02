@@ -7,7 +7,7 @@ from ortools.sat.python import cp_model
 from fms.domain.schemas import Instance
 from fms.domain.solution import Solution
 from fms.domain.units import ticks
-from fms.orchestration.snapshot import snapshot
+from fms.orchestration.snapshot import build_snapshot
 from fms.orchestration.solver_budget import budgeted_solve
 
 OMITTED = ['handling', 'finite_buffers', 'extended_machine_occupancy', 'vehicles', 'docks',
@@ -75,7 +75,7 @@ def build_model(instance: Instance) -> BuiltModel:
 
 def solve(instance: Instance, code_snapshot: str | None = None, *, root: Path | None = None) -> Solution:
     instance = Instance.model_validate(instance.model_dump())
-    digest = code_snapshot or snapshot((root or Path.cwd()).resolve())
+    digest = code_snapshot or build_snapshot()
     start_build = time.perf_counter()
     diagnostics = []
     try:

@@ -395,7 +395,12 @@ def _relaxation_bound(instance, *, scope, root, max_seconds, code_snapshot, exte
         "variables": len(built.model.proto.variables),
         "constraints": len(built.model.proto.constraints),
     }
-    solver_record["model_sha256"] = sha256(built.model.proto.SerializeToString(deterministic=True)).hexdigest()
+    # OR-Tools 9.15 exposes a pybind proto. Reconstruct the standard
+    # protobuf for a deterministic binary fingerprint.
+    from google.protobuf import text_format
+    from ortools.sat import cp_model_pb2
+    model_proto = text_format.Parse(str(built.model.proto), cp_model_pb2.CpModelProto())
+    solver_record["model_sha256"] = sha256(model_proto.SerializeToString(deterministic=True)).hexdigest()
     report["build_runtime_seconds"] = perf_counter() - started
     if validation_error:
         solver_record["status"] = "MODEL_INVALID"

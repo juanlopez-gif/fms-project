@@ -41,7 +41,7 @@ def test_optional_alternatives_and_revisits():
     data = instance('p1_alternatives')
     built = build_model(data)
     assert len(built.choices) == 5
-    assert sum(1 for c in built.model.proto.constraints if c.HasField('interval')) == 5
+    assert sum(1 for c in built.model.proto.constraints if (c.has_interval() if hasattr(c, 'has_interval') else c.HasField('interval'))) == 5
     plan = solve(data, SNAPSHOT)
     chosen = {a.operation_id: a.machine_id for a in plan.assignments}
     assert chosen['o1'] == 'm2'

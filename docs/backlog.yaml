@@ -186,5 +186,46 @@
       },
       "next_action": "implement and independently verify"
     }
-  ]
+  ],
+  "remediacion_2026_12_02": {
+    "baseline_commit": "c56bc8b5c321f131d4f4c5953047c0685273884e",
+    "baseline_snapshot": "9a2a0198e4b71175c06a1458573afb497c3ff8e07cc1ba375e6227249aee97fd",
+    "references": [
+      "01",
+      "02",
+      "03",
+      "04",
+      "05",
+      "06",
+      "07",
+      "08",
+      "09",
+      "10",
+      "11",
+      "12",
+      "13",
+      "14",
+      "15",
+      "16",
+      "17",
+      "18",
+      "19",
+      "20",
+      "21",
+      "22",
+      "23",
+      "24",
+      "25",
+      "26",
+      "27",
+      "28",
+      "29",
+      "30",
+      "31"
+    ],
+    "ledger": "artifacts/implementacion_auditoria_2026-12-02/ledger.json",
+    "matrix": "artifacts/implementacion_auditoria_2026-12-02/matriz.json",
+    "scope": "simulation",
+    "acceptance": "Verificar el snapshot efectivo y la decisión vinculada a la matriz."
+  }
 }
