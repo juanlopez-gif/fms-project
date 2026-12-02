@@ -376,3 +376,59 @@ def test_historical_date_uses_recorded_acceptance_transition(tmp_path):
     result = s.status()["last_accepted"]
     assert result["date_source"] == "journal_global_acceptance"
     assert result["recorded_at"] == datetime.fromisoformat(legacy["timestamp"]).timestamp()
+
+
+def test_real_invocation_enforces_dependencies_phase_and_role_before_charge(tmp_path):
+    from fms.orchestration.schemas import ExecutionReport
+    s=Supervisor(tmp_path);s.initialize();submit(s)
+    b=CommandBackend([sys.executable,"-c","print('{}')"])
+    for task,deps,phase in [("dependent",["t"],"P0"),("later",[],"P1")]:
+        s.submit_task(TaskSpec(task_id=task,phase_id=phase,requirement_ids=["r"],dependencies=deps,scope="gate",
+                               acceptance_checks=["local"],snapshot_base=snapshot(tmp_path),planner_session_id="p",idempotency_key=task))
+        s.decide(Decision(task_id=task,decision_id=task,decider_session_id="d",alternatives=["a"],
+                          selected_alternative="a",rationale="controlled",assumptions=[]))
+        with pytest.raises(GateError,match="accepted"):
+            s.invoke(b,"executor",task,{"invocation_key":task})
+    for role in ("math_verifier","simulation_verifier","final_auditor","other"):
+        with pytest.raises(GateError):
+            s.invoke(b,role,"t",{})
+    assert s.status()["resources"]["agent_calls"]==0
+    s.begin("t")
+    actual=s.invoke(b,"executor","t",{"invocation_key":"once"})
+    receipt=s.run_check([sys.executable,"-c","print(1)"],"exec")
+    s.record_execution(ExecutionReport(task_id="t",executor_session_id="exec",snapshot=snapshot(tmp_path),
+                                      changed_files=[],commands=[receipt["id"]],exit_codes=[0],artifacts=[receipt["artifact"]],unresolved_items=[]))
+    with pytest.raises(GateError,match="not eligible"):
+        s.invoke(b,"executor","t",{"invocation_key":"incorrect"})
+    assert s.invoke(b,"executor","t",{"invocation_key":"once"})==actual  # same durable result after transition
+    s.invoke(b,"math_verifier","t",{"invocation_key":"math"})
+    (tmp_path/receipt["artifact"]).write_text("different")
+    with pytest.raises(GateError,match="changed"):
+        s.invoke(b,"simulation_verifier","t",{})
+    assert s.status()["resources"]["provider_agent_calls"]==2
+
+
+def test_isolated_fixture_reviewer_requires_its_durable_executor(tmp_path):
+    s = Supervisor(tmp_path)
+    s.initialize();submit(s)
+    fake=tmp_path/"artifacts/fake-cli";fake.parent.mkdir(parents=True)
+    fake.write_text("#!"+sys.executable+"\n"+'''import json, pathlib, sys
+prompt=sys.stdin.read()
+report={"verdict":"blocked" if "fresh independent math_verifier" in prompt else "executed",
+        "summary":"synthetic fixture transport","findings":[],"changed_files":[]}
+pathlib.Path(sys.argv[sys.argv.index("--output-last-message")+1]).write_text(json.dumps(report))
+for event in [{"type":"thread.started","thread_id":pathlib.Path.cwd().name},
+              {"type":"item.completed","item":{"type":"command_execution","id":"a","command":"python3 -B check.py","exit_code":0}},
+              {"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}]:
+    print(json.dumps(event))
+''')
+    fake.chmod(0o700)
+    launched=[]
+    factory=lambda:CodexBackend(str(fake),on_launch=lambda key,role:launched.append(role))
+    with pytest.raises(GateError,match="under review"):
+        s.invoke(factory(),"math_verifier","t",{"workspace":str(tmp_path/"artifacts/absent")})
+    assert not launched
+    target=tmp_path/"artifacts/cycle"
+    cycle=run_cycle(s,"t",target,timeout=5,backend_factory=factory)
+    assert cycle["status"]=="BLOCKED_PROVIDER" and launched==["executor","math_verifier"]
+    assert s.status()["resources"]["provider_agent_calls"]==2
