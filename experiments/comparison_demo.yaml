@@ -18,6 +18,13 @@ evaluation_scenario_ids:
 - expanded
 candidates:
 - id: declared_demo_layout
+- id: shifted_machine_and_parking
+  machine_positions:
+    M0: [3.25, 10.0]
+  arm_positions:
+    R0: [5.25, 8.0]
+  parking_positions:
+    park0: [2.25, 1.5]
 evaluator:
   profile: spatial-decomposed
   solver_seconds: 3.0

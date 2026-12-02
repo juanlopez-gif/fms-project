@@ -52,21 +52,29 @@ def _demo(root,row,version,inputs):
 def _campaign(root,row,version,inputs):
     raw=_read(root,row['raw_rows'],inputs);saved=_read(root,row['analysis'],inputs)
     cfg=saved['configuration']
-    actual=analyze(raw,baseline=saved['baseline'],bootstrap_seed=cfg['bootstrap_seed'],bootstrap_samples=cfg['bootstrap_samples'])
+    actual=analyze(raw,baseline=saved['baseline'],bootstrap_seed=cfg['bootstrap_seed'],bootstrap_samples=cfg['bootstrap_samples'],analysis_version=saved['analysis_version'])
     if actual!=saved:raise ValueError('scientific analysis does not reproduce its recorded attempts')
     if actual['code_snapshot']!=version:raise ValueError('experiment belongs to another source snapshot')
     manifest=_read(root,row['manifest'],inputs)
-    if manifest.get('code_snapshot')!=version:raise ValueError('experiment manifest source differs')
-    return dict(name=row['name'],raw_rows=row['raw_rows'],analysis=row['analysis'],attempts=len(raw),status_counts=dict(Counter(r['status'] for r in raw)),methods=actual['methods'],comparisons=actual['comparisons'],interpretation=actual['interpretation'],configuration=actual['configuration'],source_rows_hash=actual['source_rows_hash'],design_policy='Layout selected only on designated design scenarios; paired comparisons use held-out scenarios and fixed resource signatures. Inspect resolved campaign configuration and per-factor artifacts.')
+    from fms.experiments.campaign import validate_campaign
+    identity = validate_campaign(root,row,manifest,raw,saved,version,inputs)
+    return dict(name=row['name'],raw_rows=row['raw_rows'],analysis=row['analysis'],campaign=identity,attempts=len(raw),status_counts=dict(Counter(r['status'] for r in raw)),methods=actual['methods'],comparisons=actual['comparisons'],interpretation=actual['interpretation'],configuration=actual['configuration'],source_rows_hash=actual['source_rows_hash'],design_policy='Layout selected only on designated design scenarios; paired comparisons use held-out scenarios and fixed resource signatures. Inspect resolved campaign configuration and per-factor artifacts.')
 
 
 def _portability(root,path,version,inputs):
     report=_read(root,path,inputs)
     if report.get('simulated') is not True or report.get('hardware_validated') is not False:
         raise ValueError('portability must explicitly remain simulated')
+    from fms.simulation.portability import PortabilityConfig, expected_matrix, assess_expectation, portability_verdict
+    config = PortabilityConfig.model_validate(report['config'])
+    matrix = expected_matrix(config)
+    declared_profiles = {p.name:p.profile.model_dump(mode='json') for p in config.profiles}
+    declared = {(name,path,seed) for name,paths in matrix.items() for path in paths for seed in config.seeds}
     profiles={};statuses=Counter();successes=Counter();identities=set()
     for row in report['rows']:
         identity=(row['profile'],row['scenario'],row['seed'])
+        if identity not in declared or row['profile_data'] != declared_profiles.get(row['profile']):
+            raise ValueError('portability row differs from declared profile, map or seed')
         if identity in identities:raise ValueError('duplicate portability attempt')
         identities.add(identity);profiles[row['profile']]=row['profile_data'];statuses[row['status']]+=1
         receipt=_read(root,row['evidence'],inputs)
@@ -85,6 +93,14 @@ def _portability(root,path,version,inputs):
             successes[row['profile']]+=1
         elif receipt['objective'] is not None or receipt['movement'] is not None or row['metrics'] is not None:
             raise ValueError('failed portability attempt cannot have numerical success costs')
+        expectation=matrix[row['profile']][row['scenario']]
+        assessed=assess_expectation(instance,receipt,expectation)
+        if row.get('assessment')!=assessed or row.get('expected_compatible')!=(expectation=='executable'):
+            raise ValueError('portability row assessment differs from actual receipt')
+    if identities != declared or portability_verdict(report['rows']) != report.get('status'):
+        raise ValueError('portability coverage or campaign verdict differs')
+    if report['status']!='SIMULATED_PORTABILITY_COMPLETED':
+        raise ValueError('portability campaign has inconclusive or contradictory attempts')
     if len(profiles)<2 or any(successes[name]==0 for name in profiles):
         raise ValueError('both simulated profiles must have actual compatible successes')
     return dict(report=path,attempts=len(identities),profiles=profiles,successful_by_profile=dict(successes),status_counts=dict(statuses),simulated=True,hardware_validated=False,scope=report['scope'],negative_policy='SAFE_STOP_FAILED for invalid initial geometry is not a certified safe stop; failed attempts retain null costs.')

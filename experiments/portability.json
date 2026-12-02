@@ -49,5 +49,17 @@
   "incompatible_instances": [
     "instances/perturbations/narrow_access.json",
     "instances/perturbations/blocked_access.json"
-  ]
+  ],
+  "expectations": {
+    "compact_fast": {
+      "instances/perturbations/portable_cell.json": "executable",
+      "instances/perturbations/narrow_access.json": "executable",
+      "instances/perturbations/blocked_access.json": "initial_geometry_rejection"
+    },
+    "wide_slow": {
+      "instances/perturbations/portable_cell.json": "executable",
+      "instances/perturbations/narrow_access.json": "initial_geometry_rejection",
+      "instances/perturbations/blocked_access.json": "initial_geometry_rejection"
+    }
+  }
 }
