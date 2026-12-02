@@ -1,4 +1,5 @@
 """Anytime mission assignment, routing and continuous replay qualification."""
+from collections import defaultdict
 from math import isfinite
 from pathlib import Path
 from time import monotonic
@@ -11,6 +12,10 @@ from fms.routing.mission_patterns import MissionPatterns, duration, reference
 from fms.routing.reservations import ReservationTable, route, stationary
 from fms.scheduling.fleet_model import initial, loc
 from fms.validation.spacetime import digest
+
+
+_LARGE_MISSION_COUNT = 12
+_LEGACY_RESERVE_SECONDS = 60.0
 
 
 class _RouteUnavailable(Exception):
@@ -78,6 +83,63 @@ class _RouteTemplates:
         return result
 
 
+class _IncumbentItineraries:
+    """Preserve the geometry of a validated fleet while changing a few missions."""
+
+    def __init__(self, raw, patterns):
+        self.sequences = {row['vehicle_id']: tuple(row['mission_ids']) for row in raw['vehicle_sequences']}
+        self.actions = defaultdict(list)
+        self.activities = defaultdict(list)
+        self.trajectories = defaultdict(list)
+        self.paths = defaultdict(list)
+        self.hits = 0
+        latest = max((a for a in raw['actions'] if a['type'] == 'D_sink'), key=lambda a: a['end'])
+        self.critical_job = latest['job_id']
+        segments_by_activity = defaultdict(list)
+        for row in raw['trajectories']:
+            self.trajectories[row['vehicle_id']].append(row)
+            if row['action_id'] is not None:
+                segments_by_activity[row['action_id']].append(row)
+        for action in raw['actions']:
+            if action.get('mission_id'):
+                self.actions[action['vehicle_id']].append(action)
+        for row in raw['vehicle_timeline']:
+            vehicle = row['vehicle_id']
+            self.activities[vehicle].append(row)
+            if row['type'] not in {'MOVE', 'EMPTY_MOVE'}:
+                continue
+            link = row['action_id'] or 'timeline/' + row['id']
+            segments = segments_by_activity[link]
+            if not segments:
+                continue
+            segments = sorted(segments, key=lambda s: (s['start'], s['end']))
+            key = (vehicle, reference(row['origin']), reference(row['destination']),
+                   segments[0]['start_yaw'], row['loaded'])
+            self.paths[key].append((row['action_id'], dict(
+                duration=duration(row), end_yaw=segments[-1]['end_yaw'],
+                segments=[{**s, 'start': s['start']-row['start'], 'end': s['end']-row['start']} for s in segments],
+            )))
+        self.vehicle_ids = tuple(vehicle.id for vehicle in patterns.vehicles)
+
+    def path(self, vehicle, origin, destination, yaw, loaded, action_id):
+        paths = self.paths[vehicle, origin, destination, yaw, loaded]
+        if not paths:
+            return None
+        self.hits += 1
+        return min(paths, key=lambda item: (item[0] != action_id, item[1]['duration']))[1]
+
+    def neighborhood(self, proposed, patterns):
+        unchanged = set()
+        releasable = {self.critical_job}
+        for vehicle, chain in zip(self.vehicle_ids, proposed):
+            before = self.sequences[vehicle]
+            if before == chain:
+                unchanged.add(vehicle)
+            else:
+                releasable.update(patterns.missions[mid].job for mid in (*before, *chain))
+        return unchanged, sorted(releasable)
+
+
 def _vehicle_action(action, vehicle):
     row = {**action, 'vehicle_id': vehicle, 'operation_id': action.get('operation_id')}
     for key in ('origin', 'destination'):
@@ -88,18 +150,28 @@ def _vehicle_action(action, vehicle):
     return row
 
 
-def _itinerary(patterns, pattern, actions, assignments, routes, deadline, *, detour=None):
+def _itinerary(patterns, pattern, actions, assignments, routes, deadline, *, detour=None, incumbent=None):
     """Build provisional paths that agree in pose; times may be mutually infeasible."""
     actions = [{**row, 'vehicle_id': None} for row in actions if not row.get('mission_id')]
     timeline, segments, sequences = [], [], []
     idle = frozenset(v.id for v, chain in zip(patterns.vehicles, pattern) if not chain)
+    unchanged = set() if incumbent is None else incumbent.neighborhood(pattern, patterns)[0]
+    occupied_ids = {row['id'] for v in unchanged for row in incumbent.activities[v]}
+    prefix = 'missions/timeline/'
+    while any(ident.startswith(prefix) for ident in occupied_ids):
+        prefix += 'new/'
     for index, (vehicle, chain) in enumerate(zip(patterns.vehicles, pattern)):
         vid = vehicle.id
         sequences.append(dict(vehicle_id=vid, mission_ids=list(chain)))
+        if vid in unchanged:
+            actions.extend(incumbent.actions[vid])
+            timeline.extend(incumbent.activities[vid])
+            segments.extend(incumbent.trajectories[vid])
+            continue
         where, yaw, time = initial(vehicle), vehicle.initial_yaw, 0
 
         def event(kind, end, destination, mission=None, action=None, loaded=False):
-            row = dict(id=f'missions/timeline/{len(timeline)}', type=kind, vehicle_id=vid,
+            row = dict(id=f'{prefix}{len(timeline)}', type=kind, vehicle_id=vid,
                        start=time, end=end, origin=where, destination=destination,
                        mission_id=mission, action_id=action, loaded=loaded)
             timeline.append(row)
@@ -108,10 +180,12 @@ def _itinerary(patterns, pattern, actions, assignments, routes, deadline, *, det
         def move(destination, *, mission=None, action=None):
             nonlocal where, yaw, time
             action_id = action['id'] if action is not None else None
-            link = action_id or f'timeline/missions/timeline/{len(timeline)}'
+            link = action_id or f'timeline/{prefix}{len(timeline)}'
             omitted = detour[1:] if detour and link == detour[0] else None
-            found = routes.path(vehicle, reference(where), reference(destination), yaw, action is not None,
-                                idle, deadline, omitted_edge=omitted)
+            origin, target, loaded = reference(where), reference(destination), action is not None
+            found = None if incumbent is None else incumbent.path(vid, origin, target, yaw, loaded, action_id)
+            if found is None:
+                found = routes.path(vehicle, origin, target, yaw, loaded, idle, deadline, omitted_edge=omitted)
             end = time + found['duration']
             event('MOVE' if action is not None else 'EMPTY_MOVE', end, destination,
                   mission, action_id, action is not None)
@@ -168,15 +242,123 @@ def _candidate_patterns(patterns, start, deadline, max_iterations):
         if score is not None:
             scores[pattern] = score
     for seed in unique:
-        for pattern in patterns.insertions(seed):
+        for insertion in patterns.insertions(seed):
             if monotonic() >= deadline:
                 break
+            pattern = insertion.pattern
             if pattern not in scores:
                 score = patterns.estimate(pattern)
                 if score is not None:
                     scores[pattern] = score
     scores = sorted(scores.items(), key=lambda item: (item[1], item[0]))
     return scores[:max_iterations]
+
+
+def _nearby_orders(patterns, start, deadline, limit):
+    """Sample different missions in both insertion and reassignment neighborhoods."""
+    options = {False: [], True: []}
+    used = tuple(map(bool, start))
+    seen = set()
+    for insertion in patterns.insertions(start):
+        if monotonic() >= deadline:
+            break
+        if tuple(map(bool, insertion.pattern)) != used:
+            # All preserved routes were validated for the incumbent's idle fleet.
+            continue
+        if insertion.pattern in seen:
+            continue
+        seen.add(insertion.pattern)
+        score = patterns.estimate(insertion.pattern)
+        if score is not None:
+            options[insertion.source != insertion.target].append((insertion, score))
+    families = []
+    for cross_vehicle, rows in options.items():
+        rows.sort(key=lambda item: (item[1], item[0].pattern))
+        diverse = {}
+        for insertion, score in rows:
+            diverse.setdefault(insertion.mission_id, (insertion, score))
+        families.append((cross_vehicle, list(diverse.values())))
+    picks = []
+    for index in range(limit):
+        for cross_vehicle, rows in families:
+            if index < len(rows):
+                insertion, score = rows[index]
+                picks.append((insertion.pattern, score, 'reassignment' if cross_vehicle else 'insertion'))
+            if len(picks) == limit:
+                return picks
+    return picks
+
+
+def _attempt_order(search, patterns, order, score, actions, assignments, templates, deadline,
+                   *, incumbent=None, neighborhood='rebuild'):
+    evidence = {'sequences': {v.id: list(row) for v, row in zip(patterns.vehicles, order)},
+                'surrogate_score': list(score), 'neighborhood': neighborhood}
+    free_jobs = None
+    if incumbent is not None:
+        unchanged, free_jobs = incumbent.neighborhood(order, patterns)
+        evidence['preserved_vehicle_itineraries'] = sorted(unchanged)
+    detour = None
+    for attempt in range(2):
+        if monotonic() >= deadline or (attempt and detour is None):
+            break
+        route_start = monotonic()
+        before_hits = incumbent.hits if incumbent is not None else 0
+        observation = {**evidence, 'omitted_graph_edge': detour}
+        try:
+            template = _itinerary(patterns, order, actions, assignments, templates, deadline,
+                                  detour=detour, incumbent=incumbent)
+        except _RouteUnavailable as exc:
+            search.attempts.append({**observation, 'stage': 'mission_routes', 'status': exc.status,
+                                    'reason': exc.evidence, 'retained': False,
+                                    'route_seconds': monotonic()-route_start})
+            break
+        route_seconds = monotonic() - route_start
+        ceiling = search.incumbent.objective if search.incumbent is not None else search.instance.horizon
+        data, retiming = parallel_events.repair_mission_pattern(search.instance, template, deadline,
+                                                               root=search.root, max_objective=ceiling,
+                                                               jobs=free_jobs)
+        search.solver_seconds += retiming['solver_seconds']
+        search.build_seconds += retiming['build_seconds']
+        observation.update(retiming, route_seconds=route_seconds, route_cache_hits=templates.hits,
+                           route_cache_misses=templates.misses)
+        if incumbent is not None:
+            observation['incumbent_path_reuses'] = incumbent.hits - before_hits
+        if data is not None:
+            graph_keys = {vid: graph['cache_key'] for vid, graph in templates.graphs.items()}
+            candidate = search.to_plan(data, build_seconds=retiming['build_seconds'], graphs=graph_keys)
+            search.evaluate(candidate, 'mission_order_timing', observation)
+            break
+        search.attempts.append({**observation, 'stage': 'mission_order_timing', 'retained': False})
+        if incumbent is None and retiming['status'] == 'INFEASIBLE' and retiming.get('separations'):
+            detour = _detour_step(template, templates.graphs)
+
+
+def _continue_parallel(search, max_iterations, graphs):
+    """Use remaining time for whole-excursion neighborhoods from the best seed."""
+    started = monotonic()
+    seed = search.incumbent
+    saved = search.available()
+    offset = len(search.history)
+
+    def retain(plan):
+        if parallel._score(plan) < parallel._score(search.incumbent):
+            search.evaluate(plan, 'legacy_parallel_continuation', {
+                'source_profile': 'spatial-parallel', 'source_plan_hash': digest(seed),
+            })
+
+    result = parallel.solve(search.instance, code_snapshot=search.code, root=search.root,
+                            max_seconds=saved, max_iterations=max_iterations, warm_start=seed,
+                            graphs=graphs, on_incumbent=retain)
+    search.solver_seconds += result.metadata.get('cp_seconds', 0.0)
+    search.build_seconds += result.build_runtime
+    search.attempts.append({'stage': 'legacy_parallel_portfolio', 'status': result.status,
+                            'retained': len(search.history) > offset, 'budget_seconds': saved,
+                            'wall_seconds': monotonic()-started, 'objective': result.objective,
+                            'movement': result.movement_objective,
+                            'build_seconds': result.build_runtime,
+                            'solver_seconds': result.metadata.get('cp_seconds', 0.0),
+                            'stop_reason': result.metadata.get('stop_reason'),
+                            'search_attempts': result.metadata.get('search_attempts', [])})
 
 
 def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iterations=8,
@@ -222,48 +404,50 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
         return search.finish('SEARCH_BUDGET_EXHAUSTED' if not search.available() else 'NO_PRODUCTION_SELECTION')
 
     patterns = MissionPatterns(instance, actions)
+    seed = search.incumbent
+    templates = _RouteTemplates(instance, graphs)
+    large = len(patterns.missions) >= _LARGE_MISSION_COUNT
+    start = patterns.from_plan(seed) if seed is not None else None
+    portfolio = large and seed is not None and seed.method == parallel.METHOD and search.available() > 65.0
+
+    def mission_time():
+        reserve = _LEGACY_RESERVE_SECONDS if portfolio and search.incumbent is seed else 0.0
+        return max(0.0, search.available()-reserve)
+
+    attempted = 0
+    if large and start is not None and max_iterations > 1 and mission_time():
+        rank_started = monotonic()
+        nearby = _nearby_orders(patterns, start, rank_started + min(1.0, mission_time()*0.15),
+                                min(6, max_iterations//2))
+        search.attempts.append({'stage': 'nearby_mission_pattern_ranking', 'seconds': monotonic()-rank_started,
+                                'patterns': len(nearby), 'purpose': 'heuristic order only, no global bound'})
+        preserved = _IncumbentItineraries(incumbent, patterns)
+        for index, (order, score, neighborhood) in enumerate(nearby):
+            remaining = mission_time()
+            if remaining <= 0:
+                break
+            # Leave a portion of the mission window for rebuilding more distant orders.
+            deadline = monotonic() + min(4.0, remaining, max(0.10, remaining / (len(nearby)-index+2)))
+            _attempt_order(search, patterns, order, score, actions, assignments, templates, deadline,
+                           incumbent=preserved, neighborhood=neighborhood)
+            attempted += 1
+
     start = patterns.from_plan(search.incumbent) if search.incumbent is not None else None
     rank_started = monotonic()
-    orders = _candidate_patterns(patterns, start, rank_started + min(1.0, search.available() * 0.18), max_iterations)
+    remaining = mission_time()
+    orders = (_candidate_patterns(patterns, start, rank_started + min(1.0, remaining * 0.18),
+                                  max_iterations-attempted) if remaining else [])
     search.attempts.append({'stage': 'mission_pattern_ranking', 'seconds': monotonic()-rank_started,
                             'patterns': len(orders), 'purpose': 'heuristic order only, no global bound'})
-    templates = _RouteTemplates(instance, graphs)
     for index, (order, score) in enumerate(orders):
-        if not search.available():
+        remaining = mission_time()
+        if remaining <= 0:
             break
         remaining_patterns = len(orders) - index
-        allowance = min(search.available(), max(0.10, 2 * search.available() / remaining_patterns))
-        deadline = monotonic() + allowance
-        evidence = {'sequences': {v.id: list(row) for v, row in zip(patterns.vehicles, order)},
-                    'surrogate_score': list(score)}
-        detour = None
-        for attempt in range(2):
-            if attempt and (detour is None or monotonic() >= deadline):
-                break
-            route_start = monotonic()
-            observation = {**evidence, 'omitted_graph_edge': detour}
-            try:
-                template = _itinerary(patterns, order, actions, assignments, templates, deadline, detour=detour)
-            except _RouteUnavailable as exc:
-                search.attempts.append({**observation, 'stage': 'mission_routes', 'status': exc.status,
-                                        'reason': exc.evidence, 'retained': False})
-                break
-            route_seconds = monotonic() - route_start
-            ceiling = search.incumbent.objective if search.incumbent is not None else instance.horizon
-            data, retiming = parallel_events.repair_mission_pattern(instance, template, deadline,
-                                                                   root=root, max_objective=ceiling)
-            search.solver_seconds += retiming['solver_seconds']
-            search.build_seconds += retiming['build_seconds']
-            observation.update(retiming, route_seconds=route_seconds, route_cache_hits=templates.hits,
-                               route_cache_misses=templates.misses)
-            if data is not None:
-                graph_keys = {vid: graph['cache_key'] for vid, graph in templates.graphs.items()}
-                candidate = search.to_plan(data, build_seconds=retiming['build_seconds'], graphs=graph_keys)
-                search.evaluate(candidate, 'mission_order_timing', observation)
-                break
-            search.attempts.append({**observation, 'stage': 'mission_order_timing', 'retained': False})
-            if retiming['status'] == 'INFEASIBLE' and retiming.get('separations'):
-                detour = _detour_step(template, templates.graphs)
+        deadline = monotonic() + min(remaining, max(0.10, 2 * remaining / remaining_patterns))
+        _attempt_order(search, patterns, order, score, actions, assignments, templates, deadline)
+    if portfolio and search.incumbent is seed and search.available() >= _LEGACY_RESERVE_SECONDS-5.0:
+        _continue_parallel(search, max_iterations, graphs)
     if search.incumbent is not None and search.incumbent.method == MISSION_SEARCH_METHOD and search.available():
         search.reroute(templates.graphs, min(3.0, search.available() * 0.5))
     return search.finish('SEARCH_BUDGET_EXHAUSTED' if not search.available() else 'MISSION_NEIGHBORHOOD_COMPLETE')

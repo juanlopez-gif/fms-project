@@ -1,9 +1,11 @@
 from pathlib import Path
+from time import monotonic
 
 import pytest
 
 from fms.domain.schemas import load_instance
-from fms.routing.parallel_missions import solve
+from fms.routing.mission_patterns import MissionPatterns
+from fms.routing.parallel_missions import _IncumbentItineraries, _RouteTemplates, _itinerary, _nearby_orders, solve
 from fms.simulation.spacetime_replay import verify_bundle
 
 
@@ -88,3 +90,20 @@ def test_interleaving_detours_around_permanently_idle_vehicle(planner_cases):
     holds = [s for s in plan.trajectories if s.vehicle_id == 'blocker']
     assert len(holds) == 1 and holds[0].type == 'WAIT' and holds[0].end == instance.horizon
     assert holds[0].start_position == holds[0].end_position == [2.0, 1.0]
+
+
+def test_nearby_mission_insertion_preserves_idle_trajectory_and_reuses_paths(planner_cases):
+    instance, plan = planner_cases['interleaving_detour']
+    raw = plan.model_dump(mode='json')
+    patterns = MissionPatterns(instance, raw['actions'])
+    start = patterns.from_plan(plan)
+    old = _IncumbentItineraries(raw, patterns)
+    deadline = monotonic() + 3.0
+    choices = _nearby_orders(patterns, start, deadline, 4)
+    assert choices and all(choice[2] == 'insertion' for choice in choices)
+    template = _itinerary(patterns, choices[0][0], raw['actions'], raw['assignments'],
+                          _RouteTemplates(instance), deadline, incumbent=old)
+    untouched = [segment for segment in raw['trajectories'] if segment['vehicle_id'] == 'blocker']
+    assert [segment for segment in template['trajectories'] if segment['vehicle_id'] == 'blocker'] == untouched
+    assert old.hits > 0
+    assert len({row['id'] for row in template['vehicle_timeline']}) == len(template['vehicle_timeline'])

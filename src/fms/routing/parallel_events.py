@@ -345,10 +345,11 @@ def repair(instance, plan, deadline, *, root=None, max_objective=None, jobs):
                    mission_pattern=plan.method == MISSION_SEARCH_METHOD)
 
 
-def repair_mission_pattern(instance, pattern, deadline, *, root=None, max_objective=None):
-    """Schedule all events of a new, not-yet-feasible mission-order template."""
+def repair_mission_pattern(instance, pattern, deadline, *, root=None, max_objective=None, jobs=None):
+    """Schedule a mission order and keep the times of any explicitly frozen jobs."""
     ceiling = instance.horizon if max_objective is None else max_objective
-    return _repair(instance, pattern, deadline, root, ceiling, [job.id for job in instance.jobs],
+    jobs = [job.id for job in instance.jobs] if jobs is None else jobs
+    return _repair(instance, pattern, deadline, root, ceiling, jobs,
                    mission_pattern=True)
 
 
