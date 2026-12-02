@@ -351,3 +351,13 @@ def test_index_transaction_rolls_back_lease_and_balance_together(tmp_path):
         ledger.reserve([path], 0.5)
     assert ledger._read(path)["leases"] == {}
     assert ledger.summary(path)["charged_seconds"] == 0
+
+
+def test_settling_dominant_lease_preserves_remaining_small_reservation(tmp_path):
+    path = ledger.initialize_ledger(tmp_path, {"budget":{"max_solver_seconds":1e18}})
+    ledger.migrate_ledger(path)
+    dominant = ledger.reserve([path], 1e16)
+    ledger.reserve([path], 1)
+    ledger.settle(dominant, 0)
+    assert ledger.summary(path)["reserved_seconds"] == 1
+    assert ledger.summary(path) == ledger._summary(ledger._read(path))
