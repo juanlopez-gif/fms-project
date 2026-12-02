@@ -67,11 +67,7 @@ def _fixed_layout_issues(instance):
 
 
 def _delta(a,b):
-    difference = b - a
-    if -math.pi <= difference <= math.pi:
-        return difference
-    if abs(a) <= math.pi and abs(b) <= math.pi:
-        return math.remainder(difference, math.tau)
+    # Both discrete models use the same represented headings and real angular period.
     return shortest_signed_arc(a,b)
 
 

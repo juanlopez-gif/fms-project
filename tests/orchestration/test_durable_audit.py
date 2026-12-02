@@ -511,3 +511,27 @@ def test_remnant_witness_cannot_initialize_new_empty_state(tmp_path,monkeypatch)
     monkeypatch.delenv(ledger.ENV,raising=False)
     with pytest.raises(ValueError,match="no recoverable"):
         ledger.managed_paths(tmp_path)
+
+@pytest.mark.parametrize('token',['1e999','NaN','-Infinity'])
+def test_nonfinite_live_checkpoint_recovers_the_last_durable_state(tmp_path,token):
+    s=Supervisor(tmp_path);s.initialize();submit(s)
+    expected=s._read();path=s.state_dir/'project_state.json'
+    altered=json.loads(path.read_bytes());altered['budget']['max_wall_time']='overrange'
+    path.write_text(json.dumps(altered).replace('"overrange"',token))
+    assert s.initialize()==expected
+    assert s.initialize()==expected
+
+
+@pytest.mark.parametrize('form',['checkpoint','delta'])
+def test_nonfinite_journal_tail_is_ignored_before_next_append(tmp_path,form):
+    s=Supervisor(tmp_path);s.initialize();submit(s)
+    expected=s._read();journal=s.state_dir/'events.jsonl'
+    invalid=dict(journal_version=2,sequence=expected['event_seq']+1,detail={'invalid':'overrange'})
+    if form=='delta':invalid['changes']=[]
+    else:invalid['checkpoint']=dict(expected,event_seq=expected['event_seq']+1)
+    with journal.open('ab') as stream:
+        stream.write(json.dumps(invalid).replace('"overrange"','1e999').encode()+b'\n')
+    (s.state_dir/'project_state.json').unlink()
+    assert s.initialize()==expected
+    assert last_complete_event(journal)['sequence']==expected['event_seq']
+    assert s.resume()['event_seq']==expected['event_seq']+1

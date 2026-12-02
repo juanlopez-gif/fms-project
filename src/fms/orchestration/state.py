@@ -4,6 +4,7 @@ from datetime import datetime
 import fcntl
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import tempfile
@@ -61,6 +62,17 @@ def append_event(path: Path, event):
         os.fsync(stream.fileno())
 
 
+def _finite_json_number(token):
+    number = float(token)
+    if not math.isfinite(number):
+        raise ValueError("nonfinite number in persisted JSON")
+    return number
+
+
+def _parse_record(raw):
+    return json.loads(raw, parse_float=_finite_json_number, parse_constant=_finite_json_number)
+
+
 def _events_backward(path, *, skip_nonobjects=False):
     with path.open('rb') as stream:
         position = stream.seek(0, os.SEEK_END)
@@ -82,8 +94,8 @@ def _events_backward(path, *, skip_nonobjects=False):
                 if not fragment:
                     continue
                 try:
-                    event = json.loads(fragment)
-                except (json.JSONDecodeError, UnicodeDecodeError):
+                    event = _parse_record(fragment)
+                except (ValueError, RecursionError):
                     continue
                 if not isinstance(event, dict):
                     if skip_nonobjects:
@@ -209,10 +221,10 @@ def checkpoint_witness(event):
 def _read_object(path):
     if path.is_file():
         try:
-            value = json.loads(path.read_bytes())
+            value = _parse_record(path.read_bytes())
             if isinstance(value, dict):
                 return value
-        except (json.JSONDecodeError, UnicodeDecodeError):
+        except (ValueError, RecursionError):
             pass
     return None
 

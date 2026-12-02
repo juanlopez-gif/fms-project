@@ -123,7 +123,8 @@ def build_model(instance,graphs=None,*,max_build_seconds=None):
     deadline=time.monotonic()+(instance.spatial_config.max_search_seconds if max_build_seconds is None else max_build_seconds)
     def check():
         if time.monotonic()>=deadline:raise BuildBudgetExceeded('model', 'joint model build deadline')
-    graphs=graphs or {v.id:build_graph(instance,v,deadline=deadline) for v in instance.vehicles}
+    if graphs is None:
+        graphs={v.id:build_graph(instance,v,deadline=deadline) for v in instance.vehicles}
     if not isinstance(graphs, dict) or set(graphs) != {v.id for v in instance.vehicles}:
         raise ValueError('explicit graphs must provide one graph per vehicle')
     for graph in graphs.values():

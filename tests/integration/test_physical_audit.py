@@ -276,3 +276,12 @@ def test_yaml_duplicate_alias_points_to_each_key_use():
         load_mapping_document("name: &field solver\nbudget:\n  ? *field\n  : 2\n  ? *field\n  : 3\n", 'yaml')
     assert "line 3, column 5" in str(error.value) and "line 5, column 5" in str(error.value)
     assert load_mapping_document("x: !!binary 'aGk='\ny: !!null null", 'yaml')=={'x':b'hi','y':None}
+
+
+def test_explicit_empty_graph_never_becomes_a_default_graph(tmp_path):
+    graph=tmp_path/'empty.json';graph.write_text('{}')
+    out=tmp_path/'run'
+    case=Path(__file__).resolve().parents[2]/'instances/tiny/p6_joint.json'
+    assert main(['solve','--profile','spatial-reference','--instance',str(case),'--graphs',str(graph),'--out',str(out)])==5
+    assert json.loads((out/'plan.json').read_bytes())['status']=='MODEL_INVALID'
+    assert not (out/'spatial_bundle.json').exists()
