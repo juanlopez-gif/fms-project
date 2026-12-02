@@ -15,7 +15,7 @@ from fms.routing.parallel_collision_cache import CollisionCache
 from fms.validation.spacetime import digest
 
 
-_POLICIES = {'portfolio', 'fixed_timing', 'no_routes', 'no_modes', 'no_cache'}
+_POLICIES = {'portfolio', 'fixed_timing', 'no_routes', 'no_modes', 'no_cache', 'no_anchor'}
 
 
 def _late_jobs(plan):
@@ -257,15 +257,15 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
     search = parallel._Search(instance, code, allowance, progress,
                               method=PORTFOLIO_SEARCH_METHOD, on_incumbent=on_incumbent)
     search.root = root
-    if allowance == 0:
-        return search.finish('BUDGET_EXHAUSTED')
     if warm_start is not None:
         warm = SpatialSolution.model_validate(warm_start)
         if warm.instance_hash != instance.content_hash() or warm.status not in {'FEASIBLE', 'OPTIMAL'}:
             raise ValueError('warm start must be a feasible plan for the exact instance')
         if not search.evaluate(warm, 'explicit_warm_start', {'source_plan_hash': digest(warm)}):
             raise ValueError('warm start failed independent replay')
-    else:
+    if allowance == 0:
+        return search.finish('BUDGET_EXHAUSTED')
+    if warm_start is None:
         mission_count = sum(len(job.operations)+1 for job in instance.jobs)
         share = cold_seed_share if cold_seed_share is not None else (0.82 if mission_count > 32 else 0.60)
         _legacy(search, parallel.solve, 'legacy_parallel', min(search.available(), allowance*share),
@@ -286,12 +286,12 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
             _compact_routes(search, route_templates.graphs, monotonic()+min(search.available()*0.15, 4.0))
             observed = list(dict.fromkeys((late[0], late[iteration % len(late)])))
             _coordinated_advance(search, route_templates.graphs, monotonic()+min(search.available()*0.25, 6.0), observed)
-            if iteration == 0 or len(search.history) > previous:
+            if policy != 'no_anchor' and (iteration == 0 or len(search.history) > previous):
                 _connect_pickups(search, route_templates.graphs, cache, monotonic()+min(search.available()*0.20, 5.0))
         raw = search.incumbent.model_dump(mode='json')
         # A small timing window lets CP move a traffic queue jointly while
         # retaining the incumbent as a hint. These are local subproblems.
-        if iteration == 0 or len(search.history) > previous:
+        if policy != 'no_anchor' and (iteration == 0 or len(search.history) > previous):
             for shift in (3, 10):
                 _repair(search, raw, 'anchored_event_repair', monotonic()+min(search.available()*0.25, 7.0),
                         cache, {'policy': policy}, max_shift=shift)

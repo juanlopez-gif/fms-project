@@ -133,6 +133,8 @@ def _via_points(instance, vehicle, first, last, start, limit, hold_until, table,
     """Test direct and local free-space shortcuts using exact tick durations."""
     a, b = first['start_position'], last['end_position']
     step = instance.spatial_config.resolution / 2
+    if step <= 0 or max(map(abs, [*a, *b])) > step*2**45:
+        return []
     unit, speed = instance.time_unit.seconds_per_tick, vehicle.profile.speed
     offsets = range(-4, 5)
     # Sample a corridor along the segment and bound the number of samples even
