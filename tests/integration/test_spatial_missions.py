@@ -5,6 +5,7 @@ import pytest
 
 from fms.domain.schemas import load_instance
 from fms.routing.mission_patterns import MissionPatterns
+from fms.routing import parallel, parallel_missions
 from fms.routing.parallel_missions import _IncumbentItineraries, _RouteTemplates, _itinerary, _nearby_orders, solve
 from fms.simulation.spacetime_replay import verify_bundle
 
@@ -107,3 +108,38 @@ def test_nearby_mission_insertion_preserves_idle_trajectory_and_reuses_paths(pla
     assert [segment for segment in template['trajectories'] if segment['vehicle_id'] == 'blocker'] == untouched
     assert old.hits > 0
     assert len({row['id'] for row in template['vehicle_timeline']}) == len(template['vehicle_timeline'])
+
+
+def test_primary_reserve_keeps_a_separate_validated_mission_candidate(planner_cases, monkeypatch):
+    instance, mission = planner_cases['interleaving']
+    # Only the portfolio decision is mocked here. The fixture above independently
+    # checks complete plans; these adjusted scores exercise the decision branches.
+    original = mission.model_copy(update={
+        'method': parallel.METHOD, 'movement_objective': mission.movement_objective + 1,
+    })
+    improved_primary = original.model_copy(update={'objective': original.objective - 1})
+    calls = []
+
+    def fake_time_order(search, patterns, order, score, actions, assignments, templates, deadline,
+                        evaluate, **kwargs):
+        evaluate(mission, 'mission_order_timing', {})
+
+    def continue_from_original(_instance, **options):
+        calls.append(options['warm_start'])
+        options['on_incumbent'](improved_primary)
+        return improved_primary
+
+    monkeypatch.setattr(parallel_missions, '_LARGE_MISSION_COUNT', 1)
+    monkeypatch.setattr(parallel_missions, '_attempt_order', fake_time_order)
+    monkeypatch.setattr(parallel, 'verify_bundle', lambda *_, **__: {
+        'report': {'executable': True, 'status': 'SPATIOTEMPORAL_VALIDATED'},
+    })
+    monkeypatch.setattr(parallel, 'solve', continue_from_original)
+    archive = []
+    winner = solve(instance, root=ROOT, max_seconds=90, max_iterations=4, warm_start=original,
+                   on_mission_incumbent=archive.append)
+    assert calls == [original]
+    assert archive == [mission]
+    assert winner.objective == improved_primary.objective
+    assert winner.metadata['winning_stage'] == 'legacy_parallel_continuation'
+    assert winner.metadata['best_mission_candidate']['movement'] == mission.movement_objective

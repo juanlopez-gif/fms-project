@@ -289,7 +289,7 @@ def _nearby_orders(patterns, start, deadline, limit):
     return picks
 
 
-def _attempt_order(search, patterns, order, score, actions, assignments, templates, deadline,
+def _attempt_order(search, patterns, order, score, actions, assignments, templates, deadline, evaluate,
                    *, incumbent=None, neighborhood='rebuild'):
     evidence = {'sequences': {v.id: list(row) for v, row in zip(patterns.vehicles, order)},
                 'surrogate_score': list(score), 'neighborhood': neighborhood}
@@ -326,17 +326,16 @@ def _attempt_order(search, patterns, order, score, actions, assignments, templat
         if data is not None:
             graph_keys = {vid: graph['cache_key'] for vid, graph in templates.graphs.items()}
             candidate = search.to_plan(data, build_seconds=retiming['build_seconds'], graphs=graph_keys)
-            search.evaluate(candidate, 'mission_order_timing', observation)
+            evaluate(candidate, 'mission_order_timing', observation)
             break
         search.attempts.append({**observation, 'stage': 'mission_order_timing', 'retained': False})
         if incumbent is None and retiming['status'] == 'INFEASIBLE' and retiming.get('separations'):
             detour = _detour_step(template, templates.graphs)
 
 
-def _continue_parallel(search, max_iterations, graphs):
-    """Use remaining time for whole-excursion neighborhoods from the best seed."""
+def _continue_parallel(search, seed, max_iterations, graphs):
+    """Use remaining time for whole-excursion neighborhoods from a compatible seed."""
     started = monotonic()
-    seed = search.incumbent
     saved = search.available()
     offset = len(search.history)
 
@@ -353,6 +352,7 @@ def _continue_parallel(search, max_iterations, graphs):
     search.build_seconds += result.build_runtime
     search.attempts.append({'stage': 'legacy_parallel_portfolio', 'status': result.status,
                             'retained': len(search.history) > offset, 'budget_seconds': saved,
+                            'seed_objective': seed.objective, 'seed_plan_hash': digest(seed),
                             'wall_seconds': monotonic()-started, 'objective': result.objective,
                             'movement': result.movement_objective,
                             'build_seconds': result.build_runtime,
@@ -362,7 +362,7 @@ def _continue_parallel(search, max_iterations, graphs):
 
 
 def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iterations=8,
-          warm_start=None, progress=None, on_incumbent=None, graphs=None):
+          warm_start=None, progress=None, on_incumbent=None, on_mission_incumbent=None, graphs=None):
     """Compare complete, validated plans. Pattern and path restrictions are local."""
     if isinstance(max_iterations, bool) or not isinstance(max_iterations, int) or max_iterations < 1:
         raise ValueError('max_iterations must be positive')
@@ -374,6 +374,30 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
     search = parallel._Search(instance, code, allowance, progress, method=MISSION_SEARCH_METHOD,
                               on_incumbent=on_incumbent)
     search.root = root
+    best_mission, mission_evidence = None, None
+
+    def record_mission(candidate, stage):
+        nonlocal best_mission, mission_evidence
+        best_mission = candidate
+        mission_evidence = {'stage': stage, 'objective': candidate.objective,
+                            'movement': candidate.movement_objective, 'elapsed_seconds': search.elapsed(),
+                            'plan_hash': digest(candidate)}
+        if on_mission_incumbent is not None:
+            on_mission_incumbent(candidate)
+
+    def evaluate_mission(candidate, stage, evidence):
+        improves_family = best_mission is None or parallel._score(candidate) < parallel._score(best_mission)
+        valid = search.evaluate(candidate, stage, evidence, validate_for_repair=improves_family)
+        if valid and improves_family:
+            search.attempts[-1]['retained_mission_family'] = True
+            record_mission(candidate, stage)
+
+    def finish(reason):
+        plan = search.finish(reason)
+        plan.metadata.update(winning_stage=search.history[-1]['stage'] if search.history else None,
+                             best_mission_candidate=mission_evidence)
+        return plan
+
     actions, assignments = [], []
     if warm_start is not None:
         warm = SpatialSolution.model_validate(warm_start)
@@ -401,7 +425,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
         search.attempts.append({'stage': 'production_selection', **seed['metadata'], 'retained': False})
         actions, assignments = seed['actions'], seed['assignments']
     if not actions or not search.available():
-        return search.finish('SEARCH_BUDGET_EXHAUSTED' if not search.available() else 'NO_PRODUCTION_SELECTION')
+        return finish('SEARCH_BUDGET_EXHAUSTED' if not search.available() else 'NO_PRODUCTION_SELECTION')
 
     patterns = MissionPatterns(instance, actions)
     seed = search.incumbent
@@ -410,8 +434,11 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
     start = patterns.from_plan(seed) if seed is not None else None
     portfolio = large and seed is not None and seed.method == parallel.METHOD and search.available() > 65.0
 
+    def needs_legacy_continuation():
+        return portfolio and search.incumbent.objective == seed.objective
+
     def mission_time():
-        reserve = _LEGACY_RESERVE_SECONDS if portfolio and search.incumbent is seed else 0.0
+        reserve = _LEGACY_RESERVE_SECONDS if needs_legacy_continuation() else 0.0
         return max(0.0, search.available()-reserve)
 
     attempted = 0
@@ -428,7 +455,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
                 break
             # Leave a portion of the mission window for rebuilding more distant orders.
             deadline = monotonic() + min(4.0, remaining, max(0.10, remaining / (len(nearby)-index+2)))
-            _attempt_order(search, patterns, order, score, actions, assignments, templates, deadline,
+            _attempt_order(search, patterns, order, score, actions, assignments, templates, deadline, evaluate_mission,
                            incumbent=preserved, neighborhood=neighborhood)
             attempted += 1
 
@@ -445,9 +472,12 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
             break
         remaining_patterns = len(orders) - index
         deadline = monotonic() + min(remaining, max(0.10, 2 * remaining / remaining_patterns))
-        _attempt_order(search, patterns, order, score, actions, assignments, templates, deadline)
-    if portfolio and search.incumbent is seed and search.available() >= _LEGACY_RESERVE_SECONDS-5.0:
-        _continue_parallel(search, max_iterations, graphs)
+        _attempt_order(search, patterns, order, score, actions, assignments, templates, deadline, evaluate_mission)
+    if needs_legacy_continuation() and search.available() >= _LEGACY_RESERVE_SECONDS-5.0:
+        _continue_parallel(search, seed, max_iterations, graphs)
     if search.incumbent is not None and search.incumbent.method == MISSION_SEARCH_METHOD and search.available():
+        previous = search.incumbent
         search.reroute(templates.graphs, min(3.0, search.available() * 0.5))
-    return search.finish('SEARCH_BUDGET_EXHAUSTED' if not search.available() else 'MISSION_NEIGHBORHOOD_COMPLETE')
+        if search.incumbent is not previous:
+            record_mission(search.incumbent, search.history[-1]['stage'])
+    return finish('SEARCH_BUDGET_EXHAUSTED' if not search.available() else 'MISSION_NEIGHBORHOOD_COMPLETE')
