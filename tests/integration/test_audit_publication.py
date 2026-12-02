@@ -136,9 +136,13 @@ def test_output_isolated_for_failure_timeout_and_competing_writers(interface, tm
             finish(start('verify-perturbation','--bundle',dest/'perturbation_bundle.json'), {2})
             finish(start('visualize','--trace',dest/'actual_trace.json','--out',tmp_path/(mode+'-view')), {2})
         else:
+            finish(start('verify','--instance',SPATIAL,'--plan',dest/'plan.json'), {4})
             assert read(dest/'plan.json')['status'] == ('UNKNOWN' if mode=='timeout' else 'MODEL_INVALID')
             assert not (dest/'spatial_bundle.json').exists()
             finish(start('visualize','--trace',dest/'trace.json','--out',tmp_path/(mode+'-view')), {2})
+        success_trace = previous/('actual_trace.json' if interface == 'replan' else 'trace.json')
+        finish(start('visualize','--trace',success_trace,'--out',dest/'other.html'), {2})
+        assert not (dest/'other.html').exists()
     raced = tmp_path/'race'
     first, second = start(*command(raced,'timeout')), start(*command(raced,'timeout'))
     assert sorted([finish(first,{2,4}),finish(second,{2,4})]) == [2,4]

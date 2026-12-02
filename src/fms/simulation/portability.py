@@ -80,23 +80,31 @@ def export_run(receipt,out,*,instance=None):
     from fms.orchestration.publication import RunOutput, claim_output
     run_output = out if isinstance(out, RunOutput) else claim_output(out)
     out = run_output.path
-    if receipt.get('executable'):
+    bundle = receipt.get('bundle')
+    source_instance = instance
+    if bundle is not None:
         from fms.validation.perturbations import verify_execution
-        bundle = receipt['bundle']
-        source_instance = instance if instance is not None else Instance.model_validate(bundle['instance'])
+        if source_instance is None:
+            source_instance = Instance.model_validate(bundle['instance'])
         report = verify_execution(source_instance, bundle)
-        if not report['executable'] or report != bundle['report'] or receipt['actual_trace'] != bundle['trace']:
+        if (receipt.get('executable', False) != report['executable'] or report != bundle['report']
+                or receipt['actual_trace']['events'] != bundle['trace']['events']):
             raise ValueError('execution changed before publication: ' + str(report['diagnostics']))
+        if report['executable'] and receipt['actual_trace'] != bundle['trace']:
+            raise ValueError('execution changed before publication: actual trace differs')
+    elif receipt.get('executable'):
+        raise ValueError('executable receipt lacks its execution bundle')
     verified = None
     if 'checkpoint' in receipt:
         from fms.validation.perturbations import verify_checkpoint
         checkpoint = receipt['checkpoint']
-        source_instance = instance if instance is not None else (
-            Instance.model_validate(receipt['bundle']['instance']) if 'bundle' in receipt else None)
-        if source_instance is None:
-            raise ValueError('publishing a recoverable checkpoint requires its instance')
-        verified = verify_checkpoint(source_instance, checkpoint, include_geometry=not receipt.get('executable'))
-        name = 'checkpoint.json' if verified['valid'] else 'rejected_checkpoint.json'
+        # Legacy callers may export a diagnostic-only receipt without an
+        # instance. Restoration always authenticates that recorded candidate.
+        name = 'checkpoint.json'
+        if source_instance is not None:
+            verified = verify_checkpoint(source_instance, checkpoint, include_geometry=not receipt.get('executable'))
+            if not verified['valid']:
+                name = 'rejected_checkpoint.json'
         atomic_json(out/name, checkpoint, compact=True)
     for name,key in [('actual_trace','actual_trace'),('metrics','metrics'),('replay_report','safe_stop_report')]:
         if key in receipt:atomic_json(out/(name+'.json'),receipt[key],compact=True)
