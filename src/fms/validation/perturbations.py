@@ -67,7 +67,7 @@ def check_adapter_history(commands,acks,trace):
     return h
 
 
-def verify_checkpoint(instance,checkpoint):
+def verify_checkpoint(instance,checkpoint,*,include_geometry=False):
     errors=[]
     try:
         _checkpoint_shape(checkpoint)
@@ -103,12 +103,15 @@ def verify_checkpoint(instance,checkpoint):
             expected_pos=list(completed[-1]['end_position']) if completed else list(v.initial_position)
             expected_yaw=completed[-1]['end_yaw'] if completed else v.initial_yaw
             if raw['positions'][v.id]!=expected_pos or raw['yaws'][v.id]!=expected_yaw:raise ValueError('checkpoint dispatch pose changed')
-        check_prefix_geometry(instance,raw)
+        verified_segments=check_prefix_geometry(instance,raw)
         check_observed_poses(instance,raw['observations'],raw['pending_observations'],raw['paths']+raw['pending_segments'],raw['config'])
         check_observations(raw['observations'],raw['pending_observations'],raw['trace'],raw['timestamp'])
         check_audit(raw,instance=instance,segments=raw['paths']+raw['pending_segments'])
     except (ValueError,KeyError,TypeError,IndexError) as exc:errors.append(dict(code='CHECKPOINT_INVALID',detail=str(exc)))
-    return dict(valid=not errors,diagnostics=errors)
+    result=dict(valid=not errors,diagnostics=errors)
+    if include_geometry and not errors:
+        result['verified_segments']=verified_segments
+    return result
 
 
 def check_observations(history,pending,trace,now):
@@ -227,6 +230,7 @@ def check_prefix_geometry(instance,cp):
     report=verify(instance,dict(segments=segments,horizon=instance.horizon,instance_hash=instance.content_hash(),code_snapshot=cp['trace']['code_snapshot']),
         plan=dict(instance_hash=instance.content_hash(),actions=actions,vehicle_timeline=[]),check_terminal=False)
     if not report['valid']:raise ValueError('unsafe checkpoint trajectory: '+str(report['diagnostics']))
+    return segments
 
 
 def check_observed_poses(instance,history,pending,segments,config):

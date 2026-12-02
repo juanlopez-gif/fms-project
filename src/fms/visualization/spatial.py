@@ -69,22 +69,24 @@ def pose_at(trajectories, vehicle, timestamp):
                 action_id=active.get('action_id'), job_id=active.get('job_id'))
 
 
-def _visual_data(instance, trajectories, trace, report, terminal_poses):
+def _visual_data(instance, trajectories, trace, report, terminal_poses, observed_intervals=()):
     data = dict(instance=_raw(instance), trajectories=_raw(trajectories),
                 trace=_raw(trace), report=_raw(report))
     unit = data['instance']['time_unit']['seconds_per_tick']
     # Keep derived presentation data separate from the original evidence.
     data['render'] = dict(
         window=playback_window(data['instance'], data['trajectories'], data['trace'], data['report']),
-        heading_arcs=[_heading_arc(s) for s in data['trajectories']['segments']],
+        heading_arcs=[_heading_arc(s) for s in [*data['trajectories']['segments'], *observed_intervals]],
         releases=sorted({ticks(job.get('release', 0), unit) for job in data['instance']['jobs']}),
         terminal_poses=terminal_poses or {},
+        observed_intervals=observed_intervals,
     )
     return data
 
 
 def _chart(data, end):
-    return gantt(data['trace'], window_end=end, segments=data['trajectories']['segments'],
+    return gantt(data['trace'], window_end=end,
+                 segments=[*data['trajectories']['segments'], *data['render']['observed_intervals']],
                  releases=data['render']['releases'], validated=data['render']['window']['complete'],
                  seconds_per_tick=data['instance']['time_unit']['seconds_per_tick'])
 
@@ -125,12 +127,13 @@ _HTML = r'''<!doctype html>
 const data=JSON.parse(document.getElementById('fms-data').textContent), I=data.instance, T=data.trajectories, R=data.report, trace=data.trace;
 const el=id=>document.getElementById(id), canvas=el('scene'), ctx=canvas.getContext('2d');
 const windowData=data.render.window, delta=I.time_unit.seconds_per_tick;
+const displaySegments=[...T.segments,...data.render.observed_intervals];
 let limit=windowData.visual_end, time=0, playing=false, last=null, frameId=null;
 let playbackSeconds=0, rate=Number(el('speed').value);
 const snapshots=[trace.initial_state,...(trace.snapshots||[])];
 const events=[...new Set([
   ...(trace.events||[]).map(e=>e.timestamp),
-  ...T.segments.flatMap(s=>[s.start,s.end]),
+  ...displaySegments.flatMap(s=>[s.start,s.end]),
   ...data.render.releases,
 ])].sort((a,b)=>a-b);
 const traceFailure=trace.status && trace.status!=='COMPLETED' ? trace.status : null;
@@ -150,10 +153,10 @@ function interpolateAngle([start,end,arc],fraction){
   return reduceAngle(start+fraction*arc);
 }
 function poseAt(v,t){
-  let index=T.segments.findIndex(s=>s.vehicle_id===v.id&&s.start<=t&&t<s.end);
+  let index=displaySegments.findIndex(s=>s.vehicle_id===v.id&&s.start<=t&&t<s.end);
   if(index<0){
-    for(let i=T.segments.length-1;i>=0;i--){
-      const candidate=T.segments[i];
+    for(let i=displaySegments.length-1;i>=0;i--){
+      const candidate=displaySegments[i];
       if(candidate.vehicle_id===v.id&&candidate.end===t){index=i;break}
     }
   }
@@ -163,7 +166,7 @@ function poseAt(v,t){
     if(recorded)return {position:recorded.position,yaw:reduceAngle(recorded.yaw),type:'OBSERVED',loaded:stateAt(t).vehicles[v.id]?.cargo!=null};
     return t===0?{position:v.initial_position,yaw:reduceAngle(v.initial_yaw||0),type:'INITIAL',loaded:false}:null;
   }
-  const s=T.segments[index], f=s.end===s.start?1:(t-s.start)/(s.end-s.start);
+  const s=displaySegments[index], f=s.end===s.start?1:(t-s.start)/(s.end-s.start);
   if(recorded)return {...s,position:recorded.position,yaw:reduceAngle(recorded.yaw)};
   const [ax,ay]=s.start_position, [bx,by]=s.end_position;
   return {...s,position:[ax+f*(bx-ax),ay+f*(by-ay)],yaw:interpolateAngle(data.render.heading_arcs[index],f)};
@@ -372,13 +375,16 @@ def png_snapshot(instance, trajectories, trace, report, *, timestamp=0, width=10
     return image.png(metadata)
 
 
-def export_spatial(instance, trajectories, trace, report, out, *, timestamp=0, terminal_poses=None):
+def export_spatial(instance, trajectories, trace, report, out, *, timestamp=0, terminal_poses=None,
+                   observed_intervals=()):
     """Export local HTML, real PNG and event-derived Gantt with evidence intact."""
     out=Path(out);out.mkdir(parents=True,exist_ok=True)
     paths=dict(html=out/'animation.html',png=out/'snapshot.png',gantt=out/'gantt.svg')
-    data = _visual_data(instance, trajectories, trace, report, terminal_poses)
+    data = _visual_data(instance, trajectories, trace, report, terminal_poses, observed_intervals)
     chart = _chart(data, data['render']['window']['visual_end'])
     paths['html'].write_text(_page(data, chart),encoding='utf-8')
-    paths['png'].write_bytes(png_snapshot(instance,trajectories,trace,report,timestamp=timestamp))
+    display_trajectories = dict(data['trajectories'],
+        segments=[*data['trajectories']['segments'], *observed_intervals])
+    paths['png'].write_bytes(png_snapshot(instance,display_trajectories,trace,report,timestamp=timestamp))
     paths['gantt'].write_text(chart,encoding='utf-8')
     return {key:str(path) for key,path in paths.items()}

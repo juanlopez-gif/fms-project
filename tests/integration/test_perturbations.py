@@ -161,9 +161,17 @@ def test_safe_stop_visualizes_the_verified_drained_prefix(tmp_path):
     window = payload['render']['window']
     assert payload['trace'] == receipt['actual_trace'] and payload['report']['status'] == 'SAFE_STOP'
     assert payload['render']['terminal_poses'] == checkpoint['poses']
+    assert payload['trajectories']['segments'] == checkpoint['paths'] + checkpoint['pending_segments']
     assert window['visual_end'] == checkpoint['timestamp'] < instance.horizon
     assert window['operational_end'] is None and not window['full_horizon_available']
-    assert f'data-end-tick="{checkpoint["timestamp"]}"' in (tmp_path/'gantt.svg').read_text()
+    stationary = next(s for s in payload['render']['observed_intervals']
+                      if s['vehicle_id'] == 'AMR0' and s['end'] == checkpoint['timestamp'])
+    assert stationary['type'] == 'WAIT'
+    assert stationary['start'] == checkpoint['paths'][-1]['end']
+    assert stationary['start_position'] == stationary['end_position'] == checkpoint['poses']['AMR0']['position']
+    chart = (tmp_path/'gantt.svg').read_text()
+    assert f'data-end-tick="{checkpoint["timestamp"]}"' in chart
+    assert f'WAIT [{stationary["start"]},{stationary["end"]})' in chart
 
 
 def test_explicit_repair_resumes_failed_command_without_reissuing_it():
