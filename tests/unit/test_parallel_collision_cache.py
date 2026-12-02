@@ -70,6 +70,9 @@ def test_large_signed_epochs_fractional_times_and_long_waits_take_legacy_path():
 
 
 def test_bounds_cache_storage_and_agrees_on_shifted_multisegment_paths():
+    for size in (0, None, 8193):
+        with pytest.raises(ValueError, match='cache size'):
+            CollisionCache(max_entries=size)
     cache = CollisionCache(max_entries=2)
     rng = Random(105)
     for _ in range(60):
