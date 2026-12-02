@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from fms.domain.structured_input import load_mapping_document, read_document
 from fms.domain.schemas import Instance,load_instance
 from fms.experiments.analysis import analyze
 from fms.orchestration.snapshot import build_snapshot
@@ -22,9 +23,7 @@ def _read(root,path,inputs,*,parse_json=True):
     except ValueError as exc:raise ValueError('report input must remain inside project') from exc
     content=file.read_bytes();inputs[relative]=hashlib.sha256(content).hexdigest()
     if not parse_json:return content
-    data=json.loads(content,parse_constant=lambda value:(_ for _ in ()).throw(ValueError('nonfinite report input')))
-    json.dumps(data,allow_nan=False)
-    return data
+    return load_mapping_document(content.decode('utf-8'), 'json')
 
 
 def _counts(stats):
@@ -220,7 +219,8 @@ def main(argv=None):
         if args.campaign_manifest:
             result=reproduce_campaign(args.root,args.campaign_manifest,args.out)
         else:
-            config=json.loads(Path(args.config).read_text());result=generate_report(Path(args.root),config,Path(args.out))
+            config=read_document(args.config,label='scientific report configuration',fmt='json')
+            result=generate_report(Path(args.root),config,Path(args.out))
     except (ValueError,KeyError,TypeError,OSError) as exc:
         print(json.dumps(dict(error='SCIENTIFIC_REPORT_INPUT',detail=str(exc))));return 2
     print(json.dumps(dict(status='generated_not_acceptance',code_snapshot=result['code_snapshot'],out=args.out)));return 0

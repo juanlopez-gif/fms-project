@@ -149,3 +149,12 @@ def test_portability_links_seed_configuration_and_metrics(package, tmp_path, fie
     write(root,name,report)
     with pytest.raises(ValueError,match='seed|configuration|metrics'):
         _portability(root,name,version,{})
+
+def test_scientific_config_and_evidence_reject_duplicate_keys(tmp_path,capsys):
+    from fms.experiments.report import main
+    source=tmp_path/'config.json'
+    source.write_text('{"campaign":{"budget":1,"budget":2}}')
+    assert main(['--root',str(tmp_path),'--config',str(source),'--out',str(tmp_path/'report')])==2
+    assert 'duplicate' in capsys.readouterr().out.lower()
+    with pytest.raises(ValueError,match='(?i)duplicate'):
+        _read(tmp_path,'config.json',{})
