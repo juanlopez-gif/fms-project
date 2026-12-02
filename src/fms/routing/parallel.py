@@ -290,7 +290,7 @@ def _neighbor_jobs(plan, alternate=0):
 
 
 def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iterations=4,
-          warm_start=None, graphs=None, progress=None, neighborhoods=True):
+          warm_start=None, graphs=None, progress=None, neighborhoods=True, on_incumbent=None):
     """Find the best validated plan encountered under explicit finite limits.
 
     A cold run generates its initial serial plan using the supplied instance.
@@ -306,7 +306,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
     if not isfinite(allowance) or allowance < 0:
         raise ValueError('max_seconds must be finite and nonnegative')
     code = code_snapshot or snapshot(Path(root or Path.cwd()).resolve())
-    search = _Search(instance, code, allowance, progress)
+    search = _Search(instance, code, allowance, progress, on_incumbent=on_incumbent)
     search.root = root
     if allowance == 0:
         return search.finish('BUDGET_EXHAUSTED')

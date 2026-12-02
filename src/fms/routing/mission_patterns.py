@@ -38,6 +38,14 @@ class Mission:
         return reference(loc('dock', self.move['destination_dock_id']))
 
 
+@dataclass(frozen=True)
+class MissionInsertion:
+    pattern: tuple
+    mission_id: str
+    source: int
+    target: int
+
+
 class MissionPatterns:
     """Propose search patterns, and rank them using an inexpensive surrogate.
 
@@ -197,4 +205,4 @@ class MissionPatterns:
                         next_pattern = list(pattern)
                         next_pattern[source] = removed
                         next_pattern[target] = target_chain[:insertion] + (mid,) + target_chain[insertion:]
-                        yield tuple(next_pattern)
+                        yield MissionInsertion(tuple(next_pattern), mid, source, target)

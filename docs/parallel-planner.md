@@ -30,6 +30,17 @@ must pass the full spatial validator and event replay before it can replace
 the incumbent. The objective is the last delivery, then the combined ticks of
 loaded and empty translation and turns, including parking returns.
 
+For larger batches, the mission search first tries single-mission insertions
+and transfers near the validated incumbent. It preserves the paths of
+vehicles whose mission order stays the same and can reuse a path on a
+changed vehicle whose endpoint, heading and load match. These proposals keep
+the same idle fleet. They release the jobs served by changed vehicles and
+the job with the last delivery for retiming. If the mission neighborhoods
+do not improve a previous-profile seed and about a minute remains in the
+budget, the search continues with the previous profile's neighborhoods from
+that seed. Improvements still pass the same replay gate and the attempted
+neighborhoods and separate timings appear in plan metadata.
+
 Production modes are fixed within each order neighborhood. The ranking
 surrogate, a failed routing probe and the CP timing bound apply only within
 their respective searches. The plan's bound is explicitly trivial. The CLI
