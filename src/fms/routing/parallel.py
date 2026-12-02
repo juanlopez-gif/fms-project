@@ -23,13 +23,15 @@ def _score(plan):
 
 
 class _Search:
-    def __init__(self, instance, code, allowance, progress):
+    def __init__(self, instance, code, allowance, progress, *, method=METHOD, on_incumbent=None):
         self.instance = instance
         self.code = code
         self.started = monotonic()
         self.cpu_started = process_time()
         self.deadline = self.started + allowance
         self.progress = progress
+        self.method = method
+        self.on_incumbent = on_incumbent
         self.incumbent = None
         self.history = []
         self.attempts = []
@@ -94,6 +96,8 @@ class _Search:
         self.history.append(event)
         if self.progress is not None:
             self.progress(dict(event))
+        if self.on_incumbent is not None:
+            self.on_incumbent(plan)
         return True
 
     def finish(self, reason=None):
@@ -107,7 +111,7 @@ class _Search:
             'budget_scope': 'cooperative construction/search deadline, with full replay of each competitive candidate',
         }
         common = {
-            'method': METHOD, 'code_snapshot': self.code, 'runtime': self.elapsed(),
+            'method': self.method, 'code_snapshot': self.code, 'runtime': self.elapsed(),
             'build_runtime': self.build_seconds, 'metadata': metadata,
             'solver_invoked': False, 'effective_solver_time_limit': None,
             'lexicographic_optimal': False, 'optimization_passes': [],
@@ -134,7 +138,7 @@ class _Search:
     def to_plan(self, data, *, build_seconds=0.0, graphs=None):
         objective = max(a['end'] for a in data['actions'] if a['type'] == 'D_sink')
         return assemble(
-            self.instance, **data, method=METHOD, status='FEASIBLE',
+            self.instance, **data, method=self.method, status='FEASIBLE',
             objective=objective, best_bound=0.0, gap=objective/max(1, objective),
             code_snapshot=self.code, solver_version=ortools.__version__, runtime=self.elapsed(),
             build_runtime=build_seconds, solver_invoked=False,

@@ -7,6 +7,7 @@ from time import monotonic
 
 from ortools.sat.python import cp_model
 
+from fms.domain.spatial_solution import MISSION_SEARCH_METHOD
 from fms.domain.units import ticks
 from fms.orchestration.solver_budget import budgeted_solve
 from fms.routing.parallel_timing import (
@@ -66,12 +67,13 @@ class Gap:
 
 
 class _Model:
-    def __init__(self, instance, raw, free_jobs, ceiling, deadline):
+    def __init__(self, instance, raw, free_jobs, ceiling, deadline, *, mission_pattern=False):
         self.instance = instance
         self.raw = raw
         self.free_jobs = set(free_jobs)
         self.ceiling = ceiling
         self.deadline = deadline
+        self.mission_pattern = mission_pattern
         self.model = cp_model.CpModel()
         self.actions = {}
         self.moves = []
@@ -151,8 +153,11 @@ class _Model:
         self.model.minimize(self.objective)
 
     def build_fleet(self):
-        blocks, _ = _extract(self.instance, self.raw)
-        ownership = {row['id']: block.job for block in blocks for row in block.timeline}
+        if self.mission_pattern:
+            ownership = _mission_owners(self.raw)
+        else:
+            blocks, _ = _extract(self.instance, self.raw)
+            ownership = {row['id']: block.job for block in blocks for row in block.timeline}
         groups = defaultdict(list)
         for s in self.raw['trajectories']:
             if s['action_id']:
@@ -170,8 +175,9 @@ class _Model:
                 if row['end'] > row['start'] and not segments:
                     raise UnsupportedTemplate('mobile event lacks labeled segments')
                 if row['type'] == 'EMPTY_MOVE':
+                    latest = self.ceiling if self.mission_pattern and row.get('mission_id') is not None else None
                     event = self.event(row, ownership.get(row['id']), segments=segments,
-                                       earliest=ticks(vehicle.availability, unit))
+                                       earliest=ticks(vehicle.availability, unit), latest=latest)
                 else:
                     action = self.actions[action_id]
                     event = Event(row, segments, action.bounds, action.offset)
@@ -307,16 +313,54 @@ class _Model:
                     vehicle_timeline=timeline, trajectories=segments)
 
 
+def _mission_owners(raw):
+    """An access leg belongs to the next mission, a return to the last delivery."""
+    jobs = {a['mission_id']: a['job_id'] for a in raw['actions'] if a['type'] == 'MOVE'}
+    ownership, next_load = {}, {}
+    for row in reversed(raw['vehicle_timeline']):
+        if row['type'] in {'C', 'C_source'}:
+            next_load[row['vehicle_id']] = jobs[row['mission_id']]
+        elif row['type'] == 'EMPTY_MOVE' and row['vehicle_id'] in next_load:
+            ownership[row['id']] = next_load[row['vehicle_id']]
+    last_delivery = {}
+    for row in raw['vehicle_timeline']:
+        mid = row.get('mission_id')
+        vid = row['vehicle_id']
+        if row['type'] in {'D', 'D_sink'}:
+            last_delivery[vid] = jobs[mid]
+        elif row['type'] == 'EMPTY_MOVE':
+            if mid is not None:
+                ownership[row['id']] = jobs[mid]
+            elif row['id'] not in ownership:
+                if vid not in last_delivery:
+                    raise UnsupportedTemplate('unowned access or return leg in mission pattern')
+                ownership[row['id']] = last_delivery[vid]
+    return ownership
+
+
 def repair(instance, plan, deadline, *, root=None, max_objective=None, jobs):
     """Free selected jobs' events while preserving the remaining reservations."""
+    ceiling = plan.objective if max_objective is None else max_objective
+    return _repair(instance, plan.model_dump(mode='json'), deadline, root, ceiling, jobs,
+                   mission_pattern=plan.method == MISSION_SEARCH_METHOD)
+
+
+def repair_mission_pattern(instance, pattern, deadline, *, root=None, max_objective=None):
+    """Schedule all events of a new, not-yet-feasible mission-order template."""
+    ceiling = instance.horizon if max_objective is None else max_objective
+    return _repair(instance, pattern, deadline, root, ceiling, [job.id for job in instance.jobs],
+                   mission_pattern=True)
+
+
+def _repair(instance, raw, deadline, root, ceiling, jobs, *, mission_pattern):
     started = monotonic()
-    if max_objective is None:
-        max_objective = plan.objective
     telemetry = {
-        'stage': _METHOD, 'bound_scope': 'fixed routes and vehicle order, with frozen non-neighbor jobs',
+        'stage': 'fixed_mission_order_timing' if mission_pattern else _METHOD,
+        'bound_scope': ('fixed routes, vehicle assignments and order; non-neighbor jobs may be frozen'
+                        if mission_pattern else 'fixed routes and vehicle order, with frozen non-neighbor jobs'),
         'free_jobs': list(jobs),
     }
-    model = _Model(instance, plan.model_dump(mode='json'), jobs, max_objective, deadline)
+    model = _Model(instance, raw, jobs, ceiling, deadline, mission_pattern=mission_pattern)
     try:
         model.build_actions()
         model.build_fleet()

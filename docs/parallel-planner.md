@@ -1,5 +1,42 @@
 # Parallel planning and layout evaluation
 
+## Mission assignment profile
+
+`spatial-missions` treats each pickup, loaded trip, and delivery as one
+vehicle reservation. After delivery completes, the vehicle can collect a
+different part. The next pickup for the delivered part can use a different
+compatible vehicle after the production and transfer precedences are met.
+The CLI retains `spatial-parallel` as the previous profile and source of
+cold incumbents.
+
+```sh
+python -m fms.cli solve --profile spatial-missions \
+  --instance instances/tiny/mission_interleaving.json \
+  --routing-seconds 8 --max-iterations 10 --out artifacts/mission_interleaving
+```
+
+For a restart, give `--warm-start` the plan or `incumbent.json` from an
+earlier run for the exact same instance. The CLI writes `incumbent.json`
+atomically after replay of each improvement. `--routing-seconds 0` with a
+warm start replays and retains that plan without a new search.
+
+The search ranks compatible orders, insertions and reassignments using a
+timing surrogate. It rebuilds empty access, loaded routes, and any required
+parking for the resulting sequence. A fixed-path CP model adjusts event times
+against processing, arm and buffer capacity, continuous collision exclusions,
+and stationary vehicles. It can sample an alternate route after a fixed-path
+conflict and revisit paths against a validated schedule. Each proposed plan
+must pass the full spatial validator and event replay before it can replace
+the incumbent. The objective is the last delivery, then the combined ticks of
+loaded and empty translation and turns, including parking returns.
+
+Production modes are fixed within each order neighborhood. The ranking
+surrogate, a failed routing probe and the CP timing bound apply only within
+their respective searches. The plan's bound is explicitly trivial. The CLI
+can emit a separate makespan relaxation certificate with `--bound-seconds`.
+
+## Previous parallel profile
+
 The `spatial-parallel` profile builds a live incumbent and improves it with
 space-time reservations. It compares validated incumbents by final-unload
 makespan and then by movement ticks. The movement score includes loaded and
