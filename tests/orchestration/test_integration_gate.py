@@ -47,7 +47,7 @@ def release(tmp_path):
 
 
 @pytest.mark.parametrize('optimized',[False,True])
-@pytest.mark.parametrize('mismatch',['gate','source','destination','sealed'])
+@pytest.mark.parametrize('mismatch',['gate','source','destination','sealed','evidence'])
 def test_refuse_before_product_write(release,optimized,mismatch):
     base,source,evidence,state,path,key,store=release
     if mismatch=='gate':
@@ -56,6 +56,8 @@ def test_refuse_before_product_write(release,optimized,mismatch):
         (source/'second').write_bytes(b'else')
     elif mismatch=='destination':
         (base/'second').write_bytes(b'local change')
+    elif mismatch=='evidence':
+        (evidence/'probe').write_bytes(b'changed approval input')
     else:
         tracked=digest(b'observed')
         (store/tracked).chmod(0o600)

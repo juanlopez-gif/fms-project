@@ -128,8 +128,11 @@ def apply(gate_file, expected_gate, source, destination, store, state_dir, *, af
     gate = json.loads(raw)
     if gate['schema_version'] != 1 or gate['decision'] != 'integrate' or len(set(gate['reviews'])) != 4:
         raise ValueError('integration gate is not eligible')
-    for value in gate['sealed'].values():
-        read_sealed(store, value)
+    evidence = gate_file.resolve().parent
+    for name, value in gate['sealed'].items():
+        approved = read_sealed(store, value)
+        if evidence_file(evidence, name).read_bytes() != approved:
+            raise ValueError(f'evidence changed since the decision: {name}')
     source, destination, state_dir = (p.resolve(strict=True) for p in (source, destination, state_dir))
     if (source == destination or state_dir.is_relative_to(source) or state_dir.is_relative_to(destination)
             and not state_dir.is_relative_to(destination/'artifacts')):
