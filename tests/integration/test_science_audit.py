@@ -104,3 +104,18 @@ def test_development_portfolio_measurement_retains_unsolved_cut(tmp_path):
     assert result['cuts']=={'0':None,'1':None} and result['curve']==[]
     assert result['solver_time']['seconds']==0 and result['peak_RSS_KiB']>0
     assert result['bound']['instance_hash']==instance.content_hash() and result['stop_reason']=='BUDGET_EXHAUSTED'
+
+
+@pytest.mark.parametrize('file',['final_plan.json','instance.json','process.log'])
+def test_campaign_resume_authenticates_each_worker_output(tmp_path,file):
+    from fms.experiments.portfolio_campaign import verify_attempt_outputs, sha
+    instance=load_instance(ROOT/'instances/tiny/p6_joint.json')
+    (tmp_path/'instance.json').write_text(instance.model_dump_json())
+    (tmp_path/'final_plan.json').write_text('{}')
+    (tmp_path/'process.log').write_text('completed')
+    row=dict(final_plan_sha256=sha(tmp_path/'final_plan.json'),curve=[])
+    process=dict(log_sha256=sha(tmp_path/'process.log'))
+    verify_attempt_outputs(tmp_path,row,instance,process)
+    (tmp_path/file).write_text('{"altered":true}')
+    with pytest.raises(ValueError):
+        verify_attempt_outputs(tmp_path,row,instance,process)

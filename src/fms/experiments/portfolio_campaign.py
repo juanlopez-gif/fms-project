@@ -36,8 +36,14 @@ def installed_identity(wheel):
     package = Path(fms.__file__).resolve().parent
     manifest = package/'_build_manifest.json'
     with ZipFile(wheel) as archive:
-        if not manifest.is_file() or archive.read('fms/_build_manifest.json') != manifest.read_bytes():
+        names=archive.namelist()
+        if (len(names)!=len(set(names)) or not manifest.is_file()
+                or archive.read('fms/_build_manifest.json')!=manifest.read_bytes()):
             raise ValueError('the executing distribution must match the supplied frozen wheel')
+        modules={name.removeprefix('fms/'):hashlib.sha256(archive.read(name)).hexdigest()
+                 for name in names if name.startswith('fms/') and name.endswith('.py')}
+        if modules!=read(manifest)['files']:
+            raise ValueError('wheel module bytes differ from the installed build manifest')
         declared=read(manifest)['files']
         archived={name.removeprefix('fms/'):hashlib.sha256(archive.read(name)).hexdigest()
                   for name in archive.namelist() if name.startswith('fms/') and name.endswith('.py')}
@@ -171,6 +177,20 @@ def summarize(rows):
         limits='Conditional on these reserved maps; solver seeds and cold restarts are repeated measures of the same geometry.')
 
 
+def verify_attempt_outputs(folder, row, instance, process):
+    if process and sha(folder/'process.log') != process['log_sha256']:
+        raise ValueError('process log differs from its recorded hash')
+    if row is None:
+        return
+    if sha(folder/'final_plan.json') != row['final_plan_sha256']:
+        raise ValueError('final plan differs from its recorded hash')
+    if read(folder/'instance.json') != instance.model_dump(mode='json'):
+        raise ValueError('saved attempt inputs differ from the declared instance')
+    for point in row['curve']:
+        if sha(folder/point['plan'])!=point['sha256'] or sha(folder/point['bundle'])!=point['bundle_sha256']:
+            raise ValueError('stored incumbent or replay changed')
+
+
 def campaign(protocol_path,wheel,out,resume):
     protocol=read(protocol_path)
     identity=installed_identity(wheel)
@@ -199,24 +219,30 @@ def campaign(protocol_path,wheel,out,resume):
             launch=folder/'launch.json'
             result=folder/'worker.json'
             receipt=folder/'process.json'
-            if not launch.exists():
-                argv=[sys.executable,'-I','-m','fms.experiments.portfolio_campaign','--worker',str(launch)]
-                atomic_json(launch,dict(task=task,source=str(source),wheel=str(wheel),identity=identity,argv=argv))
+            argv=[sys.executable,'-I','-m','fms.experiments.portfolio_campaign','--worker',str(launch)]
+            request=dict(task=task,source=str(source),wheel=str(wheel),identity=identity,argv=argv)
+            if launch.exists():
+                prior=read(launch)
+                # A copied, self-contained campaign may have moved. Inputs and wheel are
+                # authenticated independently and the historical invocation is never re-run.
+                if prior.get('task')!=task or prior.get('identity')!=identity:
+                    raise ValueError('stored launch differs from the declared attempt')
+            else:
+                atomic_json(launch,request)
                 before=time.monotonic()
                 with (folder/'process.log').open('w') as log:
                     # The child inherits the campaign lock if the coordinator exits.
                     child=subprocess.run(argv,cwd=folder,stdout=log,stderr=subprocess.STDOUT,pass_fds=(lock.fileno(),))
                 atomic_json(receipt,dict(exit_code=child.returncode,wall_s=time.monotonic()-before,
                                          log_sha256=sha(folder/'process.log'),worker_sha256=sha(result) if result.exists() else None))
-            if result.exists():
-                row=read(result)
+            process=read(receipt) if receipt.exists() else None
+            row=read(result) if result.exists() else None
+            verify_attempt_outputs(folder,row,instance,process)
+            if row is not None:
                 if row['task']!=task or row['identity']!=identity or row['instance_hash']!=instance.content_hash():
                     raise ValueError('worker receipt identity differs')
                 if receipt.exists() and (read(receipt)['worker_sha256']!=sha(result) or read(receipt)['exit_code']!=0):
                     raise ValueError('worker result differs from recorded process outcome')
-                for point in row['curve']:
-                    if sha(folder/point['plan'])!=point['sha256'] or sha(folder/point['bundle'])!=point['bundle_sha256']:
-                        raise ValueError('stored incumbent or replay changed')
                 row['process']=read(receipt) if receipt.exists() else {'exit_code':None,'recovered_after_coordinator_interruption':True}
             else:
                 row=dict(task=task,identity=identity,instance_hash=instance.content_hash(),
