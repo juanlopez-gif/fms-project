@@ -319,7 +319,8 @@ def _legacy(search, solver, stage, allowance, iterations, graphs, **solver_optio
     before = len(search.history)
 
     def retain(plan):
-        search.evaluate(plan, stage, {})
+        with recoverable_solver_errors(enabled=False):
+            search.evaluate(plan, stage, {})
 
     result = _solver_stage(
         search, stage,

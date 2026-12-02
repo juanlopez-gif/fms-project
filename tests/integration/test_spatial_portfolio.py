@@ -131,12 +131,15 @@ def test_cli_without_incumbent_reports_native_solver_failure(tmp_path, monkeypat
     assert {row['stage'] for row in result['solver_failures']} == {'legacy_parallel', 'legacy_missions'}
 
 
-def test_exact_signature_outside_solver_is_not_recovered(blocked_problem, monkeypatch):
+@pytest.mark.parametrize('callback_uses_solver', [False, True])
+def test_exact_signature_outside_solver_is_not_recovered(blocked_problem, monkeypatch, callback_uses_solver):
     instance, saved = blocked_problem
     def delegate(*args, on_incumbent, **kwargs):
         on_incumbent(saved)
 
     def fail_checkpoint(plan):
+        if callback_uses_solver:
+            native_failure()
         raise IndexError(NATIVE_ERROR)
 
     monkeypatch.setattr(portfolio.parallel, 'solve', delegate)
