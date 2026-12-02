@@ -575,7 +575,80 @@ class Supervisor:
                 self._save(state, "resume_reconcile", {})
             return state
 
-    def _prepared_task(self, state, task_id, *, require_decision=False):
+    def _fixture_review(self, state, backend, role, task, context, current):
+        """The P10 lab reviews its just-executed fixture inside an outer execution task."""
+        from fms.orchestration.codex_backend import CodexBackend
+        from fms.orchestration.runtime_cycle import MAX_CALLS, stage_role, transition
+        if not isinstance(backend, CodexBackend) or not context.get("workspace"):
+            return False
+        workspace = Path(context["workspace"]).resolve()
+        folder = workspace.parent
+        path = folder / "cycle.json"
+        if not folder.is_relative_to(self.root / "artifacts") or not path.is_file():
+            return False
+        cycle = json.loads(path.read_bytes())
+        stage = cycle.get("stage")
+        if type(stage) is not int or stage not in range(1, MAX_CALLS, 2):
+            return False
+        expected_workspace = "review_fault" if stage == 1 else f"review_corrected_{stage//2}"
+        key = hashlib.sha256(f"{folder}:{stage}".encode()).hexdigest()[:32]
+        if (workspace.name != expected_workspace or role != stage_role(stage)
+                or context.get("invocation_key") != key or cycle.get("task_id") != task.task_id
+                or cycle.get("max_calls") != MAX_CALLS
+                or cycle.get("snapshot") != current or cycle.get("status") != "RUNNING"
+                or len(cycle.get("invocation_keys", [])) != stage or len(cycle.get("results", [])) != stage):
+            return False
+        previous_key = cycle["invocation_keys"][-1]
+        if previous_key != hashlib.sha256(f"{folder}:{stage-1}".encode()).hexdigest()[:32]:
+            return False
+        previous = state.get("invocations", {}).get(previous_key, {})
+        if (previous.get("kind") != "codex" or previous.get("role") != "executor"
+                or previous.get("task_id") != task.task_id or previous.get("status") != "finished"):
+            return False
+        self._verify_manifest([previous["result_path"]], {previous["result_path"]:previous["result_sha256"]})
+        result = json.loads(self._artifact(previous["result_path"]).read_bytes())
+        before = result.get("fixture_after")
+        after = snapshot(workspace)
+        if stage == 1:
+            fault = cycle.get("fault_injection", {})
+            if not fault.get("declared") or fault.get("source_before") != before or fault.get("source_after") != after:
+                return False
+        elif after != before:
+            return False
+        return (result == cycle["results"][-1] and result.get("provider") == "codex-cli-chatgpt"
+                and result.get("invocation_id") == previous_key
+                and result.get("snapshot") == current and transition(result, stage-1) == "review")
+
+    def _validate_invocation_role(self, state, record, task, role, backend, context):
+        current = snapshot(self.root)
+        self._reconcile_acceptance(state, current)
+        self._prerequisites(state, record)
+        if role in {"math_verifier", "simulation_verifier"}:
+            if not self._fixture_review(state, backend, role, task, context, current):
+                execution = record.get("execution")
+                if (record["status"] not in {"review", "changes_requested"} or not execution
+                        or execution.get("snapshot") != current):
+                    raise GateError("reviewer requires a current execution under review")
+                self._check_receipts(state, execution["commands"], current, execution["executor_session_id"])
+                self._verify_manifest(execution["artifacts"], record.get("execution_manifest"))
+                return
+        elif role == "final_auditor":
+            if task.phase_id != "P10" or record["status"] != "review":
+                raise GateError("final auditor requires a current P10 task under review")
+            self._validate_evidence(state, record, current)
+            from fms.orchestration.acceptance import registered_engineering
+            unmet = registered_engineering(self, state, current)
+            if unmet:
+                raise GateError("final auditor requires current engineering evidence: " + "; ".join(unmet))
+            return
+        elif role != "executor":
+            raise GateError("unsupported real invocation role")
+        if record["status"] not in {"ready", "running", "changes_requested", "failed_infrastructure"}:
+            raise GateError("task is not eligible for an executor invocation")
+        if any(other is not record and other["status"] == "running" for other in state["tasks"].values()):
+            raise GateError("another task has an active executor")
+
+    def _prepared_task(self, state, task_id, *, require_decision=False, role="executor", backend=None, context=None):
         if task_id not in state["tasks"]:
             raise GateError("unknown invocation task: " + str(task_id))
         record = state["tasks"][task_id]
@@ -588,6 +661,7 @@ class Supervisor:
             decision = Decision.model_validate(record["decision"])
             if decision.task_id != task_id or decision.decider_session_id == task.planner_session_id:
                 raise GateError("invalid invocation task decision")
+            self._validate_invocation_role(state, record, task, role, backend, context or {})
         self._budget_check(state)
         return task
 
@@ -638,7 +712,8 @@ class Supervisor:
                 raise GateError("uncertain or failed invocation: reconcile side effects; no automatic retry")
             try:
                 task = self._prepared_task(state, task_id,
-                                           require_decision=getattr(backend, "requires_decision", False))
+                                           require_decision=getattr(backend, "requires_decision", False),
+                                           role=role, backend=backend, context=context)
                 budget = Budget.model_validate(state["budget"])
                 paths = list(dict.fromkeys(inherited_paths() + [str(initialize_ledger(self.root, state))]))
                 allowance = min(budget.max_wall_time - (time.time()-state["started_at"]), requested_timeout)
