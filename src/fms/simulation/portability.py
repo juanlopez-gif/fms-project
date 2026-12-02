@@ -128,6 +128,10 @@ def export_run(receipt,out,*,instance=None):
 def expected_matrix(config):
     maps = [config.instance, *config.incompatible_instances]
     profiles = [p.name for p in config.profiles]
+    if len(set(profiles)) != len(profiles) or len(set(config.seeds)) != len(config.seeds) or any(seed < 0 for seed in config.seeds):
+        raise ValueError("profile names/seeds must be unique and seeds nonnegative")
+    if len({digest(case.profile) for case in config.profiles}) != len(config.profiles):
+        raise ValueError("profiles must differ")
     if len(set(maps)) != len(maps):
         raise ValueError('portability scenario paths must be distinct')
     matrix = config.expectations or ({p: {config.instance:'executable'} for p in profiles} if len(maps)==1 else {})
@@ -171,9 +175,6 @@ def compare(config,out,*,root=None,code_snapshot=None):
     config=PortabilityConfig.model_validate(config);root=Path(root or Path.cwd());out=Path(out)
     if out.exists() and any(out.iterdir()):raise ValueError('portability output must be empty; prior evidence is retained')
     out.mkdir(parents=True,exist_ok=True)
-    names=[p.name for p in config.profiles]
-    if len(set(names))!=len(names) or len(set(config.seeds))!=len(config.seeds) or any(s<0 for s in config.seeds):raise ValueError('profile names/seeds must be unique and seeds nonnegative')
-    if len({digest(p.profile) for p in config.profiles})!=len(config.profiles):raise ValueError('profiles must differ')
     matrix = expected_matrix(config)
     rows=[]
     for index,case in enumerate(config.profiles):

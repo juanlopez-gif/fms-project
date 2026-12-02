@@ -48,7 +48,10 @@ def package(tmp_path_factory):
         applied=apply_profile(base,profile);receipt=run(applied,dict(seed=13),max_seconds=5,code_snapshot=version)
         assert receipt['executable']
         path=f'artifacts/receipt{index}.json';write(root,path,receipt)
-        portable.append(dict(expected_compatible=True,assessment=dict(expectation='executable',observed='executable',verdict='matched',blocked_initial_vehicles=[]),profile=f'profile{index}',profile_data=profile,scenario='artifacts/scenario.json',seed=13,config_hash=digest(receipt['config']),instance_hash=applied.content_hash(),evidence=path,status=receipt['status'],executable=True,metrics=receipt['metrics']))
+        from fms.routing.graph import build_graph
+        graphs={v.id:build_graph(applied,v,use_cache=False) for v in applied.vehicles}
+        portable.append(dict(graph_keys={v:g['cache_key'] for v,g in graphs.items()},graph_statuses={v:g['status'] for v,g in graphs.items()},
+                             diagnostics=receipt.get('diagnostics',[]),expected_compatible=True,assessment=dict(expectation='executable',observed='executable',verdict='matched',blocked_initial_vehicles=[]),profile=f'profile{index}',profile_data=profile,scenario='artifacts/scenario.json',seed=13,config_hash=digest(receipt['config']),instance_hash=applied.content_hash(),evidence=path,status=receipt['status'],executable=True,metrics=receipt['metrics']))
     write(root,'artifacts/portability.json',dict(simulated=True,hardware_validated=False,rows=portable,status='SIMULATED_PORTABILITY_COMPLETED',
         config=dict(instance='artifacts/scenario.json',seeds=[13],profiles=[dict(name=r['profile'],profile=r['profile_data']) for r in portable]),scope='unit fixture; real local simulations'))
     write(root,'artifacts/runtime.json',dict(status='unit fixture, not provider proof'))
@@ -158,3 +161,22 @@ def test_scientific_config_and_evidence_reject_duplicate_keys(tmp_path,capsys):
     assert 'duplicate' in capsys.readouterr().out.lower()
     with pytest.raises(ValueError,match='(?i)duplicate'):
         _read(tmp_path,'config.json',{})
+
+
+@pytest.mark.parametrize('alteration', ['renamed_profile','repeated_seed','graph','diagnostic'])
+def test_report_requires_distinct_profiles_and_authentic_graphs(package,alteration):
+    root,version,config=package
+    report=json.loads((root/config['portability']).read_bytes())
+    if alteration=='renamed_profile':
+        report['config']['profiles'][1]['profile']=report['config']['profiles'][0]['profile']
+        report['rows'][1]=dict(report['rows'][0],profile=report['rows'][1]['profile'])
+    elif alteration=='repeated_seed':
+        report['config']['seeds']*=2
+    elif alteration=='graph':
+        report['rows'][0]['graph_keys']={}
+    else:
+        report['rows'][0]['diagnostics']=['CALENDAR']
+    filename='artifacts/portability-invalid-'+alteration+'.json'
+    write(root,filename,report)
+    with pytest.raises(ValueError,match='profiles must differ|seeds must be unique|graph identity|diagnostics differ'):
+        _portability(root,filename,version,{})

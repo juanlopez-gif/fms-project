@@ -69,6 +69,7 @@ def _portability(root,path,version,inputs):
     from fms.simulation.portability import PortabilityConfig, expected_matrix, assess_expectation, portability_verdict
     config = PortabilityConfig.model_validate(report['config'])
     matrix = expected_matrix(config)
+    graph_evidence = {}
     declared_profiles = {p.name:p.profile.model_dump(mode='json') for p in config.profiles}
     declared = {(name,path,seed) for name,paths in matrix.items() for path in paths for seed in config.seeds}
     profiles={};statuses=Counter();successes=Counter();identities=set()
@@ -82,6 +83,16 @@ def _portability(root,path,version,inputs):
         instance=apply_profile(load_instance(root/row['scenario']),row['profile_data'])
         # Bind the original scenario input as well as the profile-specific export.
         _read(root,row['scenario'],inputs,parse_json=False)
+        realization=instance.content_hash()
+        if realization not in graph_evidence:
+            from fms.routing.graph import build_graph
+            graphs={v.id:build_graph(instance,v,use_cache=False) for v in instance.vehicles}
+            graph_evidence[realization]=({v:g['cache_key'] for v,g in graphs.items()},
+                                         {v:g['status'] for v,g in graphs.items()})
+        if (row.get('graph_keys'),row.get('graph_statuses')) != graph_evidence[realization]:
+            raise ValueError('portability graph identity or outcome differs from its physical scenario')
+        if row.get('diagnostics') != receipt.get('diagnostics',[]):
+            raise ValueError('portability diagnostics differ from the executed receipt')
         if instance.content_hash()!=row['instance_hash'] or receipt['checkpoint']['instance_hash']!=row['instance_hash']:
             raise ValueError('portability instance identity differs')
         if receipt['checkpoint']['trace']['code_snapshot']!=version:
