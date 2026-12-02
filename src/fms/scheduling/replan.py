@@ -3,10 +3,15 @@ from copy import deepcopy
 from fms.validation.perturbations import verify_checkpoint,replay_prefix,check_adapter_history,check_observations
 
 
-def restore(instance,checkpoint,*,repair=False):
+def restore(instance,checkpoint,*,repair=False,max_events=None):
     from fms.simulation.controller import Controller
     report=verify_checkpoint(instance,checkpoint)
     if not report['valid']:raise ValueError('UNSUPPORTED_STATE: '+str(report['diagnostics']))
+    if max_events is not None:
+        from fms.simulation.engine import validate_event_budget
+        validate_event_budget(max_events)
+        if len(checkpoint['trace']['events']) > max_events:
+            raise ValueError('max_events is smaller than the immutable checkpoint event history')
     c=Controller(instance,checkpoint['config'],code_snapshot=checkpoint['trace']['code_snapshot'])
     c.engine=replay_prefix(instance,checkpoint['trace'],checkpoint['config'])
     c.hardware=check_adapter_history(checkpoint['commands'],checkpoint['acknowledgements'],checkpoint['trace'])
@@ -21,6 +26,8 @@ def restore(instance,checkpoint,*,repair=False):
     c._record_reconciliation(checkpoint)
     if type(repair) is not bool:raise ValueError('repair must be boolean')
     if repair and c.stopped:
+        if max_events is not None and len(c.engine.trace.events)+len(c.engine.state.active) > max_events:
+            return c
         c.finish_active()
         if c.stopped:
             failed=next(ack for ack in reversed(c.hardware.history()) if ack['status']=='failed')

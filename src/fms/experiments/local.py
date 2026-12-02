@@ -9,7 +9,7 @@ from math import dist, isfinite
 from pathlib import Path
 import time
 import ortools
-from fms.simulation.engine import Engine, Violation, ticks, loc
+from fms.simulation.engine import Engine, Violation, ticks, loc, validate_event_budget
 from fms.routing.graph import build_graph, endpoint_positions
 from fms.routing.reservations import ReservationTable, route, stationary
 from fms.routing.spatial_export import assemble
@@ -46,8 +46,7 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
              max_events=100000, admission='local', arms='local', controller=None):
     if isinstance(max_seconds,bool) or not isfinite(max_seconds) or max_seconds<0:
         raise ValueError('max_seconds must be finite and nonnegative')
-    if isinstance(max_events,bool) or not isinstance(max_events,int) or max_events<0:
-        raise ValueError('max_events must be a nonnegative integer')
+    validate_event_budget(max_events)
     if admission not in {'local','advance'} or arms not in {'local','coordinated'}:
         raise ValueError('unknown admission/arm policy')
     if code_snapshot is None:
@@ -249,6 +248,9 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
                     continue
                 progressed=True;break
             if progressed:continue
+            if controller is not None and controller.stopped:
+                status='SAFE_STOP'
+                break
             t=e.state.timestamp
             future=sorted({p['ready'] for p in e.state.pieces.values() if p['ready']>t}|{v['ready'] for v in e.state.vehicles.values() if v['ready']>t}|{w.end for m in instance.machines for w in m.calendar if w.end>t})
             if future and future[0]<=instance.horizon:
