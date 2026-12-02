@@ -51,6 +51,30 @@ def _coordinated_advance(search, graph_cache, deadline, jobs):
                                 wall_seconds=monotonic()-started, exploration=dict(observations)))
 
 
+def _compact_routes(search, graphs, deadline):
+    raw = search.incumbent.model_dump(mode='json')
+    observations = Counter()
+    started = monotonic()
+    for excess, row in portfolio_routes.compressible_legs(search.instance, raw)[:16]:
+        if monotonic() >= deadline:
+            break
+        improved = False
+        for delay in (0, int(excess)):
+            until = min(deadline, monotonic()+0.35)
+            for data in portfolio_routes.alternate_leg(search.instance, raw, row, until, graphs, observations,
+                                                      compact=True, delay=delay):
+                tested = search.to_plan(data)
+                evidence = {'routed_leg': row['id'], 'routed_vehicle': row['vehicle_id'], 'delay_ticks': delay}
+                if search.evaluate(tested, 'compact_route_envelope', evidence):
+                    raw = tested.model_dump(mode='json')
+                    improved = True
+                    break
+            if improved:
+                break
+    search.attempts.append(dict(stage='route_envelope_neighborhood', status='SAMPLED', retained=False,
+                                wall_seconds=monotonic()-started, exploration=dict(observations)))
+
+
 def _swap_complete_jobs(patterns, order, job_pair):
     left, right = job_pair
     owners = {job: [index for index, chain in enumerate(order)
@@ -231,6 +255,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
         previous = len(search.history)
         late = _late_jobs(search.incumbent)
         if policy not in {'fixed_timing', 'no_routes'}:
+            _compact_routes(search, route_templates.graphs, monotonic()+min(search.available()*0.15, 4.0))
             observed = list(dict.fromkeys((late[0], late[iteration % len(late)])))
             _coordinated_advance(search, route_templates.graphs, monotonic()+min(search.available()*0.25, 6.0), observed)
         raw = search.incumbent.model_dump(mode='json')

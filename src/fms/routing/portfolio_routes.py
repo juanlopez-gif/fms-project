@@ -117,11 +117,11 @@ def conflict_legs(instance, proposal, moved):
 
 
 def _replace(instance, proposal, row, path):
-    end = path[-1]['end']
+    start, end = path[0]['start'], path[-1]['end']
     link = _link(row)
-    events = [{**other, 'end': end} if other['id'] == row['id'] else other
+    events = [{**other, 'start': start, 'end': end} if other['id'] == row['id'] else other
               for other in proposal['vehicle_timeline']]
-    actions = [{**action, 'end': end} if action['id'] == row['action_id'] else action
+    actions = [{**action, 'start': start, 'end': end} if action['id'] == row['action_id'] else action
                for action in proposal['actions']]
     segments = [segment for segment in proposal['trajectories'] if segment['action_id'] != link]
     segments.extend(path)
@@ -129,7 +129,7 @@ def _replace(instance, proposal, row, path):
                                   'trajectories': segments})
 
 
-def _via_points(instance, vehicle, first, last, start, limit, table, deadline, observations):
+def _via_points(instance, vehicle, first, last, start, limit, hold_until, table, deadline, observations):
     """Test direct and local free-space shortcuts using exact tick durations."""
     a, b = first['start_position'], last['end_position']
     step = instance.spatial_config.resolution / 2
@@ -162,14 +162,15 @@ def _via_points(instance, vehicle, first, last, start, limit, table, deadline, o
         observations['polylines_checked'] += 1
         if not all(segment_free(instance, vehicle, s['start_position'], s['end_position']) for s in path):
             continue
-        if not table.clear(path + [stationary(vehicle.id, b, last['end_yaw'], now, limit, loaded=first['loaded'])]):
+        if not table.clear(path + [stationary(vehicle.id, b, last['end_yaw'], now, hold_until,
+                                              loaded=first['loaded'])]):
             continue
         options.append((now, waypoint, path))
     options.sort(key=lambda option: (option[0], option[1]))
     return [path for _, _, path in options[:3]]
 
 
-def alternate_leg(instance, proposal, row, deadline, graphs, observations):
+def alternate_leg(instance, proposal, row, deadline, graphs, observations, *, compact=False, delay=0):
     """Both graph search and shortcuts check other vehicles, including future holds."""
     vid, link = row['vehicle_id'], _link(row)
     vehicle = next(v for v in instance.vehicles if v.id == vid)
@@ -178,12 +179,15 @@ def alternate_leg(instance, proposal, row, deadline, graphs, observations):
         return
     events = [event for event in proposal['vehicle_timeline'] if event['vehicle_id'] == vid and event['type'] != 'WAIT']
     ordinal = next(i for i, event in enumerate(events) if event['id'] == row['id'])
-    limit = events[ordinal+1]['start'] if ordinal+1 < len(events) else instance.horizon
+    hold_until = events[ordinal+1]['start'] if ordinal+1 < len(events) else instance.horizon
+    limit = min(row['end'], hold_until) if compact else hold_until
+    departure = row['start'] + delay
     first, last = path[0], path[-1]
     table = ReservationTable(instance, [s for s in proposal['trajectories'] if s['vehicle_id'] != vid])
     if vehicle.profile.motion == 'holonomic' and first['start_yaw'] == last['end_yaw']:
         motion = {**first, 'type': row['type']}
-        for variant in _via_points(instance, vehicle, motion, last, row['start'], limit, table, deadline, observations):
+        for variant in _via_points(instance, vehicle, motion, last, departure, limit, hold_until,
+                                   table, deadline, observations):
             candidate = _replace(instance, proposal, row, variant)
             if candidate is not None:
                 yield candidate
@@ -196,12 +200,34 @@ def alternate_leg(instance, proposal, row, deadline, graphs, observations):
         graphs[vid] = graph
     observations['route_searches'] += 1
     result = route(instance, vehicle, _ref(row['origin']), _ref(row['destination']), reservations=table,
-                   start_time=row['start'], start_yaw=first['start_yaw'], end_yaw=last['end_yaw'],
+                   start_time=departure, start_yaw=first['start_yaw'], end_yaw=last['end_yaw'],
                    loaded=row['loaded'], action_id=link, job_id=first['job_id'], graph=graphs[vid],
-                   latest_arrival=limit, hold_until=limit,
+                   latest_arrival=limit, hold_until=hold_until,
                    max_seconds=min(0.35, max(0.0, deadline-monotonic())))
     observations['route_' + result['status']] += 1
     if result['status'] == 'FOUND' and result['segments'] and result['segments'] != path:
         candidate = _replace(instance, proposal, row, result['segments'])
         if candidate is not None:
             yield candidate
+
+
+def compressible_legs(instance, raw):
+    """Rank route envelopes by excess motion above exact direct travel ticks."""
+    vehicles = {v.id: v for v in instance.vehicles}
+    paths = defaultdict(list)
+    for segment in raw['trajectories']:
+        paths[segment['action_id']].append(segment)
+    ranked = []
+    for row in raw['vehicle_timeline']:
+        if row['type'] not in {'MOVE', 'EMPTY_MOVE'}:
+            continue
+        path = paths[_link(row)]
+        vehicle = vehicles[row['vehicle_id']]
+        if not path or vehicle.profile.motion != 'holonomic':
+            continue
+        motion = sum(s['end']-s['start'] for s in path if s['type'] in {'MOVE', 'EMPTY_MOVE', 'TURN'})
+        distance_ticks = travel_ticks(path[0]['start_position'], path[-1]['end_position'],
+                                      vehicle.profile.speed, instance.time_unit.seconds_per_tick)
+        if motion > distance_ticks:
+            ranked.append((motion-distance_ticks, row))
+    return sorted(ranked, key=lambda pair: (-pair[0], pair[1]['start'], pair[1]['id']))
