@@ -227,9 +227,9 @@ def main(argv=None):
                 result=run(instance,config,max_seconds=args.routing_seconds,max_events=args.max_events,code_snapshot=snapshot(args.root.resolve()),checkpoint=checkpoint,repair=args.repair)
                 if checkpoint is None:
                     nominal=run(instance,{},max_seconds=args.routing_seconds,max_events=args.max_events,code_snapshot=snapshot(args.root.resolve()))
-                    export_run(nominal,args.out/'nominal')
+                    export_run(nominal,args.out/'nominal',instance=instance)
                     result['nominal_comparison']=dict(nominal_status=nominal['status'],actual_status=result['status'],nominal_metrics=nominal.get('metrics'),actual_metrics=result.get('metrics'))
-                export_run(result,args.out)
+                export_run(result,args.out,instance=instance)
                 print(json.dumps(dict(status=result['status'],executable=result.get('executable',False),out=str(args.out)),indent=2))
                 return 0 if result.get('executable') else 4
             if args.mode == "replay" and args.plan is None: raise ValueError("replay requires --plan")

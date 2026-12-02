@@ -9,6 +9,7 @@ import zlib
 import pytest
 from fms.domain.schemas import load_instance
 from fms.visualization.spatial import export_spatial, html, png_snapshot, pose_at, state_at
+from fms.visualization.timeline import playback_window
 
 
 @pytest.fixture
@@ -169,6 +170,61 @@ def test_export_paths_gantt_and_invalid_timestamp(tmp_path,evidence):
     assert 'Temporal replay' in Path(paths['gantt']).read_text()
     with pytest.raises(ValueError,match='timestamp'):
         png_snapshot(*evidence,timestamp=11)
+
+
+def test_early_parking_uses_physical_finish_within_a_long_terminal_reservation(tmp_path, evidence):
+    instance, trajectories, trace, report = evidence
+    instance['time_unit']['seconds_per_tick'] = 0.25
+    instance['jobs'][0]['release'] = 0.25
+    delivery = dict(id='delivery', job_id='j1', vehicle_id='v1', type='D_sink', start=3, end=5)
+    parking = dict(id='timeline/parking', vehicle_id='v1', type='EMPTY_MOVE', start=5, end=10,
+                   resources=[dict(id='v1', kind='vehicle')])
+    trace.update(status='COMPLETED', events=[
+        dict(type='END', timestamp=action['end'], action=action) for action in (delivery, parking)
+    ])
+    trace['snapshots'].append(dict(trace['snapshots'][-1], timestamp=10))
+    wait, move, tail = trajectories['segments']
+    tail = dict(tail, start=7, action_id=parking['id'])
+    trajectories['segments'] = [
+        wait,
+        dict(wait, start=5, end=6, action_id=parking['id']),
+        dict(move, start=6, end=7, action_id=parking['id']),
+        tail,
+    ]
+    report.update(status='SPATIOTEMPORAL_VALIDATED', executable=True)
+
+    window = playback_window(*evidence)
+    assert window == dict(horizon=10, makespan=5, operational_end=7, last_state=10, visual_end=7,
+                          complete=True, full_horizon_available=True)
+    paths = export_spatial(*evidence, tmp_path)
+    svg = Path(paths['gantt']).read_text()
+    assert 'data-end-tick="7"' in svg and '7 ticks · 1.75 s simulados' in svg
+    assert 'WAIT [5,6)' in svg and 'WAIT [7,10)' not in svg
+    assert 'EMPTY_MOVE [6,7)' in svg and 'Liberación · 1 ticks' in svg
+    page = Path(paths['html']).read_text()
+    payload = json.loads(page.split('<script id="fms-data" type="application/json">')[1].split('</script>')[0])
+    assert payload['trajectories'] == trajectories and payload['trace'] == trace
+    assert svg in page and 'WAIT [7,10)' in page
+
+
+def test_empty_completed_window_and_failed_prefix(tmp_path, evidence):
+    instance, trajectories, trace, report = evidence
+    failed = playback_window(*evidence)
+    assert failed['visual_end'] == 6
+    assert failed['operational_end'] is None and not failed['full_horizon_available']
+
+    instance['jobs'] = []
+    for snapshot in [trace['initial_state'], *trace['snapshots']]:
+        snapshot['pieces'] = {}
+    trace['snapshots'] = [dict(trace['initial_state'], timestamp=10)]
+    trace['status'] = 'COMPLETED'
+    wait = trajectories['segments'][0]
+    trajectories['segments'] = [dict(wait, end=10)]
+    report.update(status='SPATIOTEMPORAL_VALIDATED', executable=True)
+    assert playback_window(*evidence)['visual_end'] == 0
+    paths = export_spatial(*evidence, tmp_path)
+    svg = Path(paths['gantt']).read_text()
+    assert 'data-end-tick="0"' in svg and 'WAIT' not in svg
 
 
 def test_transfer_piece_is_drawn_at_active_arm(evidence):
