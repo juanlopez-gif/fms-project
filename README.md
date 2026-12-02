@@ -220,6 +220,21 @@ demo files declare spatial-decomposed, so the contract command
 full coordinated pipeline. An explicit `--profile` overrides the instance field;
 no filename or example size controls profile selection.
 
+`certify-missions` uses the ordered mission bound by default. Use
+`--bound-profile closed-docks` to also enforce one tick of separation between
+successive loads or successive unloads at the same dock.
+
+```bash
+fms certify-missions --instance instances/tiny/p6_joint.json --plan artifacts/p6/reference/plan.json --bound-profile closed-docks --solver-seconds 2 --out artifacts/p6/reference/dock-certificate.json
+```
+
+The additional bound concerns makespan in the exact ordered-mission scope with
+exact service endpoint poses and strictly separated closed vehicle disks.
+Comparison replays the plan and verifies these conditions in rational arithmetic.
+A plan that passes replay but fails the exact witness receives `scope_unverified`
+without a gap. The bound keeps vehicle orders, modes and routes free and leaves
+the released plan and nominal layout evaluation unchanged.
+
 ## P7: finite layout optimization
 
 ```bash

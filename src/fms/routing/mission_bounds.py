@@ -161,6 +161,13 @@ def ordered_mission_bound(
     allowance. Set baseline_seconds=0 to measure the ordered stage alone.
     Production assignments and vehicle order remain free throughout.
     """
+    return _ordered_mission_bound(instance, root=root, max_seconds=max_seconds,
+                                  baseline_seconds=baseline_seconds, code_snapshot=code_snapshot,
+                                  warm_start=warm_start)
+
+
+def _ordered_mission_bound(instance, *, root, max_seconds, baseline_seconds, code_snapshot,
+                           warm_start, add_constraints=None):
     started = perf_counter()
     code = code_snapshot if code_snapshot is not None else snapshot(root or Path.cwd())
     limit = instance.solver_config.max_time_seconds
@@ -187,7 +194,10 @@ def ordered_mission_bound(
     def extend(instance, built):
         if floor:
             built.model.add(built.makespan >= floor)
-        return _add_ordered_missions(instance, built, hint_plan=hint_plan)
+        components = _add_ordered_missions(instance, built, hint_plan=hint_plan)
+        if add_constraints is not None:
+            components.update(add_constraints(instance, built))
+        return components
 
     hint_plan = raw(warm_start)
     if hint_plan is not None and (elapsed_budget == 0 or not verify_bundle(instance, hint_plan)["report"]["executable"]):
@@ -266,7 +276,11 @@ def _exact_paths(instance, segments):
 
 
 def _position_at(chain, ends, tick):
-    start, end, origin, dest = chain[bisect_left(ends, tick)]
+    return _position_on_segment(chain[bisect_left(ends, tick)], tick)
+
+
+def _position_on_segment(segment, tick):
+    start, end, origin, dest = segment
     fraction = (tick - start) / (end - start)
     return tuple(a + fraction * (b - a) for a, b in zip(origin, dest))
 
@@ -339,20 +353,25 @@ def exact_mission_witness(instance: Instance, plan) -> dict:
 
 def gap_against_exact_mission_plan(instance: Instance, bound: dict, plan) -> dict:
     """Replay the nominal plan and check membership before forming a gap."""
-    base._check_bound_identity(instance, bound, SCOPE, PROOF_VERSION)
+    return _compare_witness(instance, bound, plan, scope=SCOPE, proof_version=PROOF_VERSION,
+                            name="exact_mission_witness", check=exact_mission_witness)
+
+
+def _compare_witness(instance, bound, plan, *, scope, proof_version, name, check):
+    base._check_bound_identity(instance, bound, scope, proof_version)
     plan = raw(plan)
     replay = verify_bundle(instance, plan)
     if not replay["report"]["executable"]:
-        return {"status": "invalid_incumbent", "scope": SCOPE, "gap": None, "gap_ticks": None,
+        return {"status": "invalid_incumbent", "scope": scope, "gap": None, "gap_ticks": None,
                 "lower_bound_ticks": None, "diagnostics": replay["report"]["diagnostics"]}
-    witness = exact_mission_witness(instance, plan)
+    witness = check(instance, plan)
     if not witness["valid"]:
-        return {"status": "scope_unverified", "scope": SCOPE, "gap": None, "gap_ticks": None,
-                "lower_bound_ticks": None, "exact_mission_witness": witness}
+        return {"status": "scope_unverified", "scope": scope, "gap": None, "gap_ticks": None,
+                "lower_bound_ticks": None, name: witness}
     objective = max(action["end"] for action in plan["actions"] if action["type"] == "D_sink")
     if objective != plan["objective"]:
         raise ValueError("makespan disagrees with final unloading")
-    result = base._gap_against_makespan(instance, bound, objective, SCOPE, PROOF_VERSION)
-    result["exact_mission_witness"] = witness
+    result = base._gap_against_makespan(instance, bound, objective, scope, proof_version)
+    result[name] = witness
     result["nominal_replay_trace_hash"] = replay["report"]["trace_hash"]
     return result
