@@ -143,14 +143,11 @@ def main(argv=None):
             result = {"valid": True, "instance_id": instance.instance_id, "instance_hash": instance.content_hash(),
                       "scope": "schema_only; physical feasibility not certified"}
         elif args.command == "route":
-            from fms.routing.pathfinding import route, endpoint_pose
+            from fms.routing.pathfinding import route
             instance = load_instance(args.instance)
             vehicle = next((v for v in instance.vehicles if v.id == args.vehicle), None)
             if vehicle is None: raise ValueError("unknown vehicle")
-            start_yaw, _ = endpoint_pose(instance, vehicle, args.origin)
-            end_yaw, tolerance = endpoint_pose(instance, vehicle, args.destination)
-            result = route(instance, vehicle, args.origin, args.destination,
-                           start_yaw=start_yaw, end_yaw=end_yaw, end_yaw_tolerance=tolerance)
+            result = route(instance, vehicle, args.origin, args.destination)
             atomic_json(args.out, result)
             print(json.dumps(result, indent=2))
             return 0 if result['status'] == 'FOUND' else 4

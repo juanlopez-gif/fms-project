@@ -80,6 +80,11 @@ def test_route_resolves_destination_pose(kind,rate,tolerance,expected,tmp_path):
              kind+':'+destination['id'],'--vehicle','AMR0','--out',str(out)])
     route=json.loads(out.read_text())
     assert route['status']==expected and rc==(0 if expected=='FOUND' else 4)
+    from fms.routing.pathfinding import route as route_api
+    checked=Instance.model_validate(raw)
+    individual=route_api(checked,checked.vehicles[0],'initial:AMR0',kind+':'+destination['id'])
+    assert individual['status']==expected and individual['segments']==route['segments']
+
     if expected=='FOUND':
         segments=route['segments']
         assert segments[-1]['end_position']==destination['position']
@@ -226,3 +231,12 @@ def test_ordered_pair_tags_cannot_bypass_mapping_validation(tag):
     from fms.domain.structured_input import load_mapping_document
     with pytest.raises(ValueError,match='budget|YAML'):
         load_mapping_document(f'budget: {tag} [{{solver: 1}}, {{solver: 2}}]', 'yaml')
+
+
+def test_wrapped_quarter_turn_uses_one_physical_duration_convention():
+    from fms.routing.pathfinding import angle_delta
+    from fms.validation.yaw import shortest_signed_arc
+    from fms.domain.units import turn_ticks
+    for a,b in ((3*math.pi/4,-3*math.pi/4),(-3*math.pi/4,3*math.pi/4),(0.1,0.1)):
+        assert angle_delta(a,b)==shortest_signed_arc(a,b)
+        assert turn_ticks(abs(angle_delta(a,b)),1,1)==turn_ticks(abs(shortest_signed_arc(a,b)),1,1)
