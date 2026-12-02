@@ -250,51 +250,24 @@ def _validate_experiments(s,state,m,current):
             if row.get("code_snapshot")!=current or row.get("evaluation_partition")!="evaluation":raise ValueError("experiment row stale/not held out")
             if not row["executable"] and any(row.get(k) is not None for k in ["objective","movement","metrics"]):raise ValueError("failed experiment has cost")
         _paired_realizations(rows)
-        for relative,digest_value in data["artifacts"].items():
-            artifact=path.parent/relative
-            if not artifact.resolve().is_relative_to(s.root) or sha(artifact)!=digest_value:raise ValueError("experiment artifact changed")
+        from fms.experiments.campaign import validate_campaign
         analysis=read(s._artifact(campaign["analysis"]))
         if analysis.get("code_snapshot")!=current:raise ValueError("experiment analysis stale")
+        validate_campaign(s.root,campaign,data,rows,analysis,current,{})
     if not {"spatial-reference","spatial-decomposed"}<=profiles or not {"A","B","C","C_fixed_parking","local_advance","local_coordinated_arms"}<=methods:
         raise ValueError("reference/scale or fixed-resource ablation coverage absent")
 
 
 def _validate_portability(s,state,m,current):
-    from fms.domain.schemas import Instance,load_instance
-    from fms.validation.perturbations import verify_execution
-    from fms.simulation.portability import apply_profile
-    from fms.routing.graph import build_graph
-    from fms.routing.geometry import segment_free
+    from fms.experiments.report import _portability
     entry=m["portability"]
-    for ident in entry["receipt_ids"]:_receipt(s,state,ident,current)
-    data=read(s._artifact(entry["report"]))
-    if data.get("status")!="SIMULATED_PORTABILITY_COMPLETED" or data.get("simulated") is not True or data.get("hardware_validated") is not False:raise ValueError("simulated portability incomplete")
-    rows=data["rows"];profiles={r["profile"] for r in rows};successes=set();negatives=0
-    if len(profiles)<2:raise ValueError("two profiles missing")
-    config=data["config"]
-    expected={(p["name"],scenario,seed) for p in config["profiles"] for scenario in [config["instance"]]+config["incompatible_instances"] for seed in config["seeds"]}
-    actual=[(r["profile"],r["scenario"],r["seed"]) for r in rows]
-    if len(actual)!=len(set(actual)) or set(actual)!=expected:raise ValueError("portability planned coverage differs")
-    for row in rows:
-        evidence_path=Path(row["evidence"])
-        if evidence_path.is_absolute():evidence_path=evidence_path.resolve().relative_to(s.root)
-        evidence=read(s._artifact(str(evidence_path)))
-        instance=apply_profile(load_instance(s.root/row["scenario"]),row["profile_data"])
-        if row["instance_hash"]!=instance.content_hash():raise ValueError("portability instance identity differs")
-        if row["executable"]:
-            bundle=evidence["bundle"]
-            if not evidence["executable"] or bundle["plan"]["code_snapshot"]!=current or Instance.model_validate(bundle["instance"]).content_hash()!=instance.content_hash():raise ValueError("successful profile stale/different")
-            check=verify_execution(instance,bundle)
-            if not check.get("valid"):raise ValueError("portability independent replay failed")
-            successes.add(row["profile"])
-        else:
-            if evidence.get("executable") or any(evidence.get(k) is not None for k in ["objective","movement","metrics"]):raise ValueError("negative portability has successful cost")
-            if not evidence.get("diagnostics"):raise ValueError("negative portability has no reason")
-            # Graph failures are independently reproducible incompatibility evidence;
-            # other timeout outcomes remain negative, not infeasibility certificates.
-            graphs=[build_graph(instance,v,use_cache=False) for v in instance.vehicles]
-            if any(g["status"]!="OK" for g in graphs) or any(not segment_free(instance,v,v.initial_position,v.initial_position) for v in instance.vehicles):negatives+=1
-    if successes!=profiles or not negatives:raise ValueError("two successful profiles and genuine incompatible geometry required")
+    for ident in entry["receipt_ids"]:
+        _receipt(s,state,ident,current)
+    path=s._artifact(entry["report"])
+    result=_portability(s.root,path.relative_to(s.root),current,{})
+    if (set(result['successful_by_profile']) != set(result['profiles'])
+            or not result['status_counts'].get('SAFE_STOP_FAILED')):
+        raise ValueError("two successful profiles and genuine incompatible geometry required")
 
 
 def _validate_closures(s,state,m,current,nodes,engineering=False):

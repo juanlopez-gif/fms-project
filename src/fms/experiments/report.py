@@ -105,9 +105,11 @@ def _portability(root,path,version,inputs):
         if row['status']!=receipt['status'] or row['executable']!=receipt.get('executable',False):
             raise ValueError('portability row differs from its executed receipt')
         if row['executable']:
-            if not verify_execution(instance,receipt['bundle'])['executable']:
-                raise ValueError('portability success cannot be independently reproduced')
             bundle=receipt['bundle']
+            if Instance.model_validate(bundle['instance']).content_hash()!=instance.content_hash() or bundle['plan']['code_snapshot']!=version:
+                raise ValueError('portability success belongs to another build or physical scenario')
+            if not verify_execution(instance,bundle)['executable']:
+                raise ValueError('portability success cannot be independently reproduced')
             if bundle.get('config_hash')!=digest(expected_config) or bundle.get('config')!=expected_data:
                 raise ValueError('portability bundle configuration differs from its trial')
             observed=trace_metrics(bundle['trace'],bundle['trajectories'])
@@ -117,7 +119,7 @@ def _portability(root,path,version,inputs):
                     or any(supplied[k]!=v for k,v in observed.items() if k in supplied)):
                 raise ValueError('portability metrics differ from the verified execution')
             successes[row['profile']]+=1
-        elif receipt['objective'] is not None or receipt['movement'] is not None or row['metrics'] is not None:
+        elif any(receipt.get(k) is not None for k in ('objective','movement','metrics')) or row['metrics'] is not None:
             raise ValueError('failed portability attempt cannot have numerical success costs')
         expectation=matrix[row['profile']][row['scenario']]
         assessed=assess_expectation(instance,receipt,expectation)

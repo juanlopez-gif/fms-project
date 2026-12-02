@@ -180,3 +180,16 @@ def test_report_requires_distinct_profiles_and_authentic_graphs(package,alterati
     write(root,filename,report)
     with pytest.raises(ValueError,match='profiles must differ|seeds must be unique|graph identity|diagnostics differ'):
         _portability(root,filename,version,{})
+
+
+def test_engineering_gate_checks_each_predeclared_expectation(package):
+    from fms.orchestration.acceptance import _validate_portability
+    from fms.orchestration.supervisor import Supervisor
+    root,version,config=package
+    report=json.loads((root/config['portability']).read_bytes())
+    report['config']['expectations']={case['name']:{report['config']['instance']:'initial_geometry_rejection'}
+                                      for case in report['config']['profiles']}
+    name='artifacts/portability-wrong-engineering-expectation.json'
+    write(root,name,report)
+    with pytest.raises(ValueError,match='expectation|assess'):
+        _validate_portability(Supervisor(root),{},dict(portability=dict(receipt_ids=[],report=name)),version)
