@@ -190,15 +190,15 @@ def load_mapping_document(text: str, fmt: str):
     raise ValueError(f"Unsupported document format {fmt!r}")
 
 
-def read_document(path, *, label):
+def read_document(path, *, label, fmt=None):
     """Include the source filename while retaining JSON decoder positions."""
     source = Path(path)
     suffix = source.suffix.lower()
-    if suffix not in {".json", ".yaml", ".yml"}:
+    if fmt is None and suffix not in {".json", ".yaml", ".yml"}:
         raise ValueError(f"unsupported {label} format: use .json, .yaml or .yml")
     try:
         return load_mapping_document(source.read_text(encoding="utf-8"),
-                                     "json" if suffix == ".json" else "yaml")
+                                     fmt or ("json" if suffix == ".json" else "yaml"))
     except json.JSONDecodeError as exc:
         raise json.JSONDecodeError(f"{source}: {exc.msg}", exc.doc, exc.pos) from exc
     except ValueError as exc:

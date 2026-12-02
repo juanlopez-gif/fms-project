@@ -7,6 +7,7 @@ import sys
 import yaml
 from pydantic import ValidationError
 from fms.domain.schemas import Instance, load_instance
+from fms.domain.structured_input import load_mapping_document, read_document
 from fms.domain.solution import Solution
 from fms.domain.handling_solution import HandlingSolution
 from fms.domain.fleet_solution import FleetSolution
@@ -28,7 +29,12 @@ def _object(value, label):
 
 
 def _read_object(path, label):
-    return _object(json.loads(path.read_text()), label)
+    return _object(read_document(path, label=label, fmt='json'), label)
+
+
+def _config_file(path, label):
+    fmt = 'json' if path.suffix.lower()=='.json' else 'yaml'
+    return read_document(path, label=label, fmt=fmt)
 
 
 def main(argv=None):
@@ -127,7 +133,16 @@ def main(argv=None):
         elif args.command == "analyze-benchmark":
             from fms.experiments.analysis import export_analysis
             text = args.rows.read_text()
-            rows = json.loads(text) if args.rows.suffix == ".json" else [json.loads(line) for line in text.splitlines() if line.strip()]
+            if args.rows.suffix == ".json":
+                rows = read_document(args.rows, label='experiment rows', fmt='json')
+            else:
+                rows = []
+                for number, line in enumerate(text.splitlines(),1):
+                    if line.strip():
+                        try:
+                            rows.append(load_mapping_document(line,'json'))
+                        except ValueError as error:
+                            raise ValueError(f'{args.rows}, row {number}: {error}') from error
             if type(rows) is not list:raise ValueError('benchmark rows must be a JSON array')
             export_analysis(rows, args.out, baseline=args.baseline, bootstrap_seed=args.bootstrap_seed, bootstrap_samples=args.bootstrap_samples)
             print(json.dumps(dict(artifacts=str(args.out), solver_invoked=False)))
@@ -173,12 +188,12 @@ def main(argv=None):
             perturbation_path=args.trace if args.trace.name=='perturbation_bundle.json' else args.trace.parent/'perturbation_bundle.json'
             if perturbation_path.exists():
                 from fms.validation.perturbations import verify_execution
-                bundle=json.loads(perturbation_path.read_text())
+                bundle=_read_object(perturbation_path, 'perturbation bundle')
                 if type(bundle) is not dict or type(bundle.get('instance')) is not dict:raise ValueError('perturbation visualization requires a bundle and instance object')
                 instance=Instance.model_validate(bundle['instance'])
                 report=verify_execution(instance,bundle)
                 if not report['executable']:raise ValueError('perturbed visualization requires a passing independent history check')
-                if args.trace.name!='perturbation_bundle.json' and json.loads(args.trace.read_text())!=bundle['trace']:raise ValueError('trace differs from perturbation bundle')
+                if args.trace.name!='perturbation_bundle.json' and _read_object(args.trace, 'trace')!=bundle['trace']:raise ValueError('trace differs from perturbation bundle')
                 paths=export_spatial(instance,bundle['trajectories'],bundle['trace'],report,outdir)
                 if args.out.suffix=='.html':args.out.write_text(Path(paths['html']).read_text())
                 print(json.dumps(dict(artifacts=paths,executable=True),indent=2));return 0
@@ -187,7 +202,7 @@ def main(argv=None):
             bundle = _read_object(bundle_path, 'spatial bundle')
             for field in ('instance','plan','trace','trajectories','report'):
                 _object(bundle.get(field), 'spatial bundle '+field)
-            if args.trace.name != 'spatial_bundle.json' and json.loads(args.trace.read_text()) != bundle['trace']:
+            if args.trace.name != 'spatial_bundle.json' and _read_object(args.trace, 'trace') != bundle['trace']:
                 raise ValueError("trace differs from spatial bundle")
             from fms.simulation.spatial_replay import validate_bundle
             if bundle['plan'].get('model_profile') == 'FLEET_SPATIAL':
@@ -201,12 +216,12 @@ def main(argv=None):
             result = dict(artifacts=paths, executable=bundle['report']['executable'])
         elif args.command == 'portability':
             from fms.simulation.portability import compare
-            result=compare(yaml.safe_load(args.config.read_text()),args.out,root=args.root,code_snapshot=build_snapshot())
+            result=compare(_config_file(args.config, 'configuration'),args.out,root=args.root,code_snapshot=build_snapshot())
             print(json.dumps(result,indent=2))
             return 0 if result['status']=='SIMULATED_PORTABILITY_COMPLETED' else 4
         elif args.command == 'verify-perturbation':
             from fms.validation.perturbations import verify_execution
-            bundle=json.loads(args.bundle.read_text())
+            bundle=_read_object(args.bundle, 'bundle')
             if type(bundle) is not dict:raise ValueError('perturbation bundle must be a JSON object')
             if type(bundle.get('instance')) is not dict:raise ValueError('perturbation bundle requires an instance object')
             result=verify_execution(Instance.model_validate(bundle['instance']),bundle)
@@ -224,9 +239,9 @@ def main(argv=None):
                 if args.checkpoint and args.perturbations:raise ValueError('checkpoint contains its immutable perturbation scenario')
                 from fms.simulation.controller import run
                 from fms.simulation.portability import export_run
-                config=yaml.safe_load(args.perturbations.read_text()) if args.perturbations else {}
+                config=_config_file(args.perturbations, 'perturbations') if args.perturbations else {}
                 if type(config) is not dict:raise ValueError('perturbations must be a configuration object')
-                checkpoint=json.loads(args.checkpoint.read_text()) if args.checkpoint else None
+                checkpoint=_read_object(args.checkpoint, 'checkpoint') if args.checkpoint else None
                 if args.checkpoint and type(checkpoint) is not dict:raise ValueError('checkpoint must be a JSON object')
                 output = claim_output(args.out)
                 options = dict(max_seconds=args.routing_seconds, max_events=args.max_events,
@@ -416,7 +431,7 @@ def main(argv=None):
                 atomic_json(args.out / f"{model.__name__}.v1.json", model.model_json_schema())
             result = {"schemas": str(args.out), "schema_version": "1"}
         elif args.command == "orchestrate":
-            budget = Budget.model_validate(yaml.safe_load(args.config.read_text()))
+            budget = Budget.model_validate(_config_file(args.config, 'configuration'))
             supervisor = Supervisor(args.root, budget)
             supervisor.initialize()
             if args.runtime_cycle:

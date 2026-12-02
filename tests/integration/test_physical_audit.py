@@ -240,3 +240,18 @@ def test_wrapped_quarter_turn_uses_one_physical_duration_convention():
     for a,b in ((3*math.pi/4,-3*math.pi/4),(-3*math.pi/4,3*math.pi/4),(0.1,0.1)):
         assert angle_delta(a,b)==shortest_signed_arc(a,b)
         assert turn_ticks(abs(angle_delta(a,b)),1,1)==turn_ticks(abs(shortest_signed_arc(a,b)),1,1)
+
+
+@pytest.mark.parametrize('ext,payload',[
+    ('yaml','seed: 1\nseed: 2\n'),
+    ('json','{"seed":1,"seed":2}')
+])
+def test_operational_configurations_reject_duplicate_seed(tmp_path,ext,payload,capsys):
+    conf=tmp_path/('scenario.'+ext);conf.write_text(payload)
+    for command in (
+        ['simulate','--instance',str(ROOT/'instances/perturbations/portable_cell.json'),'--replan','--perturbations',str(conf)],
+        ['portability','--config',str(conf)],
+    ):
+        assert main([*command,'--out',str(tmp_path/'unused')])==2
+        saved=capsys.readouterr()
+        assert 'duplicate' in saved.err.lower() and 'seed' in saved.err
