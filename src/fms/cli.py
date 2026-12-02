@@ -46,6 +46,8 @@ def main(argv=None):
     solve_parser.add_argument("--retiming-only", action="store_true", help="omit route and assignment neighborhoods in spatial-parallel")
     solve_parser.add_argument("--bound-seconds", type=float, default=0.0, help="optional additional CP time for a makespan relaxation with a budgeted spatial planner")
     solve_parser.add_argument("--warm-start", type=Path, help="validated spatial plan to retain and improve in spatial-missions or spatial-portfolio")
+    solve_parser.add_argument("--portfolio-strategy", choices=("portfolio", "arm_repair", "missions_first"),
+                              help="choose the spatial-portfolio search strategy")
     verify_parser = commands.add_parser("verify")
     verify_parser.add_argument("--instance", type=Path, required=True)
     verify_parser.add_argument("--plan", type=Path, required=True)
@@ -278,6 +280,8 @@ def main(argv=None):
                 raise ValueError('bound-seconds requires a budgeted spatial planner')
             if args.profile not in {'spatial-missions', 'spatial-portfolio'} and args.warm_start:
                 raise ValueError('warm-start applies to spatial-missions and spatial-portfolio')
+            if args.portfolio_strategy and args.profile != 'spatial-portfolio':
+                raise ValueError('portfolio-strategy applies to spatial-portfolio')
             if args.profile.startswith('spatial-'):
                 from fms.routing.spacetime_model import solve as solve_reference
                 from fms.routing.decomposed import solve as solve_decomposed
@@ -318,6 +322,7 @@ def main(argv=None):
                     plan = solve_portfolio(
                         instance, root=args.root, max_seconds=args.routing_seconds,
                         max_iterations=args.max_iterations, warm_start=warm_start,
+                        policy=args.portfolio_strategy or 'portfolio',
                         on_incumbent=lambda plan: atomic_json(args.out / 'incumbent.json', plan.model_dump(mode='json')),
                     )
                 else:

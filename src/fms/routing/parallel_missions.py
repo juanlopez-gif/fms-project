@@ -365,7 +365,8 @@ def _continue_parallel(search, seed, max_iterations, graphs):
 
 
 def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iterations=8,
-          warm_start=None, progress=None, on_incumbent=None, on_mission_incumbent=None, graphs=None):
+          warm_start=None, progress=None, on_incumbent=None, on_mission_incumbent=None, graphs=None,
+          legacy_reserve_seconds=_LEGACY_RESERVE_SECONDS):
     """Compare complete, validated plans. Pattern and path restrictions are local."""
     if isinstance(max_iterations, bool) or not isinstance(max_iterations, int) or max_iterations < 1:
         raise ValueError('max_iterations must be positive')
@@ -373,6 +374,8 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
                  + instance.solver_config.max_time_seconds if max_seconds is None else max_seconds)
     if isinstance(allowance, bool) or not isfinite(allowance) or allowance < 0:
         raise ValueError('max_seconds must be finite and nonnegative')
+    if not isfinite(legacy_reserve_seconds) or legacy_reserve_seconds <= 0:
+        raise ValueError('legacy_reserve_seconds must be finite and positive')
     code = code_snapshot or snapshot(Path(root or Path.cwd()).resolve())
     search = parallel._Search(instance, code, allowance, progress, method=MISSION_SEARCH_METHOD,
                               on_incumbent=on_incumbent)
@@ -435,13 +438,14 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
     templates = _RouteTemplates(instance, graphs)
     large = len(patterns.missions) >= _LARGE_MISSION_COUNT
     start = patterns.from_plan(seed) if seed is not None else None
-    portfolio = large and seed is not None and seed.method == parallel.METHOD and search.available() > 65.0
+    portfolio = (large and seed is not None and seed.method == parallel.METHOD
+                 and search.available() > legacy_reserve_seconds + 5.0)
 
     def needs_legacy_continuation():
         return portfolio and search.incumbent.objective == seed.objective
 
     def mission_time():
-        reserve = _LEGACY_RESERVE_SECONDS if needs_legacy_continuation() else 0.0
+        reserve = legacy_reserve_seconds if needs_legacy_continuation() else 0.0
         return max(0.0, search.available()-reserve)
 
     attempted = 0
@@ -478,7 +482,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
         remaining_patterns = len(orders) - index
         deadline = monotonic() + min(remaining, max(0.10, 2 * remaining / remaining_patterns))
         _attempt_order(search, patterns, order, score, actions, assignments, templates, deadline, evaluate_mission)
-    if needs_legacy_continuation() and search.available() >= _LEGACY_RESERVE_SECONDS-5.0:
+    if needs_legacy_continuation() and search.available() >= legacy_reserve_seconds-5.0:
         _continue_parallel(search, seed, max_iterations, graphs)
     if search.incumbent is not None and search.incumbent.method == MISSION_SEARCH_METHOD and search.available():
         previous = search.incumbent
