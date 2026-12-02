@@ -23,6 +23,8 @@ def _with_waits(instance, raw):
     for segment in raw['trajectories']:
         if segment['action_id'] is not None:
             paths[segment['action_id']].append(segment)
+    for path in paths.values():
+        path.sort(key=lambda s: (s['start'], s['end']))
     jobs = {action['id']: action['job_id'] for action in raw['actions']}
     existing = {row['id'] for rows in events.values() for row in rows}
     sequences = raw['vehicle_sequences']
@@ -31,7 +33,8 @@ def _with_waits(instance, raw):
         vid = vehicle.id
         position, yaw = vehicle.initial_position, vehicle.initial_yaw
         place, cargo, end = initial(vehicle), None, 0
-        for index, row in enumerate([*events[vid], None]):
+        rows = sorted(events[vid], key=lambda row: (row['start'], row['end']))
+        for index, row in enumerate([*rows, None]):
             start = row['start'] if row is not None else instance.horizon
             if start < end:
                 return None
@@ -60,20 +63,23 @@ def _with_waits(instance, raw):
                 vehicle_timeline=timeline, trajectories=segments)
 
 
-def advance_job(instance, raw, job, amount):
-    """Keep a job's offsets together and pull in its access legs when required."""
-    actions = {row['id'] for row in raw['actions'] if row['job_id'] == job}
+def advance_job(instance, raw, job, amount, *, from_tick=0):
+    """Advance a suffix of a job and pull in its access legs when required."""
+    actions = {row['id'] for row in raw['actions'] if row['job_id'] == job and row['start'] >= from_tick}
     missions = {row['mission_id'] for row in raw['actions']
                 if row['id'] in actions and row.get('mission_id')}
     next_start = defaultdict(lambda: instance.horizon)
     event_offsets = {}
     events = []
     any_advance = False
-    for row in reversed(raw['vehicle_timeline']):
+    ordered = sorted(raw['vehicle_timeline'], key=lambda row: (row['start'], row['end']))
+    for row in reversed(ordered):
         if row['type'] == 'WAIT':
             continue
         vid = row['vehicle_id']
-        owned = row['action_id'] in actions or row.get('mission_id') in missions
+        owned = row['action_id'] in actions or (
+            row['type'] == 'EMPTY_MOVE' and row['start'] >= from_tick and row.get('mission_id') in missions
+        )
         offset = -amount if owned else 0
         if row['end'] + offset > next_start[vid]:
             if row['type'] != 'EMPTY_MOVE':

@@ -7,7 +7,7 @@ from fms.domain.schemas import StrictModel, Identifier, Positive, Nonnegative
 from fms.layout.candidates import LayoutCandidate
 
 
-BUDGETED_SPATIAL_PROFILES = frozenset({'spatial-parallel', 'spatial-missions'})
+BUDGETED_SPATIAL_PROFILES = frozenset({'spatial-parallel', 'spatial-missions', 'spatial-portfolio'})
 
 
 class Scenario(StrictModel):
@@ -16,7 +16,8 @@ class Scenario(StrictModel):
 
 
 class EvaluatorConfig(StrictModel):
-    profile: Literal['spatial-reference','spatial-decomposed','spatial-parallel','spatial-missions']='spatial-reference'
+    profile: Literal['spatial-reference','spatial-decomposed','spatial-parallel','spatial-missions',
+                     'spatial-portfolio']='spatial-reference'
     solver_seconds: Positive=2.0
     routing_seconds: Nonnegative=2.0
     max_iterations: Annotated[int,Field(ge=1)]=3
@@ -27,7 +28,7 @@ class EvaluatorConfig(StrictModel):
     @model_validator(mode='after')
     def bound_profile(self):
         if self.bound_seconds and self.profile not in BUDGETED_SPATIAL_PROFILES:
-            raise ValueError('bound_seconds requires a spatial-parallel or spatial-missions evaluator')
+            raise ValueError('bound_seconds requires a budgeted spatial evaluator')
         return self
 
 
@@ -76,7 +77,7 @@ class LayoutConfig(StrictModel):
         refinement = self.search.refinement
         if refinement is not None:
             if self.evaluator.profile not in BUDGETED_SPATIAL_PROFILES:
-                raise ValueError('layout refinement requires spatial-parallel or spatial-missions')
+                raise ValueError('layout refinement requires a budgeted spatial evaluator')
             if (refinement.routing_seconds < self.evaluator.routing_seconds
                     or refinement.solver_seconds < self.evaluator.solver_seconds
                     or refinement.max_iterations < self.evaluator.max_iterations):

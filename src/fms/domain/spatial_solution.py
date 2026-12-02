@@ -8,6 +8,7 @@ from fms.domain.spatial import SpatialSegment
 from fms.domain.solution import Tick
 
 MISSION_SEARCH_METHOD = 'mission_reservation_search'
+PORTFOLIO_SEARCH_METHOD = 'operational_portfolio_search'
 
 class SpatialValidation(HandlingValidation):
     scope: Literal['FLEET_SPATIAL'] = 'FLEET_SPATIAL'
@@ -16,7 +17,7 @@ class SpatialSolution(HandlingSolution):
     model_profile: Literal['FLEET_SPATIAL'] = 'FLEET_SPATIAL'
     approximation: Literal['circular_arm_reach; mobile_disk; finite_graph_time_orientation'] = 'circular_arm_reach; mobile_disk; finite_graph_time_orientation'
     method: Literal['joint_cp_sat','reservation_decomposition','local_dispatch','parallel_reservation_search',
-                    'mission_reservation_search']
+                    'mission_reservation_search', 'operational_portfolio_search']
     metadata: dict = Field(default_factory=dict)
     actions: list[FleetAction]
     vehicle_sequences: list[VehicleSequence] = Field(default_factory=list)
@@ -39,7 +40,7 @@ class SpatialSolution(HandlingSolution):
         if set(self.omitted_constraints)!={'full_arm_kinematics'}:
             raise ValueError('spatial scope must declare full arm kinematics omitted')
         if self.method in {'reservation_decomposition','local_dispatch','parallel_reservation_search',
-                           MISSION_SEARCH_METHOD}:
+                           MISSION_SEARCH_METHOD, PORTFOLIO_SEARCH_METHOD}:
             if self.status=='OPTIMAL' or self.lexicographic_optimal or self.optimization_passes or self.solver_invoked:
                 raise ValueError('heuristic cannot inherit optimization certificates')
             if incumbent and (self.best_bound!=0 or self.metadata.get('bound_kind')!='trivial_nonnegative'):

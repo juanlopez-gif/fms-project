@@ -1,0 +1,252 @@
+"""Budgeted operational search over coordinated schedule, route and mode proposals."""
+
+from collections import Counter
+from itertools import combinations, product
+from math import isfinite
+from pathlib import Path
+from random import Random
+from time import monotonic
+
+from fms.domain.spatial_solution import PORTFOLIO_SEARCH_METHOD, SpatialSolution
+from fms.orchestration.snapshot import snapshot
+from fms.routing import decomposed, parallel, parallel_events, parallel_missions, portfolio_routes
+from fms.routing.mission_patterns import MissionPatterns
+from fms.routing.parallel_collision_cache import CollisionCache
+from fms.validation.spacetime import digest
+
+
+_POLICIES = {'portfolio', 'fixed_timing', 'no_routes', 'no_modes', 'no_cache'}
+
+
+def _late_jobs(plan):
+    return [a.job_id for a in sorted((a for a in plan.actions if a.type == 'D_sink'),
+                                     key=lambda a: (-a.end, a.job_id))]
+
+
+def _coordinated_advance(search, graph_cache, deadline, jobs):
+    raw = search.incumbent.model_dump(mode='json')
+    observations = Counter()
+    started = monotonic()
+    for job in jobs:
+        chain = sorted((row for row in raw['actions'] if row['job_id'] == job),
+                       key=lambda row: (row['start'], row['end']))
+        scopes = [right['start'] for left, right in zip(chain, chain[1:]) if right['start'] > left['end']]
+        for offset, scope in product((1, 2, 4, 8, 3, 6), [0, *reversed(scopes[-2:])]):
+            if monotonic() >= deadline:
+                break
+            proposal, moves = portfolio_routes.advance_job(search.instance, raw, job, offset, from_tick=scope)
+            if proposal is None:
+                observations['blocked_access_or_order'] += 1
+                continue
+            evidence = {'advanced_job': job, 'advance_ticks': offset, 'suffix_begin_tick': scope}
+            if search.evaluate(search.to_plan(proposal), 'coordinated_schedule', evidence):
+                continue
+            for row in portfolio_routes.conflict_legs(search.instance, proposal, moves)[:3]:
+                until = min(deadline, monotonic()+0.55)
+                for repair in portfolio_routes.alternate_leg(search.instance, proposal, row, until,
+                                                              graph_cache, observations):
+                    search.evaluate(search.to_plan(repair), 'coordinated_route_and_schedule',
+                                    {**evidence, 'routed_leg': row['id'], 'routed_vehicle': row['vehicle_id']})
+    search.attempts.append(dict(stage='bilateral_neighborhood', status='SAMPLED', retained=False,
+                                wall_seconds=monotonic()-started, exploration=dict(observations)))
+
+
+def _swap_complete_jobs(patterns, order, job_pair):
+    left, right = job_pair
+    owners = {job: [index for index, chain in enumerate(order)
+                    if any(mid in chain for mid in patterns.chains[job])] for job in job_pair}
+    if any(len(indexes) != 1 for indexes in owners.values()):
+        return None
+    chains = []
+    for chain in order:
+        output = []
+        for mission in chain:
+            job = patterns.missions[mission].job
+            if job not in owners:
+                output.append(mission)
+            elif mission == patterns.chains[job][0]:
+                output.extend(patterns.chains[right if job == left else left])
+        chains.append(tuple(output))
+    return tuple(chains)
+
+
+def _orders(patterns, base, jobs, deadline, rng):
+    candidates = {}
+
+    def add(order, family):
+        if monotonic() < deadline and order is not None and order not in candidates:
+            cost = patterns.estimate(order)
+            if cost is not None:
+                candidates[order] = (family, cost)
+
+    add(base, 'current_order_rebuilt')
+    if patterns.small_order_domain:
+        for order in patterns.small_orders():
+            add(order, 'enumerated_order')
+    else:
+        for policy in ('earliest_delivery', 'earliest_pickup', 'long_processing_first'):
+            add(patterns.greedy(policy), policy)
+        for pair in combinations(jobs, 2):
+            add(_swap_complete_jobs(patterns, base, pair), 'job_exchange')
+        alternatives = parallel_missions._nearby_orders(patterns, base, min(deadline, monotonic()+0.35), 6)
+        for order, _, family in alternatives:
+            add(order, family)
+    ranked = sorted(candidates, key=lambda order: (candidates[order][1], rng.random(), order))
+    if base in ranked:
+        ranked.remove(base)
+        ranked.insert(0, base)
+    return [(order, *candidates[order]) for order in ranked]
+
+
+def _repair(search, template, stage, deadline, cache, evidence, *, jobs=None, trace_route=None):
+    if monotonic() >= deadline:
+        return
+    trace_route = trace_route or {}
+    key = digest({field: template[field] for field in ('actions', 'vehicle_timeline', 'trajectories', 'assignments')})
+    ceiling = search.incumbent.objective
+    identity = ('portfolio_event', key, ceiling, tuple(sorted(jobs or ())))
+    if identity in search.neighborhood_keys:
+        search.attempts.append(dict(**evidence, stage=stage, retained=False, status='DUPLICATE_TEMPLATE'))
+        return
+    search.neighborhood_keys.add(identity)
+    data, timing = parallel_events.repair_mission_pattern(search.instance, template, deadline, root=search.root,
+                                                          max_objective=ceiling, jobs=jobs, collision_cache=cache)
+    search.solver_seconds += timing['solver_seconds']
+    search.build_seconds += timing['build_seconds']
+    observation = {**timing, **evidence, **trace_route, 'stage': stage, 'template_hash': key,
+                   'tested_ceiling_ticks': ceiling}
+    if data is None:
+        search.attempts.append({**observation, 'retained': False})
+    else:
+        search.evaluate(search.to_plan(data), stage, observation)
+
+
+def _rebuild(search, routes, cache, rng, seed, budget, stage, mode=None):
+    started = monotonic()
+    deadline = min(search.deadline, started+budget)
+    if started >= deadline:
+        return
+    actions = seed['actions']
+    patterns = MissionPatterns(search.instance, actions)
+    base = patterns.from_plan(search.incumbent)
+    orders = _orders(patterns, base, _late_jobs(search.incumbent), min(deadline, monotonic()+0.7), rng)
+    for index, (order, family, score) in enumerate(orders[:4]):
+        if monotonic() >= deadline:
+            break
+        local = min(deadline, monotonic()+max(0.2, budget/3))
+        evidence = {'selection': mode, 'proposal': family, 'surrogate': list(score), 'rank': index,
+                    'sequences': {v.id: chain for v, chain in zip(patterns.vehicles, order)}}
+        now = monotonic()
+        try:
+            template = parallel_missions._itinerary(patterns, order, actions, seed['assignments'], routes, local)
+        except parallel_missions._RouteUnavailable as exc:
+            search.attempts.append({**evidence, 'status': exc.status, 'stage': stage,
+                                    'route_seconds': monotonic()-now, 'retained': False, 'reason': exc.evidence})
+            continue
+        _repair(search, template, stage, local, cache, evidence, trace_route={
+            'route_seconds': monotonic()-now, 'route_cache_hits': routes.hits, 'route_cache_misses': routes.misses})
+
+
+def _mode_choices(search, routes, cache, rng, round_index, budget):
+    current = {row.operation_id: row.machine_id for row in search.incumbent.assignments}
+    jobs = {job.id: job for job in search.instance.jobs}
+    choices = [
+        (operation.id, alternative.machine_id) for job in _late_jobs(search.incumbent)
+        for operation in jobs[job].operations for alternative in operation.alternatives
+        if alternative.machine_id != current[operation.id]
+    ]
+    fresh = [mode for mode in choices if ('portfolio_mode', tuple(sorted(current.items())), mode)
+             not in search.neighborhood_keys]
+    if not fresh or budget <= 0:
+        return
+    mode = fresh[round_index % len(fresh)]
+    search.neighborhood_keys.add(('portfolio_mode', tuple(sorted(current.items())), mode))
+    seed = decomposed.production_seed(search.instance, root=search.root, max_seconds=min(1.5, budget),
+                                      fixed_modes={**current, mode[0]: mode[1]})
+    result = seed['metadata']
+    search.solver_seconds += result['runtime']
+    search.build_seconds += result['build_runtime']
+    search.attempts.append(dict(stage='joint_mode_seed', status=result['status'], retained=False,
+                                mode=mode, solver_seconds=result['runtime'], build_seconds=result['build_runtime']))
+    if seed['actions'] and search.available():
+        _rebuild(search, routes, cache, rng, seed, min(search.available(), budget), 'joint_mode_order_timing', mode)
+
+
+def _legacy(search, solver, stage, allowance, iterations, graphs):
+    if allowance <= 0:
+        return
+    before = len(search.history)
+
+    def retain(plan):
+        search.evaluate(plan, stage, {})
+
+    result = solver(search.instance, root=search.root, code_snapshot=search.code, max_seconds=allowance,
+                    max_iterations=iterations, warm_start=search.incumbent, graphs=graphs, on_incumbent=retain)
+    search.solver_seconds += result.metadata.get('cp_seconds', 0.0)
+    search.build_seconds += result.build_runtime
+    search.attempts.append(dict(stage=stage+'_receipt', status=result.status, retained=len(search.history)>before,
+                                build_seconds=result.build_runtime, wall_seconds=result.runtime,
+                                solver_seconds=result.metadata.get('cp_seconds', 0.0),
+                                search_attempts=result.metadata.get('search_attempts', [])))
+    if result.status in {'OPTIMAL', 'FEASIBLE'} and (search.incumbent is None or
+                                                   parallel._score(result) < parallel._score(search.incumbent)):
+        retain(result)
+
+
+def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iterations=8,
+          warm_start=None, graphs=None, progress=None, on_incumbent=None, policy='portfolio'):
+    """Retain only validated lexicographic improvements found in the finite search."""
+    if max_iterations < 1 or policy not in _POLICIES:
+        raise ValueError('require positive max_iterations and a supported portfolio policy')
+    allowance = (instance.spatial_config.max_search_seconds*max(1, len(instance.jobs))
+                 + instance.solver_config.max_time_seconds if max_seconds is None else max_seconds)
+    if not isfinite(allowance) or allowance < 0:
+        raise ValueError('max_seconds must be finite and nonnegative')
+    code = code_snapshot or snapshot(Path(root or Path.cwd()).resolve())
+    search = parallel._Search(instance, code, allowance, progress,
+                              method=PORTFOLIO_SEARCH_METHOD, on_incumbent=on_incumbent)
+    search.root = root
+    if allowance == 0:
+        return search.finish('BUDGET_EXHAUSTED')
+    if warm_start is not None:
+        warm = SpatialSolution.model_validate(warm_start)
+        if warm.instance_hash != instance.content_hash() or warm.status not in {'FEASIBLE', 'OPTIMAL'}:
+            raise ValueError('warm start must be a feasible plan for the exact instance')
+        if not search.evaluate(warm, 'explicit_warm_start', {'source_plan_hash': digest(warm)}):
+            raise ValueError('warm start failed independent replay')
+    else:
+        _legacy(search, parallel.solve, 'legacy_parallel', min(search.available(), allowance*0.60),
+                max_iterations, graphs)
+    if search.incumbent is None and search.available():
+        _legacy(search, parallel_missions.solve, 'legacy_missions', search.available(), max_iterations, graphs)
+    if search.incumbent is None:
+        return search.finish('NO_VALIDATED_PLAN')
+    rng = Random(instance.solver_config.random_seed)
+    route_templates = parallel_missions._RouteTemplates(instance, graphs)
+    cache = None if policy == 'no_cache' else CollisionCache()
+    for iteration in range(max_iterations):
+        if search.available() <= 0:
+            break
+        previous = len(search.history)
+        late = _late_jobs(search.incumbent)
+        if policy not in {'fixed_timing', 'no_routes'}:
+            observed = list(dict.fromkeys((late[0], late[iteration % len(late)])))
+            _coordinated_advance(search, route_templates.graphs, monotonic()+min(search.available()*0.25, 6.0), observed)
+        raw = search.incumbent.model_dump(mode='json')
+        if iteration == 0 or len(search.history) > previous:
+            _repair(search, raw, 'retime_complete_itinerary', monotonic()+min(search.available()*0.35, 10.0),
+                    cache, {'policy': policy})
+        elif policy == 'fixed_timing':
+            break
+        if policy != 'fixed_timing':
+            _rebuild(search, route_templates, cache, rng, raw, min(search.available()*0.60, 14.0),
+                     'route_order_timing')
+        if policy not in {'fixed_timing', 'no_modes'}:
+            _mode_choices(search, route_templates, cache, rng, iteration, min(search.available()*0.55, 10.0))
+        if iteration == 0 and policy != 'fixed_timing' and search.available() >= 1:
+            _legacy(search, parallel_missions.solve, 'legacy_missions', min(search.available()*0.35, 12.0), 2, graphs)
+        if iteration >= 1 and len(search.history) == previous:
+            break
+    search.attempts.append(dict(stage='portfolio_receipt', status='MEASURED', retained=False, policy=policy,
+                                cache=cache.statistics() if cache else None))
+    return search.finish('BUDGET_EXHAUSTED' if not search.available() else 'NEIGHBORHOODS_SAMPLED')

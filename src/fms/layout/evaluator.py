@@ -3,7 +3,7 @@ import time
 import hashlib
 from pathlib import Path
 from fms.domain.schemas import Instance
-from fms.domain.spatial_solution import MISSION_SEARCH_METHOD
+from fms.domain.spatial_solution import MISSION_SEARCH_METHOD, PORTFOLIO_SEARCH_METHOD
 from fms.layout.config import BUDGETED_SPATIAL_PROFILES, EvaluatorConfig
 from fms.layout.geometry import validate_layout
 from fms.layout import cache
@@ -18,6 +18,7 @@ _METHOD_BY_PROFILE = {
     'spatial-decomposed': 'reservation_decomposition',
     'spatial-parallel': 'parallel_reservation_search',
     'spatial-missions': MISSION_SEARCH_METHOD,
+    'spatial-portfolio': PORTFOLIO_SEARCH_METHOD,
 }
 
 
@@ -102,6 +103,8 @@ def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
     elif config.profile in BUDGETED_SPATIAL_PROFILES:
         if config.profile == 'spatial-missions':
             from fms.routing.parallel_missions import solve
+        elif config.profile == 'spatial-portfolio':
+            from fms.routing.portfolio import solve
         else:
             from fms.routing.parallel import solve
         plan = solve(instance, code_snapshot=code, root=root, max_seconds=config.routing_seconds,

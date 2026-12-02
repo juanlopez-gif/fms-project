@@ -24,10 +24,14 @@ def _hash(value):
     return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 
 
-def production_seed(instance, *, root=None, max_seconds=None):
+def production_seed(instance, *, root=None, max_seconds=None, fixed_modes=None):
     """One budget-ledger CP call for mode selection and a temporal seed."""
     build_started=time.perf_counter()
     built=build_model(instance,fleet=True,spatial=True)
+    for operation, machine in (fixed_modes or {}).items():
+        if (operation, machine) not in built.choices:
+            raise ValueError(f'invalid operation mode: {operation}/{machine}')
+        built.model.add(built.choices[operation, machine] == 1)
     build_runtime=time.perf_counter()-build_started
     solver=cp_model.CpSolver()
     solver.parameters.max_time_in_seconds=min(instance.solver_config.max_time_seconds,max_seconds) if max_seconds is not None else instance.solver_config.max_time_seconds

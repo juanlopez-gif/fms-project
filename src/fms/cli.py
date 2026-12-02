@@ -37,15 +37,15 @@ def main(argv=None):
     validate = commands.add_parser("validate-instance")
     validate.add_argument("--instance", type=Path, required=True)
     solve_parser = commands.add_parser("solve")
-    solve_parser.add_argument("--profile", choices=["auto", "processing", "handling", "fleet", "spatial-reference", "spatial-decomposed", "spatial-parallel", "spatial-missions"], default="auto")
+    solve_parser.add_argument("--profile", choices=["auto", "processing", "handling", "fleet", "spatial-reference", "spatial-decomposed", "spatial-parallel", "spatial-missions", "spatial-portfolio"], default="auto")
     solve_parser.add_argument("--instance", type=Path, required=True)
     solve_parser.add_argument("--out", type=Path, required=True)
     solve_parser.add_argument("--graphs", type=Path, help="JSON mapping vehicle ID to explicit P5 finite graph")
     solve_parser.add_argument("--routing-seconds", type=float, default=None)
     solve_parser.add_argument("--max-iterations", type=int, default=3)
     solve_parser.add_argument("--retiming-only", action="store_true", help="omit route and assignment neighborhoods in spatial-parallel")
-    solve_parser.add_argument("--bound-seconds", type=float, default=0.0, help="optional additional CP time for the global makespan relaxation in spatial-parallel or spatial-missions")
-    solve_parser.add_argument("--warm-start", type=Path, help="validated spatial plan to retain and improve in spatial-missions")
+    solve_parser.add_argument("--bound-seconds", type=float, default=0.0, help="optional additional CP time for a makespan relaxation with a budgeted spatial planner")
+    solve_parser.add_argument("--warm-start", type=Path, help="validated spatial plan to retain and improve in spatial-missions or spatial-portfolio")
     verify_parser = commands.add_parser("verify")
     verify_parser.add_argument("--instance", type=Path, required=True)
     verify_parser.add_argument("--plan", type=Path, required=True)
@@ -271,10 +271,11 @@ def main(argv=None):
                 raise ValueError('bound-seconds must be finite and nonnegative')
             if args.profile != 'spatial-parallel' and args.retiming_only:
                 raise ValueError('retiming-only applies to spatial-parallel')
-            if args.profile not in {'spatial-parallel', 'spatial-missions'} and args.bound_seconds:
-                raise ValueError('bound-seconds applies to spatial-parallel and spatial-missions')
-            if args.profile != 'spatial-missions' and args.warm_start:
-                raise ValueError('warm-start applies to spatial-missions')
+            from fms.layout.config import BUDGETED_SPATIAL_PROFILES
+            if args.profile not in BUDGETED_SPATIAL_PROFILES and args.bound_seconds:
+                raise ValueError('bound-seconds requires a budgeted spatial planner')
+            if args.profile not in {'spatial-missions', 'spatial-portfolio'} and args.warm_start:
+                raise ValueError('warm-start applies to spatial-missions and spatial-portfolio')
             if args.profile.startswith('spatial-'):
                 from fms.routing.spacetime_model import solve as solve_reference
                 from fms.routing.decomposed import solve as solve_decomposed
@@ -307,6 +308,16 @@ def main(argv=None):
                         on_mission_incumbent=lambda plan: atomic_json(
                             args.out / 'mission_incumbent.json', plan.model_dump(mode='json')),
                     )
+                elif args.profile == 'spatial-portfolio':
+                    from fms.routing.portfolio import solve as solve_portfolio
+                    if args.graphs:
+                        raise ValueError('--graphs applies to spatial-reference')
+                    warm_start = _read_object(args.warm_start, 'warm-start plan') if args.warm_start else None
+                    plan = solve_portfolio(
+                        instance, root=args.root, max_seconds=args.routing_seconds,
+                        max_iterations=args.max_iterations, warm_start=warm_start,
+                        on_incumbent=lambda plan: atomic_json(args.out / 'incumbent.json', plan.model_dump(mode='json')),
+                    )
                 else:
                     if args.graphs:raise ValueError('--graphs applies to spatial-reference')
                     plan=solve_decomposed(instance,root=args.root,max_seconds=args.routing_seconds,max_iterations=args.max_iterations)
@@ -319,7 +330,7 @@ def main(argv=None):
                     atomic_json(args.out / 'metrics.json',bundle_metrics(bundle))
                     export_spatial(instance,bundle['trajectories'],bundle['trace'],bundle['report'],args.out)
                     executable=bundle['report']['executable']
-                if args.profile in {'spatial-parallel', 'spatial-missions'}:
+                if args.profile in BUDGETED_SPATIAL_PROFILES:
                     from fms.routing.parallel_bounds import analytic_bound, gap_against_validated_makespan, relaxation_bound
                     bound = (relaxation_bound(instance, root=args.root, max_seconds=args.bound_seconds,
                                               code_snapshot=plan.code_snapshot) if args.bound_seconds

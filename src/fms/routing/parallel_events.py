@@ -7,7 +7,7 @@ from time import monotonic
 
 from ortools.sat.python import cp_model
 
-from fms.domain.spatial_solution import MISSION_SEARCH_METHOD
+from fms.domain.spatial_solution import MISSION_SEARCH_METHOD, PORTFOLIO_SEARCH_METHOD
 from fms.domain.units import ticks
 from fms.orchestration.solver_budget import budgeted_solve
 from fms.routing.parallel_collision_cache import CollisionCache
@@ -349,7 +349,8 @@ def repair(instance, plan, deadline, *, root=None, max_objective=None, jobs,
     """Free selected jobs' events while preserving the remaining reservations."""
     ceiling = plan.objective if max_objective is None else max_objective
     return _repair(instance, plan.model_dump(mode='json'), deadline, root, ceiling, jobs,
-                   mission_pattern=plan.method == MISSION_SEARCH_METHOD, collision_cache=collision_cache)
+                   mission_pattern=plan.method in {MISSION_SEARCH_METHOD, PORTFOLIO_SEARCH_METHOD},
+                   collision_cache=collision_cache)
 
 
 def repair_mission_pattern(instance, pattern, deadline, *, root=None, max_objective=None, jobs=None,
