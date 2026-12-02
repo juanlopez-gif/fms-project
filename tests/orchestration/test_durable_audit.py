@@ -432,3 +432,82 @@ for event in [{"type":"thread.started","thread_id":pathlib.Path.cwd().name},
     cycle=run_cycle(s,"t",target,timeout=5,backend_factory=factory)
     assert cycle["status"]=="BLOCKED_PROVIDER" and launched==["executor","math_verifier"]
     assert s.status()["resources"]["provider_agent_calls"]==2
+
+
+@pytest.mark.parametrize("delta", [0, 100, -1])
+def test_untrusted_live_sequence_restores_exact_journal_state(tmp_path, delta):
+    from fms.orchestration.state import read_state
+    s=Supervisor(tmp_path);s.initialize();submit(s)
+    expected=s._read();path=s.state_dir/"project_state.json"
+    atomic_json(path,{**expected,"tasks":{},"event_seq":expected["event_seq"]+delta})
+    restored=read_state(s.state_dir,repair=True)
+    assert restored==json.loads(path.read_bytes())==expected
+    assert s.initialize()==expected
+
+
+def test_corrupt_tail_cannot_apply_partial_changes_or_break_future_appends(tmp_path):
+    from fms.orchestration.state import read_state
+    s=Supervisor(tmp_path);s.initialize();submit(s,decided=False)
+    base=s._read();changed=s._read();changed["next_action"]="must not leak"
+    s._save(changed,"local",{})
+    journal=s.state_dir/"events.jsonl"
+    rows=journal.read_bytes().splitlines(keepends=True);last=json.loads(rows[-1])
+    last["changes"].append(["set", ["tasks","missing","status"],"accepted"])
+    journal.write_bytes(b"".join(rows[:-1]) + json.dumps(last).encode()+b"\n")
+    (s.state_dir/"project_state.json").write_bytes(b"{truncated")
+    restored=read_state(s.state_dir,repair=True)
+    assert restored==base
+    new=s.resume()
+    assert new["event_seq"]==base["event_seq"]+1 and new["next_action"]==base["next_action"]
+    (s.state_dir/"project_state.json").unlink()
+    assert s.initialize()==new
+
+
+def test_torn_v2_append_preserves_a_genuinely_witnessed_live_charge(tmp_path):
+    s=Supervisor(tmp_path);s.initialize();submit(s)
+    class Stopped:
+        kind="test"
+        def run(self,*args):
+            raise KeyboardInterrupt
+    with pytest.raises(KeyboardInterrupt):
+        s.invoke(Stopped(),"executor","t",{"invocation_key":"charged"})
+    expected=s._read()
+    journal=s.state_dir/"events.jsonl"
+    rows=journal.read_bytes().splitlines(keepends=True)
+    journal.write_bytes(b"".join(rows[:-1])+rows[-1][:12])
+    assert s.initialize()==expected
+    assert s._read()["resources"]["agent_calls"]==1
+    with pytest.raises(GateError,match="no automatic retry"):
+        s.invoke(Stopped(),"executor","t",{"invocation_key":"charged"})
+
+
+def test_restored_segment_rejects_mismatched_base_and_reads_from_last_full_anchor(tmp_path):
+    from fms.orchestration.state import read_state
+    s=Supervisor(tmp_path);state=s.initialize()
+    for i in range(34):
+        state["next_action"]=str(i)
+        s._save(state,"local",{})
+    journal=s.state_dir/"events.jsonl"
+    rows=[json.loads(r) for r in journal.read_bytes().splitlines()]
+    anchor=next(row for row in rows if row["sequence"]==32)
+    remainder=[row for row in rows if row["sequence"]>32]
+    remainder[0]["base_sha256"]="0"*64
+    # A very old invalid record should never be reached in recovery.
+    journal.write_bytes(b"null\n"+json.dumps(anchor).encode()+b"\n"+b"".join(json.dumps(row).encode()+b"\n" for row in remainder))
+    (s.state_dir/"project_state.json").write_text("{")
+    assert read_state(s.state_dir,repair=True)==anchor["checkpoint"]
+    # A byte copy with only the original legacy JSON remains a legal import.
+    old=tmp_path/"legacy"/"state";old.mkdir(parents=True)
+    atomic_json(old/"project_state.json",state)
+    assert read_state(old)==state
+
+
+def test_remnant_witness_cannot_initialize_new_empty_state(tmp_path,monkeypatch):
+    s=Supervisor(tmp_path)
+    s.initialize()
+    (s.state_dir/"project_state.json").unlink();(s.state_dir/"events.jsonl").unlink()
+    with pytest.raises(ValueError,match="no recoverable"):
+        s.initialize()
+    monkeypatch.delenv(ledger.ENV,raising=False)
+    with pytest.raises(ValueError,match="no recoverable"):
+        ledger.managed_paths(tmp_path)

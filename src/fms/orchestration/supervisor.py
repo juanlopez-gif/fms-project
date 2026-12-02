@@ -16,7 +16,7 @@ from fms.orchestration.backend import BackendUnavailable
 from fms.orchestration.provider_io import check_environment, private_directory, private_text, shareable_receipt
 from fms.orchestration.schemas import Budget, Decision, ExecutionReport, ReviewReport, TaskSpec
 from fms.orchestration.snapshot import snapshot
-from fms.orchestration.state import append_event, atomic_json, historical_acceptance_time, locked, journal_entry, last_state_event, read_state
+from fms.orchestration.state import append_event, atomic_json, checkpoint_witness, historical_acceptance_time, locked, journal_entry, last_state_event, read_state
 from fms.orchestration.solver_budget import initialize_ledger, summary as solver_summary, inherited_paths, ENV as SOLVER_ENV
 
 
@@ -111,10 +111,11 @@ class Supervisor:
                               datetime.now(timezone.utc).isoformat())
         append_event(self.state_dir / "events.jsonl", event)
         atomic_json(self.state_dir / "project_state.json", state)
+        atomic_json(self.state_dir / "checkpoint_witness.json", checkpoint_witness(event))
 
     def initialize(self):
         with locked(self.state_dir):
-            if (self.state_dir / "project_state.json").exists() or (self.state_dir / "events.jsonl").exists():
+            if any((self.state_dir / name).exists() for name in ("project_state.json","events.jsonl","checkpoint_witness.json")):
                 return self._read(repair=True)
             state = {"schema_version": "1", "status": "running", "phases": {f"P{i}": "pending" for i in range(11)},
                      "tasks": {}, "commands": {}, "resources": {"agent_calls": 0, "solver_seconds": 0.0},
