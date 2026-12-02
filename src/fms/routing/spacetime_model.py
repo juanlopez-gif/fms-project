@@ -124,7 +124,11 @@ def build_model(instance,graphs=None,*,max_build_seconds=None):
     def check():
         if time.monotonic()>=deadline:raise BuildBudgetExceeded('model', 'joint model build deadline')
     graphs=graphs or {v.id:build_graph(instance,v,deadline=deadline) for v in instance.vehicles}
+    if not isinstance(graphs, dict) or set(graphs) != {v.id for v in instance.vehicles}:
+        raise ValueError('explicit graphs must provide one graph per vehicle')
     for graph in graphs.values():
+        if not isinstance(graph, dict):
+            raise ValueError('vehicle graph must be an object')
         if graph.get('status') == 'BUDGET_EXHAUSTED':
             raise BuildBudgetExceeded('graph', '; '.join(graph.get('diagnostics', [])) or 'graph budget exhausted')
     check()
