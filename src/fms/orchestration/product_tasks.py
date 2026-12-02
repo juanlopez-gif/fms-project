@@ -211,12 +211,32 @@ class ProductBackend:
                     raise ValueError('configured check is inside the product write scope')
         return area
 
+    def transaction_dir(self, root, area):
+        return private_directory(root/'state'/'product-transactions'/sha(os.fsencode(area)))
+
+    def recover(self, area, staging):
+        prior = staging/'pending.json'
+        if not prior.is_file():
+            return
+        record = json.loads(prior.read_bytes())
+        if record['status'] == 'published':
+            return
+        if set(record['edits']) - set(self.policy.writes):
+            raise ValueError('pending publication requires the original write scope')
+        apply_pending(area, record, staging)
+        record['status'] = 'published'
+        atomic_json(prior, record)
+
     def preflight(self, role, task, context, budget):
-        area = self.validate_area(Path(context['project_root']).resolve(), role, task)
+        root = Path(context['project_root']).resolve()
+        area = self.validate_area(root, role, task)
         if not isinstance(context.get('prompt'), str) or not context['prompt'].strip():
             raise ValueError('missing product instructions')
-        if context.get('source_snapshot') != snapshot(area):
-            raise ValueError('stale product invocation')
+        staging = self.transaction_dir(root, area)
+        with locked(staging):
+            self.recover(area, staging)
+            if context.get('source_snapshot') != snapshot(area):
+                raise ValueError('stale product invocation')
         if not shutil.which(self.executable):
             raise BackendUnavailable('configured product backend executable is unavailable')
         for check in self.policy.checks:
@@ -230,18 +250,10 @@ class ProductBackend:
         if not out.is_relative_to(root/'artifacts') or out.is_relative_to(area) or area.is_relative_to(out):
             raise ValueError('private output must be independent of assessed work')
         private_directory(out)
-        staging = private_directory(root/'state'/'product-transactions'/sha(os.fsencode(area)))
+        staging = self.transaction_dir(root, area)
         deadline = time.monotonic() + budget.max_wall_time
         with locked(staging):
-            prior = staging/'pending.json'
-            if prior.is_file():
-                record = json.loads(prior.read_bytes())
-                if record['status'] != 'published':
-                    if set(record['edits']) - set(self.policy.writes):
-                        raise ValueError('pending publication requires the original write scope')
-                    apply_pending(area, record, staging)
-                    record['status'] = 'published'
-                    atomic_json(prior, record)
+            self.recover(area, staging)
             return self._run(role, task, context, area, out, deadline, staging)
 
     def _run(self, role, task, context, area, out, deadline, staging):
@@ -307,10 +319,18 @@ class ProductBackend:
         verdict = proposal.verdict
         if any(c['exit_code'] for c in checks) and verdict in {'executed','pass'}:
             verdict = 'changes'
+        report = proposal.model_dump(exclude={'edits'})
+        if verdict != proposal.verdict:
+            report['verdict'] = verdict
+            for check in checks:
+                if check['exit_code']:
+                    report['findings'].append(dict(finding_id='check-'+check['name'],severity='high',
+                        requirement_id=task.requirement_ids[0],reproduction=check['name'],
+                        observed='check exited '+str(check['exit_code']),expected='exit 0'))
         result = dict(schema_version='1',backend_kind=self.kind,role=role,session_id=session,
                       usage=usage,snapshot=after,snapshot_before=before,policy_sha256=sha(self.policy.model_dump_json().encode()),
                       request_hash=context['request_hash'],invocation_id=context['invocation_id'],changed_files=changes,
-                      verdict=verdict,report=proposal.model_dump(exclude={'edits'}),checks=checks,
+                      verdict=verdict,report=report,provider_verdict=proposal.verdict,checks=checks,
                       provider_log_sha256=sha(raw),proposal_sha256=sha(final.read_bytes()),exit_code=0)
         atomic_json(Path(context['result_path']),result)
         return result

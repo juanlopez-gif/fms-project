@@ -56,3 +56,18 @@ def test_reconcile_partial_multifile_proposal_checks_all_files(tmp_path):
     apply_pending(area,record,staged)
     apply_pending(area,record,staged)
     assert sorted(p.read_text() for p in area.iterdir())==['edited','edited']
+
+
+def test_preflight_reconciles_pending_publication_before_charging(tmp_path):
+    from fms.orchestration.state import atomic_json
+    area=tmp_path/'artifacts/component';area.mkdir(parents=True);(area/'check.py').write_text('pass')
+    spec=SimpleNamespace(task_id='component')
+    ctx=dict(project_root=str(tmp_path),source_snapshot=snapshot(area),prompt='Implement the contract')
+    backend=ProductBackend(policy(),executable=sys.executable)
+    staging=backend.transaction_dir(tmp_path,area)
+    atomic_json(staging/'pending.json',dict(invocation='previous',status='applying',
+        edits={'a.py':dict(before=None,after=sha(b'edited'),text='edited',mode=0o600)}))
+    with pytest.raises(ValueError,match='stale'):
+        backend.preflight('executor',spec,ctx,None)
+    assert (area/'a.py').read_text()=='edited'
+    backend.preflight('executor',spec,{**ctx,'source_snapshot':snapshot(area)},None)
