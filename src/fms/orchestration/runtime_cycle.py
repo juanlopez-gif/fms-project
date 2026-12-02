@@ -12,6 +12,7 @@ import signal
 import time
 from fms.orchestration.codex_backend import CodexBackend,semantic_command,workspace_files,ProviderReport
 from fms.orchestration.snapshot import snapshot
+from fms.orchestration.provider_io import private_directory
 from fms.orchestration.state import atomic_json
 
 SPEC='''Implement helper.py with completion(status, actions). A feasible or optimal
@@ -101,7 +102,8 @@ def transition(result,stage):
     raise ValueError("invalid runtime review transition")
 
 
-def run_cycle(supervisor,task_id,out,*,resume=False,interrupt_after_review=False,timeout=300):
+def run_cycle(supervisor,task_id,out,*,resume=False,interrupt_after_review=False,timeout=300,
+              backend_factory=CodexBackend):
     out=Path(out).resolve();root=supervisor.root
     if not out.is_relative_to(root/"artifacts"):raise ValueError("cycle artifacts must be isolated")
     path=out/"cycle.json"
@@ -113,7 +115,8 @@ def run_cycle(supervisor,task_id,out,*,resume=False,interrupt_after_review=False
         if cycle.get("max_calls")!=MAX_CALLS:raise ValueError("cycle finite call bound differs")
     else:
         if resume:raise ValueError("no cycle to resume")
-        out.mkdir(parents=True)
+        supervisor.prepare_runtime_task(task_id)
+        private_directory(out)
         cycle={"schema_version":"1","task_id":task_id,"snapshot":snapshot(root),"stage":0,"max_calls":MAX_CALLS,
                "invocation_keys":[],"results":[],"scope":"explicit fault-injected isolated fixture; no project approval",
                "created_at":time.time(),"initial_runner_pid":os.getpid(),"status":"RUNNING"}
@@ -166,7 +169,7 @@ def run_cycle(supervisor,task_id,out,*,resume=False,interrupt_after_review=False
             if stage%2 else "Correct helper.py according to SPEC.txt and ALL these genuine prior findings. Run python3 -B check.py as a standalone command. Return verdict executed only after actual success (otherwise blocked). Prior findings: "+json.dumps(findings))
         key=hashlib.sha256((str(out)+":"+str(stage)).encode()).hexdigest()[:32]
         context={"workspace":str(workspace),"prompt":instruction,"timeout":timeout,"invocation_key":key}
-        result=supervisor.invoke(CodexBackend(),stage_role(stage),task_id,context)
+        result=supervisor.invoke(backend_factory(),stage_role(stage),task_id,context)
         # Durable observation first, even if protocol validation will then reject it.
         cycle["results"].append(result);cycle["invocation_keys"].append(key);cycle["stage"]+=1
         atomic_json(path,cycle)

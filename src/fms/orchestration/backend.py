@@ -6,10 +6,12 @@ invocable autonomous provider. Replay is deliberately not approval-eligible.
 import json
 import os
 import signal
+import shutil
 import subprocess
 import threading
 from typing import Protocol
 from fms.orchestration.schemas import Budget, TaskSpec
+from fms.orchestration.provider_io import provider_environment
 
 
 class BackendUnavailable(RuntimeError):
@@ -24,8 +26,10 @@ class AgentBackend(Protocol):
 
 class HostBackend:
     kind = "host"
-    def run(self, role, task, context, budget):
+    def preflight(self, role, task, context, budget):
         raise BackendUnavailable("host sessions must be invoked by the host; autonomous runtime unverified")
+    run = preflight
+
     def cancel(self):
         return None
 
@@ -33,6 +37,7 @@ class HostBackend:
 class CommandBackend:
     """Operator-configured executable; agent-produced commands are never executed."""
     kind = "command"
+    requires_decision = True
     def __init__(self, argv: list[str]):
         if not argv or any(not isinstance(a, str) or not a for a in argv):
             raise ValueError("backend requires explicit argv")
@@ -40,14 +45,20 @@ class CommandBackend:
         self._process = None
         self._lock = threading.Lock()
 
+    def preflight(self, role, task, context, budget):
+        if not shutil.which(self.argv[0]):
+            raise BackendUnavailable("agent executable unavailable")
+
     def run(self, role, task, context, budget):
+        self.preflight(role, task, context, budget)
         request = json.dumps({"role": role, "task": task.model_dump(), "context": context,
                               "budget": budget.model_dump()})
         with self._lock:
             if self._process is not None:
                 raise RuntimeError("backend already running")
             process = subprocess.Popen(self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                       stderr=subprocess.PIPE, text=True, start_new_session=True)
+                                       stderr=subprocess.PIPE, text=True, start_new_session=True,
+                                       env=provider_environment(solver_paths=context.get("solver_budget_paths")), umask=0o077)
             self._process = process
         try:
             try:

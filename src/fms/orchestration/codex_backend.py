@@ -11,12 +11,14 @@ import signal
 import subprocess
 import threading
 import shlex
+import shutil
 from typing import Literal
 from pydantic import BaseModel,ConfigDict,Field
 import time
 from fms.orchestration.backend import BackendUnavailable
 from fms.orchestration.snapshot import snapshot
 from fms.orchestration.state import atomic_json
+from fms.orchestration.provider_io import private_directory, private_text, provider_environment
 
 class ProviderFinding(BaseModel):
     model_config=ConfigDict(extra="forbid",strict=True)
@@ -58,9 +60,11 @@ def workspace_files(workspace):
 
 class CodexBackend:
     kind = "codex"
+    requires_decision = True
 
-    def __init__(self, executable="codex"):
+    def __init__(self, executable="codex", on_launch=None):
         self.executable=executable
+        self.on_launch=on_launch
         self._process=None
         self._lock=threading.Lock()
 
@@ -86,47 +90,60 @@ class CodexBackend:
             raise BackendUnavailable("no real provider-owned executed checks")
         return threads[0],usage,checks
 
-    def run(self,role,task,context,budget):
-        workspace=Path(context["workspace"]).resolve()
-        root=Path(context["project_root"]).resolve()
-        if not workspace.is_dir() or workspace==root or not workspace.is_relative_to(root/"artifacts"):
+    def preflight(self, role, task, context, budget):
+        workspace = Path(context["workspace"]).resolve()
+        root = Path(context["project_root"]).resolve()
+        if not workspace.is_dir() or not workspace.is_relative_to(root / "artifacts"):
             raise ValueError("provider workspace must be an isolated artifact directory")
+        if role not in {"executor", "math_verifier", "simulation_verifier", "final_auditor"}:
+            raise ValueError("unsupported fixture role")
+        if not isinstance(context.get("prompt"), str) or not context["prompt"].strip():
+            raise ValueError("fixture requires a nonempty prompt")
+        if not shutil.which(self.executable):
+            raise BackendUnavailable("Codex executable unavailable")
+        files = workspace_files(workspace)
+        if set(files) != {"SPEC.txt", "check.py", "helper.py"}:
+            raise ValueError("unexpected fixture files")
+        return workspace, root, files
+
+    def run(self,role,task,context,budget):
+        workspace, root, files_before = self.preflight(role, task, context, budget)
         result_path=Path(context["result_path"]).resolve()
         if not result_path.is_relative_to(root/"artifacts"):
             raise ValueError("provider result must remain in artifacts")
-        out=result_path.parent;out.mkdir(parents=True,exist_ok=True)
+        out=private_directory(result_path.parent)
         schema=out/"schema.json";atomic_json(schema,REPORT_SCHEMA)
         final=out/"final.json"
         readonly=role in {"math_verifier","simulation_verifier","final_auditor"}
         source_before=snapshot(workspace);project_before=snapshot(root)
-        files_before=workspace_files(workspace)
-        if set(files_before)!={"SPEC.txt","check.py","helper.py"}:raise ValueError("unexpected fixture files")
         argv=[self.executable,"exec","--ignore-user-config","--skip-git-repo-check",
               "--ephemeral","--json","--color","never","--sandbox","read-only" if readonly else "workspace-write",
               "-c",'forced_login_method="chatgpt"',"-c",'approval_policy="never"',
               "-c",f'sqlite_home={json.dumps(str(out/"sqlite"))}',
               "-c",f'log_dir={json.dumps(str(out/"logs"))}',
               "--cd",str(workspace),"--output-schema",str(schema),"--output-last-message",str(final),"-"]
-        environment={k:v for k,v in os.environ.items() if k not in {"OPENAI_API_KEY","CODEX_API_KEY","AZURE_OPENAI_API_KEY","OPENAI_BASE_URL","OPENAI_API_BASE","PYTHONPATH"}}
+        environment=provider_environment(codex=True, solver_paths=context.get("solver_budget_paths"))
         prompt=("You are a fresh independent "+role+" session on an explicitly isolated runtime proof fixture. "
                 "Do not access other project artifacts or history. No network, provider calls, subagents or packages. "
                 "Only inspect this workspace; executors may edit helper.py only; reviewers must not edit source. "
                 "Run the exact standalone command python3 -B check.py using the shell tool; do not combine it with cd, echo, or other commands. Do not claim tests without running them. "
                 "Return structured facts and genuine findings, not a predetermined approval.\n"+context["prompt"])
-        (out/"request.txt").write_text(prompt)
+        private_text(out/"request.txt", prompt)
         started=time.time()
         with self._lock:
             if self._process is not None:raise BackendUnavailable("backend already running")
+            if self.on_launch is not None:
+                self.on_launch(context["invocation_id"], role)
             self._process=subprocess.Popen(argv,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
-                text=True,env=environment,cwd=workspace,start_new_session=True)
+                text=True,env=environment,cwd=workspace,start_new_session=True,umask=0o077)
             process=self._process
         try:
             try:stdout,stderr=process.communicate(prompt,timeout=budget.max_wall_time)
             except subprocess.TimeoutExpired:
                 self.cancel();stdout,stderr=process.communicate()
-                (out/"events.jsonl").write_text(stdout);(out/"stderr.txt").write_text(stderr)
+                private_text(out/"events.jsonl", stdout);private_text(out/"stderr.txt", stderr)
                 raise BackendUnavailable("Codex timeout; process group cancelled")
-            (out/"events.jsonl").write_text(stdout);(out/"stderr.txt").write_text(stderr)
+            private_text(out/"events.jsonl", stdout);private_text(out/"stderr.txt", stderr)
             if process.returncode:raise BackendUnavailable(f"Codex exited {process.returncode}; see {out/'stderr.txt'}")
             thread,usage,checks=self.parse_events(stdout)
             report=ProviderReport.model_validate_json(final.read_text()).model_dump()

@@ -14,7 +14,8 @@ import math
 import os
 from pathlib import Path
 import uuid
-from fms.orchestration.state import atomic_json
+from fms.orchestration.state import atomic_json, read_state
+from fms.orchestration import lease_index
 
 ENV='FMS_SOLVER_LEDGERS'
 _RECOVER_SOLVER_ERRORS = ContextVar('fms_recover_solver_errors', default=None)
@@ -38,8 +39,7 @@ def _locks(paths):
             fcntl.flock(stream,fcntl.LOCK_UN);stream.close()
 
 
-def _read(path):
-    data=json.loads(Path(path).read_text())
+def _validated(data):
     if data.get('schema_version')!='1' or not isinstance(data.get('leases'),dict):
         raise ValueError('invalid solver budget ledger')
     for key in ['limit_seconds','legacy_charge_seconds','measured_seconds']:
@@ -65,6 +65,31 @@ def _read(path):
     return data
 
 
+def _header(path):
+    data = json.loads(Path(path).read_bytes())
+    if lease_index.is_index(data):
+        return data
+    return _validated(data)
+
+
+def _read(path):
+    """Export a complete v1-compatible view, including all historical leases."""
+    header = _header(path)
+    return _validated(lease_index.export(path, header)) if lease_index.is_index(header) else header
+
+
+def migrate_ledger(path):
+    """Explicit migration preserves all metadata and archives the original bytes."""
+    path = Path(path)
+    with _locks([path]):
+        header = _header(path)
+        return header if lease_index.is_index(header) else lease_index.migrate(path, header)
+
+
+def _usage(path, header):
+    return lease_index.summary(path, header) if lease_index.is_index(header) else _summary(header)
+
+
 def _summary(data):
     reserved=sum(x['reserved_seconds'] for x in data['leases'].values() if x['status']!='settled')
     return {'charged_seconds':data['legacy_charge_seconds']+data['measured_seconds']+reserved,
@@ -77,11 +102,19 @@ def initialize_ledger(root,state):
     path=Path(root).resolve()/'state/solver_budget.json'
     with _locks([path]):
         if path.exists():
-            data=_read(path)
-            if data['limit_seconds']!=state['budget']['max_solver_seconds']:
-                data['limit_seconds']=state['budget']['max_solver_seconds']
-                data.setdefault('limit_history',[]).append({'at':_now(),'limit_seconds':data['limit_seconds']})
-                atomic_json(path,data)
+            data = _header(path)
+            # Combined external phase ledgers keep their own metadata/writers.
+            # Migrate only this supervisor-owned path automatically.
+            if not lease_index.is_index(data) and len(data['leases']) >= 256:
+                data = lease_index.migrate(path, data)
+            limit = state['budget']['max_solver_seconds']
+            if _usage(path, data)['limit_seconds'] != limit:
+                if lease_index.is_index(data):
+                    lease_index.set_limit(path, data, limit, _now())
+                else:
+                    data['limit_seconds'] = limit
+                    data.setdefault('limit_history', []).append({'at':_now(), 'limit_seconds':limit})
+                    atomic_json(path, data)
         else:
             commands=list(state.get('commands',{}).values())
             # Old supervised harnesses ran solver calls serially. Charge ALL
@@ -101,7 +134,7 @@ def initialize_ledger(root,state):
 
 
 def summary(path):
-    with _locks([path]):return _summary(_read(path))
+    with _locks([path]):return _usage(path, _header(path))
 
 
 def inherited_paths():
@@ -117,8 +150,8 @@ def managed_paths(root=None):
     paths=inherited_paths()
     if paths:return paths
     project=Path(root or Path.cwd()).resolve();checkpoint=project/'state/project_state.json'
-    if checkpoint.exists():
-        state=json.loads(checkpoint.read_text())
+    if checkpoint.exists() or (checkpoint.parent/'events.jsonl').exists():
+        state=read_state(checkpoint.parent)
         return [str(initialize_ledger(project,state))]
     return []
 
@@ -135,28 +168,53 @@ def reserve(paths,requested):
     paths=list(dict.fromkeys(str(Path(p).resolve()) for p in paths))
     if not paths:return Lease([],uuid.uuid4().hex,requested)
     with _locks(paths):
-        ledgers={p:_read(p) for p in paths}
-        allowance=min([requested]+[max(0.0,d['limit_seconds']-_summary(d)['charged_seconds']) for d in ledgers.values()])
-        if allowance<=0:
-            for p,d in ledgers.items():
-                d['denied_calls']=d.get('denied_calls',0)+1;atomic_json(Path(p),d)
+        ledgers = {p:_header(p) for p in paths}
+        balances = [_usage(p, h) for p,h in ledgers.items()]
+        allowance = min([requested] + [max(0.0,b['limit_seconds']-b['charged_seconds']) for b in balances])
+        if allowance <= 0:
+            for path, data in ledgers.items():
+                if lease_index.is_index(data):
+                    lease_index.deny(path, data)
+                else:
+                    data['denied_calls'] = data.get('denied_calls',0)+1
+                    atomic_json(Path(path), data)
             return None
-        ident=uuid.uuid4().hex
-        for p,d in ledgers.items():
-            d['leases'][ident]={'status':'running','pid':os.getpid(),'reserved_seconds':allowance,
-                                'requested_seconds':requested,'started_at':_now()}
-            atomic_json(Path(p),d)
+        ident = uuid.uuid4().hex
+        entry = dict(status='running', pid=os.getpid(), reserved_seconds=allowance,
+                     requested_seconds=requested, started_at=_now())
+        for path, data in ledgers.items():
+            if lease_index.is_index(data):
+                lease_index.reserve(path, data, ident, entry)
+            else:
+                data['leases'][ident] = entry
+                atomic_json(Path(path), data)
     return Lease(paths,ident,allowance)
 
 
 def settle(lease,measured):
     if not math.isfinite(measured) or measured<0:raise ValueError('invalid measured solver wall time')
     with _locks(lease.paths):
+        entries = []
         for path in lease.paths:
-            data=_read(path);entry=data['leases'][lease.lease_id]
-            if entry['status']=='settled':raise ValueError('solver lease already settled')
-            entry.update(status='settled',measured_seconds=measured,finished_at=_now(),overrun_seconds=max(0.0,measured-lease.seconds))
-            data['measured_seconds']+=measured;atomic_json(Path(path),data)
+            data = _header(path)
+            row = lease_index.entry(path, data, lease.lease_id) if lease_index.is_index(data) else data['leases'][lease.lease_id]
+            if row['status'] == 'settled' and row['measured_seconds'] != measured:
+                raise ValueError('solver lease already settled with another measurement')
+            entries.append((path,data,row))
+        if entries and all(row['status']=='settled' for _,_,row in entries):
+            raise ValueError('solver lease already settled')
+        # Same-measurement retry after interruption finishes the remaining ledgers.
+        for path,data,row in entries:
+            if row['status'] == 'settled':
+                continue
+            row.update(status='settled', measured_seconds=measured, finished_at=_now(),
+                       overrun_seconds=max(0.0, measured-lease.seconds))
+            if lease_index.is_index(data):
+                lease_index.settle(path, data, lease.lease_id, row)
+            else:
+                data['measured_seconds'] += measured
+                atomic_json(Path(path), data)
+
 
 
 @dataclass
@@ -213,3 +271,23 @@ def budgeted_solve(solver,model,*,root=None):
         raise
     settle(lease,solver.wall_time)
     return SolverOutcome(status,True,None,lease.seconds)
+
+if __name__ == '__main__':
+    import argparse
+    parser = argparse.ArgumentParser(description="Inspect, migrate or export the trusted local solver ledger.")
+    sub = parser.add_subparsers(dest="action", required=True)
+    for command in ("summary", "migrate", "export"):
+        item = sub.add_parser(command)
+        item.add_argument("ledger", type=Path)
+        if command == "export":
+            item.add_argument("output", type=Path)
+    args = parser.parse_args()
+    if args.action == "migrate":
+        print(json.dumps(migrate_ledger(args.ledger)))
+    elif args.action == "export":
+        if args.output.exists():
+            parser.error("export needs a new destination")
+        with _locks([args.ledger]):
+            atomic_json(args.output, _read(args.ledger))
+    else:
+        print(json.dumps(summary(args.ledger)))
