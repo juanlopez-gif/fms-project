@@ -6,9 +6,12 @@ collision argument is used. A geometry certificate alone is not an FMS plan
 certificate. Metres, radians and instance seconds_per_tick define the units.
 """
 from collections import defaultdict
+from heapq import heappop, heappush, merge
 import hashlib
 import json
 from math import atan2, cos, dist, hypot, isfinite, pi, sin
+
+from fms.validation.yaw import within_yaw_tolerance
 
 TOL = 1e-8
 
@@ -85,21 +88,53 @@ def _rectangle_witness(a,b,minimum,maximum):
 
 
 def _position(segment, t):
-    duration=segment['end']-segment['start']
-    u=0 if duration == 0 else (t-segment['start'])/duration
-    return tuple(a+(b-a)*u for a,b in zip(segment['start_position'],segment['end_position']))
+    if t == segment['start']:
+        return segment['start_position']
+    if t == segment['end']:
+        return segment['end_position']
+    u = (t - segment['start']) / (segment['end'] - segment['start'])
+    return tuple((1 - u) * a + u * b for a, b in zip(segment['start_position'], segment['end_position']))
 
 
 def _closest(a, b, lo, hi):
-    pa,pb=_position(a,lo),_position(b,lo)
-    def velocity(s):
-        dt=s['end']-s['start']
-        return (0.,0.) if dt == 0 else tuple((q-p)/dt for p,q in zip(s['start_position'],s['end_position']))
-    va,vb=velocity(a),velocity(b)
-    r=(pa[0]-pb[0],pa[1]-pb[1]); v=(va[0]-vb[0],va[1]-vb[1])
-    norm=v[0]*v[0]+v[1]*v[1]
-    offset=0 if norm == 0 else max(0,min(hi-lo,-(r[0]*v[0]+r[1]*v[1])/norm))
-    return hypot(r[0]+offset*v[0],r[1]+offset*v[1]),lo+offset
+    start_a, start_b = _position(a, lo), _position(b, lo)
+    x0, y0 = start_a[0] - start_b[0], start_a[1] - start_b[1]
+    if lo == hi:
+        return hypot(x0, y0), lo
+    end_a, end_b = _position(a, hi), _position(b, hi)
+    x1, y1 = end_a[0] - end_b[0], end_a[1] - end_b[1]
+    scale = max(abs(x0), abs(y0), abs(x1), abs(y1))
+    if scale == 0:
+        return 0., lo
+
+    # Relative position is affine on [lo, hi]. Project zero onto the segment
+    # joining the relative endpoint positions, without dividing by time.
+    x, y = x0 / scale, y0 / scale
+    dx, dy = x1 / scale - x, y1 / scale - y
+    norm = dx * dx + dy * dy
+    fraction = 0. if norm == 0 else max(0., min(1., -(x * dx + y * dy) / norm))
+    distance = hypot((1 - fraction) * x0 + fraction * x1,
+                     (1 - fraction) * y0 + fraction * y1)
+    return distance, lo + fraction * (hi - lo)
+
+
+def _overlapping_segment_pairs(left, right):
+    """Yield each closed temporal intersection of two start-sorted lists."""
+    def starts(segments, side):
+        for index, segment in enumerate(segments):
+            yield segment['start'], side, index, segment
+
+    active = [{}, {}]
+    ends = [[], []]
+    for start, side, index, segment in merge(starts(left, 0), starts(right, 1)):
+        for expiry, table in zip(ends, active):
+            while expiry and expiry[0][0] < start:
+                _, finished = heappop(expiry)
+                del table[finished]
+        for other in active[1 - side].values():
+            yield (segment, other) if side == 0 else (other, segment)
+        active[side][index] = segment
+        heappush(ends[side], (segment['end'], index))
 
 
 def verify(instance, trajectories, *, plan=None, trace=None, check_terminal=True):
@@ -245,23 +280,18 @@ def verify(instance, trajectories, *, plan=None, trace=None, check_terminal=True
                 fail('TERMINAL_PARKING','terminal position differs from required parking',ss[-1],parking.id,horizon)
             if radius>parking.radius+TOL:
                 fail('PARKING_FIT','mobile footprint does not fit terminal parking',ss[-1],parking.id,horizon)
-            if getattr(parking,'yaw',None) is not None and abs(_angle_delta(ss[-1]['end_yaw'],parking.yaw))>getattr(parking,'yaw_tolerance',TOL):
+            if getattr(parking,'yaw',None) is not None and not within_yaw_tolerance(
+                    ss[-1]['end_yaw'],parking.yaw,getattr(parking,'yaw_tolerance',TOL)):
                 fail('TERMINAL_YAW','terminal orientation differs from parking',ss[-1],parking.id,horizon)
-    vids=list(vehicles)
+    vids=sorted(vehicles)
     for ai,va in enumerate(vids):
         for vb in vids[ai+1:]:
-            aa,bb=groups[va],groups[vb];ia=ib=0
             threshold=sum(vehicles[v].profile.radius+vehicles[v].profile.margin for v in (va,vb))
-            while ia<len(aa) and ib<len(bb):
-                a,b=aa[ia],bb[ib];lo=max(a['start'],b['start']);hi=min(a['end'],b['end'])
-                if lo<=hi:
-                    separation,t=_closest(a,b,lo,hi)
-                    if separation<=threshold+clearance_tolerance:
-                        fail('VEHICLE_COLLISION','continuous swept disks intersect',a,vb,t,separation=separation,other_action_id=b.get('action_id'))
-                # Keep the next segment on one side when endpoints coincide:
-                # closed endpoint collision is already checked on this pair.
-                if a['end']<=b['end']:ia+=1
-                else:ib+=1
+            for a,b in _overlapping_segment_pairs(groups[va],groups[vb]):
+                lo=max(a['start'],b['start']);hi=min(a['end'],b['end'])
+                separation,t=_closest(a,b,lo,hi)
+                if separation<=threshold+clearance_tolerance:
+                    fail('VEHICLE_COLLISION','continuous swept disks intersect',a,vb,t,separation=separation,other_action_id=b.get('action_id'))
     if plan is not None or trace is not None:
         try:
             _links(instance,raw,groups,_raw(plan),_raw(trace),fail)
@@ -338,7 +368,7 @@ def _links(instance,raw,groups,plan,trace,fail):
                 if dist(s['start_position'],dock.position)>TOL or dist(s['end_position'],dock.position)>TOL:fail('SERVICE_DOCK','vehicle not at exact dock during service',s,dock.id)
                 if getattr(dock,'yaw',None) is not None:
                     for endpoint in ('start','end'):
-                        if abs(_angle_delta(s[endpoint+'_yaw'],dock.yaw))>getattr(dock,'yaw_tolerance',TOL):
+                        if not within_yaw_tolerance(s[endpoint+'_yaw'],dock.yaw,getattr(dock,'yaw_tolerance',TOL)):
                             fail('SERVICE_YAW','dock orientation differs',s,dock.id,s[endpoint])
                             break
                 if s.get('job_id')!=a.get('job_id') or s['loaded']!=(a['type'] in {'D','D_sink'}):fail('SERVICE_CARGO','service piece/load differs',s)

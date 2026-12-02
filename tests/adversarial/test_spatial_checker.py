@@ -6,7 +6,7 @@ from types import SimpleNamespace as N
 
 import pytest
 
-from fms.validation.spatial import _angle_delta, _interpolate_angle, verify
+from fms.validation.spatial import _angle_delta, _closest, _interpolate_angle, _overlapping_segment_pairs, verify
 
 
 def vehicle(vid, position, **profile):
@@ -110,6 +110,51 @@ def test_dock_and_terminal_parking_alignment_use_absolute_headings():
     assert verify(i,trajectory(service),plan=plan)['valid']
 
 
+@pytest.mark.parametrize('tolerance,valid', [(0.,False),(9.336574243354737e-18,False),(2e-16,True)])
+@pytest.mark.parametrize('endpoint', ['start','end'])
+def test_exact_dock_and_parking_tolerance_with_rounded_phase_alias(tolerance,valid,endpoint):
+    # The independent C6 audit brackets the true modulo distance between
+    # 1.4938e-16 and 1.4939e-16 rad, despite identical rounded phases.
+    maximum, anchor = float_info.max, 3.136630678439006
+    v=vehicle('a',[2.,2.]);v.initial_yaw=anchor;v.terminal_parking_id='p'
+    i=case(v);i.horizon=4
+    i.parking_slots=[N(id='p',position=[2.,2.],radius=.5,yaw=anchor,yaw_tolerance=tolerance)]
+    i.docks=[N(id='d',position=[2.,2.],yaw=anchor,yaw_tolerance=tolerance)]
+    service=dict(segment('a',[2.,2.],[2.,2.],kind='SERVICE'),action_id='load',job_id='j',
+                 start_yaw=anchor,end_yaw=anchor)
+    service[endpoint+'_yaw']=maximum
+    action=dict(id='load',type='C_source',start=0,end=4,vehicle_id='a',job_id='j',
+                resources=[dict(kind='dock',id='d')])
+    plan=dict(instance_hash=i.content_hash(),actions=[action],vehicle_timeline=[])
+    result=verify(i,trajectory(service),plan=plan)
+    assert result['valid'] == valid
+    if not valid:
+        expected={('SERVICE_YAW',service[endpoint])}
+        if endpoint=='end':
+            expected.add(('TERMINAL_YAW',4.))
+        assert {(d['code'],d['timestamp']) for d in result['diagnostics']} == expected
+
+
+@pytest.mark.parametrize('start,end,tolerance,valid', [
+    (-0., 0., 0., True),
+    (float_info.max, float_info.max, 0., True),
+    (1.+tau, 1., 1e-12, True),
+    (1.+tau, 1., 0., False),
+    (1.125, 1., .25, True),
+    (1.25, 1., .25, True),
+    (1.5, 1., .25, False),
+])
+def test_terminal_yaw_exact_boundary_controls(start,end,tolerance,valid):
+    v=vehicle('a',[2.,2.]);v.initial_yaw=start;v.terminal_parking_id='p'
+    i=case(v)
+    i.parking_slots=[N(id='p',position=[2.,2.],radius=.5,yaw=end,yaw_tolerance=tolerance)]
+    s=dict(segment('a',[2.,2.],[2.,2.],kind='WAIT'),start_yaw=start,end_yaw=start,action_id='used')
+    result=verify(i,trajectory(s))
+    assert result['valid'] == valid
+    if not valid:
+        assert codes(result) == {'TERMINAL_YAW'}
+
+
 def test_free_motion_and_scope():
     i=case(vehicle('a',[1.,5.]));r=verify(i,trajectory(segment('a',[1.,5.],[9.,5.])))
     assert r['valid'] and r['geometry_validated']
@@ -141,6 +186,73 @@ def test_fractional_collision_without_shared_integer_position():
     r=verify(i,trajectory(segment('a',[1.,5.],[9.,5.]),segment('b',[4.,1.],[4.,9.])))
     d=next(d for d in r['diagnostics'] if d['code']=='VEHICLE_COLLISION')
     assert d['timestamp']==pytest.approx(1.75)
+
+
+@pytest.mark.parametrize('ids,reverse', [(('a','b'),False),(('a','b'),True),(('b','a'),False),(('b','a'),True)])
+def test_collision_in_overlapping_next_segment_with_simultaneous_ends(ids,reverse):
+    idle,carrier=ids
+    left=5.-8e-9
+    idle_position=[5.,5.];origin=[4.,5.];destination=[6.5,5.]
+    a=vehicle(idle,idle_position);b=vehicle(carrier,origin)
+    b.profile.speed=3e8
+    first=segment(carrier,origin,origin,end=5.,kind='WAIT')
+    crossing=segment(carrier,origin,destination,start=left,end=left+1e-8)
+    waiting=segment(idle,idle_position,idle_position,end=5.,kind='WAIT')
+    remaining=segment(idle,idle_position,idle_position,start=5.,end=crossing['end'],kind='WAIT')
+    order=[b,a] if reverse else [a,b]
+    result=verify(case(*order),trajectory(first,crossing,waiting,remaining,horizon=crossing['end']))
+    assert codes(result)=={'VEHICLE_COLLISION'}
+    witness,=result['diagnostics']
+    expected=left+.4*(crossing['end']-left)
+    assert witness['timestamp'] == pytest.approx(expected,abs=1e-15,rel=0)
+    assert witness['separation'] == pytest.approx(0.,abs=1e-12)
+
+
+def test_collision_minimum_with_smallest_positive_tick_interval():
+    # The admitted displacement is below positional tolerance, while dividing
+    # it by the positive interval would overflow the relative velocity.
+    duration=float.fromhex('0x0.0000000000001p-1022')
+    position=[2.,2.];endpoint=[2.+1e-9,2.]
+    moving=segment('a',position,endpoint,end=duration)
+    waiting=segment('b',position,position,end=duration,kind='WAIT')
+    result=verify(case(vehicle('a',position),vehicle('b',position)),trajectory(moving,waiting,horizon=duration))
+    witness,=result['diagnostics']
+    assert witness['code']=='VEHICLE_COLLISION'
+    assert witness['timestamp']==witness['separation']==0.
+
+
+def test_collision_at_shared_endpoint_retains_represented_position():
+    endpoint=[2.5,2.]
+    arrives=segment('a',[1e17,2.],endpoint,end=1.)
+    starts=segment('b',endpoint,endpoint,start=1.,kind='WAIT')
+    # Reconstructing the end with a + (b - a) cancels the endpoint's x value.
+    assert _closest(arrives,starts,1.,1.) == (0.,1.)
+
+
+def test_closed_interval_sweep_matches_cartesian_intersections():
+    def intervals(pairs):
+        return [dict(start=a,end=b,index=i) for i,(a,b) in enumerate(pairs)]
+
+    left=intervals([(0.,5.),(5.-8e-9,5.-4e-9),(5.-6e-9,5.-5e-9),(5.,6.)]
+                   +[(n,n+1) for n in range(6,80)])
+    right=intervals([(0.,5.),(5.-7e-9,5.),(5.,7.)]+[(n,n+1) for n in range(7,80)])
+    for a,b in ((left,right),(right,left)):
+        expected={(x['index'],y['index']) for x in a for y in b
+                  if max(x['start'],y['start']) <= min(x['end'],y['end'])}
+        checked=[(x['index'],y['index']) for x,y in _overlapping_segment_pairs(a,b)]
+        assert len(checked)==len(expected) and set(checked)==expected
+        assert len(checked)<len(a)*len(b)/10
+
+
+@pytest.mark.parametrize('clearance,valid', [(.4,False),(.4+1e-7,True)])
+def test_vehicle_tangency_and_separation_on_adjacent_intervals(clearance,valid):
+    a,b=[2.,2.],[2.+clearance,2.]
+    ss=[segment('a',a,a,start=lo,end=hi,kind='WAIT') for lo,hi in ((0.,2.),(2.,4.))]
+    ss.append(segment('b',b,b,kind='WAIT'))
+    result=verify(case(vehicle('a',a),vehicle('b',b)),trajectory(*ss))
+    assert result['valid']==valid
+    if not valid:
+        assert codes(result)=={'VEHICLE_COLLISION'}
 
 
 def test_idle_and_completed_vehicle_remain_to_common_horizon():

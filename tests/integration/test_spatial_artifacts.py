@@ -1,7 +1,9 @@
 """Visual export evidence is driven by supplied segments and trace, offline."""
 import json
+from math import cos, hypot, isfinite, pi, sin
 from pathlib import Path
 import struct
+from sys import float_info
 import zlib
 
 import pytest
@@ -58,6 +60,25 @@ def test_pose_preserves_waits_gaps_and_exact_boundaries(evidence):
     trajectories['segments'].pop(1)
     assert pose_at(trajectories,vehicle,4)['known'] is False
     assert pose_at(trajectories,vehicle,4)['position'] is None
+
+
+@pytest.mark.parametrize('start,end', [
+    (float_info.max,-float_info.max), (1.,3.669580910156595e16), (pi-.25,-pi+.25),
+])
+def test_render_turn_heading_follows_endpoint_vectors(evidence,start,end):
+    instance,trajectories,_,_=evidence
+    vehicle=instance['vehicles'][0]
+    turn=dict(trajectories['segments'][0],type='TURN',start_yaw=start,end_yaw=end,end=10.)
+    trajectories['segments']=[turn]
+    x,y=cos(start)+cos(end),sin(start)+sin(end)
+    norm=hypot(x,y)
+    for tick,expected in ((0.,(cos(start),sin(start))), (5.,(x/norm,y/norm)), (10.,(cos(end),sin(end)))):
+        pose=pose_at(trajectories,vehicle,tick)
+        assert pose['position']==turn['start_position'] and pose['type']=='TURN'
+        assert isfinite(pose['yaw'])
+        assert (cos(pose['yaw']),sin(pose['yaw']))==pytest.approx(expected,abs=1e-12,rel=0)
+    decode_png(png_snapshot(*evidence,timestamp=5.))
+    assert turn['start_yaw']==start and turn['end_yaw']==end
 
 
 def test_real_png_decodes_and_tracks_position(evidence):

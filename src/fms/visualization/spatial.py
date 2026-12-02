@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 import struct
 import zlib
+from fms.validation.spatial import _angle, _interpolate_angle
 from fms.visualization.gantt import gantt
 
 
@@ -43,7 +44,7 @@ def pose_at(trajectories, vehicle, timestamp):
                        and s['end'] == timestamp), None)
     if active is None:
         if timestamp == 0:
-            return dict(position=vehicle['initial_position'], yaw=vehicle.get('initial_yaw', 0),
+            return dict(position=vehicle['initial_position'], yaw=_angle(vehicle.get('initial_yaw', 0)),
                         type='INITIAL', loaded=False, known=True)
         return dict(position=None, yaw=None, type='NO TRAJECTORY', loaded=False, known=False)
     duration = active['end'] - active['start']
@@ -52,9 +53,8 @@ def pose_at(trajectories, vehicle, timestamp):
     # WAIT, TURN and SERVICE must remain stationary. Invalid input is displayed
     # faithfully, but a marker is never animated along an invented connection.
     position = [a[i] + fraction * (b[i] - a[i]) for i in (0, 1)]
-    yaw_delta = math.atan2(math.sin(active['end_yaw'] - active['start_yaw']),
-                           math.cos(active['end_yaw'] - active['start_yaw']))
-    return dict(position=position, yaw=active['start_yaw'] + fraction * yaw_delta,
+    yaw = _interpolate_angle(active['start_yaw'], active['end_yaw'], fraction)
+    return dict(position=position, yaw=yaw,
                 type=active['type'], loaded=active['loaded'], known=True,
                 action_id=active.get('action_id'), job_id=active.get('job_id'))
 
@@ -93,7 +93,14 @@ el('identity').textContent=JSON.stringify({instance_hash:T.instance_hash,code_sn
 el('profiles').textContent=I.vehicles.map(v=>v.id+': '+v.profile.motion+', radius '+v.profile.radius+' m + margin '+v.profile.margin+' m, '+v.profile.speed+' m/s').join(' · ');
 for(const j of I.jobs){const option=document.createElement('option');option.value=j.id;option.textContent=j.id;el('piece').appendChild(option)}
 function stateAt(t){let s=trace.initial_state;for(const x of snapshots){if(x.timestamp<=t)s=x;else break}return s}
-function poseAt(v,t){let s=T.segments.find(s=>s.vehicle_id===v.id&&s.start<=t&&t<s.end);if(!s)s=[...T.segments].reverse().find(s=>s.vehicle_id===v.id&&s.end===t);if(!s)return t===0?{position:v.initial_position,yaw:v.initial_yaw||0,type:'INITIAL',loaded:false}:null;const f=s.end===s.start?1:(t-s.start)/(s.end-s.start),a=s.start_position,b=s.end_position;let angle=Math.atan2(Math.sin(s.end_yaw-s.start_yaw),Math.cos(s.end_yaw-s.start_yaw));return {...s,position:[a[0]+f*(b[0]-a[0]),a[1]+f*(b[1]-a[1])],yaw:s.start_yaw+f*angle}}
+function reduceAngle(angle){return Math.atan2(Math.sin(angle),Math.cos(angle))}
+function interpolateAngle(origin,target,fraction){
+  const start=reduceAngle(origin),end=reduceAngle(target);
+  if(fraction===0)return start;
+  if(fraction===1)return end;
+  return reduceAngle(start+fraction*reduceAngle(end-start));
+}
+function poseAt(v,t){let s=T.segments.find(s=>s.vehicle_id===v.id&&s.start<=t&&t<s.end);if(!s)s=[...T.segments].reverse().find(s=>s.vehicle_id===v.id&&s.end===t);if(!s)return t===0?{position:v.initial_position,yaw:reduceAngle(v.initial_yaw||0),type:'INITIAL',loaded:false}:null;const f=s.end===s.start?1:(t-s.start)/(s.end-s.start),a=s.start_position,b=s.end_position;return {...s,position:[a[0]+f*(b[0]-a[0]),a[1]+f*(b[1]-a[1])],yaw:interpolateAngle(s.start_yaw,s.end_yaw,f)}}
 const scale=Math.min((canvas.width-100)/I.layout.width,(canvas.height-100)/I.layout.height),ox=(canvas.width-I.layout.width*scale)/2,oy=(canvas.height-I.layout.height*scale)/2;
 function xy(p){return [ox+p[0]*scale,canvas.height-oy-p[1]*scale]}
 function circle(p,r,fill,stroke){const [x,y]=xy(p);ctx.beginPath();ctx.arc(x,y,Math.max(2,r*scale),0,Math.PI*2);if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1.5;ctx.stroke()}}
