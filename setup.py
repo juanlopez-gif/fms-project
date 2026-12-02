@@ -15,6 +15,10 @@ class BuildWithIdentity(build_py):
         package = Path(self.build_lib)/'fms'
         files = {str(path.relative_to(package)): hashlib.sha256(path.read_bytes()).hexdigest()
                  for path in sorted(package.rglob('*.py'))}
+        source_files = {str(path.relative_to(root/'src/fms')): hashlib.sha256(path.read_bytes()).hexdigest()
+                        for path in (root/'src/fms').rglob('*.py')}
+        if files != source_files:
+            raise ValueError('build output differs from the source modules; use a fresh build directory')
         manifest = {'schema_version':'1', 'source_snapshot':compute_snapshot(root), 'files':files}
         (package/'_build_manifest.json').write_text(json.dumps(manifest,sort_keys=True)+'\n')
 

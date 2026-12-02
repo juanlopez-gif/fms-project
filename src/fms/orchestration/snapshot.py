@@ -27,6 +27,20 @@ def snapshot(root: Path) -> str:
     return digest.hexdigest()
 
 
+def _verify_installed_manifest(package, manifest):
+    from base64 import urlsafe_b64encode
+    from importlib.metadata import Distribution
+    distributions = list(Distribution.discover(name='fms-research', path=[str(package.parent)]))
+    if len(distributions) != 1:
+        raise ValueError('expected one FMS distribution record alongside the installed package')
+    entries = [f for f in distributions[0].files or [] if str(f) == 'fms/_build_manifest.json']
+    if len(entries) != 1 or entries[0].hash is None or entries[0].hash.mode != 'sha256':
+        raise ValueError('FMS wheel has no authenticated build manifest in RECORD')
+    actual = urlsafe_b64encode(hashlib.sha256(manifest.read_bytes()).digest()).rstrip(b'=').decode()
+    if entries[0].hash.value != actual:
+        raise ValueError('FMS build identity differs from the installed wheel RECORD')
+
+
 def build_snapshot() -> str:
     """Identify the Python distribution actually executing, independently of its data."""
     import json
@@ -34,6 +48,7 @@ def build_snapshot() -> str:
     package = Path(__file__).resolve().parents[1]
     manifest = package / '_build_manifest.json'
     if manifest.is_file():
+        _verify_installed_manifest(package, manifest)
         data = json.loads(manifest.read_text())
         identity = data.get('source_snapshot')
         if data.get('schema_version') != '1' or not isinstance(identity, str) or not re.fullmatch(r'[0-9a-f]{64}', identity):
