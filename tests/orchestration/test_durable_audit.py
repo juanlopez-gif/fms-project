@@ -312,7 +312,7 @@ def test_global_status_tracks_accepted_missing_expired_and_changed(tmp_path, mon
     proof.write_bytes(content)
     assert s.status()["status"] == "completed"
     with monkeypatch.context() as patch:
-        patch.setattr(acceptance.time, "time", lambda:valid["started_at"] + valid["budget"]["max_wall_time"] + 1)
+        patch.setattr(acceptance.time, "time", lambda:valid["started_at"] + valid["budget"]["max_wall_time"])
         assert "wall budget exceeded" in s.acceptance()["unmet"]
         assert s.status()["status"] == "running"
     (tmp_path/"changed.py").write_text("x = 1")
