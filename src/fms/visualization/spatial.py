@@ -37,39 +37,44 @@ def state_at(trace, timestamp):
     return state
 
 
-def pose_at(trajectories, vehicle, timestamp):
+def pose_at(trajectories, vehicle, timestamp, *, recorded_turn_arcs=None):
     """Interpolate only a real segment; gaps stay unknown, never teleport."""
     vehicle = _raw(vehicle)
     segments = _raw(trajectories)['segments']
-    active = next((s for s in segments if s['vehicle_id'] == vehicle['id']
-                   and s['start'] <= timestamp < s['end']), None)
-    if active is None:
-        active = next((s for s in reversed(segments) if s['vehicle_id'] == vehicle['id']
-                       and s['end'] == timestamp), None)
-    if active is None:
+    index = next((i for i, s in enumerate(segments) if s['vehicle_id'] == vehicle['id']
+                  and s['start'] <= timestamp < s['end']), None)
+    if index is None:
+        index = next((i for i in reversed(range(len(segments))) if segments[i]['vehicle_id'] == vehicle['id']
+                      and segments[i]['end'] == timestamp), None)
+    if index is None:
         if timestamp == 0:
             return dict(position=vehicle['initial_position'], yaw=_angle(vehicle.get('initial_yaw', 0)),
                         type='INITIAL', loaded=False, known=True)
         return dict(position=None, yaw=None, type='NO TRAJECTORY', loaded=False, known=False)
+    active = segments[index]
     duration = active['end'] - active['start']
     fraction = (timestamp - active['start']) / duration if duration else 1
     a, b = active['start_position'], active['end_position']
     # WAIT, TURN and SERVICE must remain stationary. Invalid input is displayed
     # faithfully, but a marker is never animated along an invented connection.
     position = [a[i] + fraction * (b[i] - a[i]) for i in (0, 1)]
-    start_yaw, end_yaw, arc = _heading_arc(active)
     if fraction == 0:
-        yaw = start_yaw
+        yaw = _angle(active['start_yaw'])
     elif fraction == 1:
-        yaw = end_yaw
+        yaw = _angle(active['end_yaw'])
+    elif recorded_turn_arcs is not None and index in recorded_turn_arcs:
+        arc = recorded_turn_arcs[index]
+        yaw = None if arc is None else _angle(active['start_yaw'] + fraction * arc)
     else:
+        start_yaw, _, arc = _heading_arc(active)
         yaw = _angle(start_yaw + fraction * arc)
     return dict(position=position, yaw=yaw,
                 type=active['type'], loaded=active['loaded'], known=True,
                 action_id=active.get('action_id'), job_id=active.get('job_id'))
 
 
-def _visual_data(instance, trajectories, trace, report, terminal_poses, observed_intervals=()):
+def _visual_data(instance, trajectories, trace, report, terminal_poses, observed_intervals=(),
+                 recorded_turn_arcs=None):
     data = dict(instance=_raw(instance), trajectories=_raw(trajectories),
                 trace=_raw(trace), report=_raw(report))
     unit = data['instance']['time_unit']['seconds_per_tick']
@@ -80,6 +85,7 @@ def _visual_data(instance, trajectories, trace, report, terminal_poses, observed
         releases=sorted({ticks(job.get('release', 0), unit) for job in data['instance']['jobs']}),
         terminal_poses=terminal_poses or {},
         observed_intervals=observed_intervals,
+        recorded_turn_arcs=recorded_turn_arcs or {},
     )
     return data
 
@@ -169,7 +175,11 @@ function poseAt(v,t){
   const s=displaySegments[index], f=s.end===s.start?1:(t-s.start)/(s.end-s.start);
   if(recorded)return {...s,position:recorded.position,yaw:reduceAngle(recorded.yaw)};
   const [ax,ay]=s.start_position, [bx,by]=s.end_position;
-  return {...s,position:[ax+f*(bx-ax),ay+f*(by-ay)],yaw:interpolateAngle(data.render.heading_arcs[index],f)};
+  const arcs=data.render.recorded_turn_arcs;
+  const useRecorded=f>0 && f<1 && Object.hasOwn(arcs,index);
+  const yaw=useRecorded ? (arcs[index]===null?null:reduceAngle(s.start_yaw+f*arcs[index]))
+                        : interpolateAngle(data.render.heading_arcs[index],f);
+  return {...s,position:[ax+f*(bx-ax),ay+f*(by-ay)],yaw};
 }
 const scale=Math.min((canvas.width-100)/I.layout.width,(canvas.height-100)/I.layout.height),ox=(canvas.width-I.layout.width*scale)/2,oy=(canvas.height-I.layout.height*scale)/2;
 function xy(p){return [ox+p[0]*scale,canvas.height-oy-p[1]*scale]}
@@ -184,7 +194,18 @@ for(const b of I.buffers){circle(b.position,b.radius,'#61a48b');const z=s.buffer
 for(const d of I.docks){circle(d.position,d.radius,null,'#728a9c');label(d.position,d.id,'#526b7e',d.radius*scale)}
 for(const p of I.parking_slots){circle(p.position,p.radius,null,'#85aab9');label(p.position,'P '+p.id,'#526b7e',p.radius*scale)}
 label(I.layout.source,'SOURCE','#267456',18);label(I.layout.sink,'SINK','#267456',18);
-for(const v of I.vehicles){const p=poseAt(v,time);poses[v.id]=p;if(!p)continue;ctx.setLineDash([4,3]);circle(p.position,v.profile.radius+v.profile.margin,null,'#246da4');ctx.setLineDash([]);circle(p.position,v.profile.radius,'#246da4');const [x,y]=xy(p.position);ctx.strokeStyle='white';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+Math.cos(p.yaw)*v.profile.radius*scale,y-Math.sin(p.yaw)*v.profile.radius*scale);ctx.stroke();label(p.position,v.id+' '+p.type,'#246da4',(v.profile.radius+v.profile.margin)*scale+8)}
+for(const v of I.vehicles){const p=poseAt(v,time);
+  poses[v.id]=p;
+  if(!p)continue;
+  ctx.setLineDash([4,3]);circle(p.position,v.profile.radius+v.profile.margin,null,'#246da4');ctx.setLineDash([]);
+  circle(p.position,v.profile.radius,'#246da4');
+  if(Number.isFinite(p.yaw)){
+    const [x,y]=xy(p.position);
+    ctx.strokeStyle='white';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y);
+    ctx.lineTo(x+Math.cos(p.yaw)*v.profile.radius*scale,y-Math.sin(p.yaw)*v.profile.radius*scale);ctx.stroke();
+  }
+  label(p.position,v.id+' '+p.type,'#246da4',(v.profile.radius+v.profile.margin)*scale+8);
+}
 for(const [id,piece] of Object.entries(s.pieces)){const p=piecePosition(piece,poses,s);if(!p)continue;const [x,y]=xy(p);ctx.fillStyle='#e8b43b';ctx.strokeStyle=id===el('piece').value?'#8f6114':'#fff';ctx.lineWidth=2;ctx.fillRect(x-4,y-4,8,8);ctx.strokeRect(x-4,y-4,8,8)}
 for(const d of R.diagnostics||[]){if(!d||typeof d!=='object')continue;const when=d.timestamp??d.time??d.closest_time;const vids=[d.vehicle_id,d.other_vehicle_id,d.resource_id,...(d.vehicle_ids||[])].filter(Boolean);if(when===undefined||Math.abs(time-when)<0.25){for(const id of vids){if(poses[id])circle(poses[id].position,I.vehicles.find(v=>v.id===id).profile.radius+0.12,null,'#c93b3b')}if(d.position)circle(d.position,0.15,null,'#c93b3b')}}
 const clock=time.toFixed(2)+' ticks / '+formatSeconds(time*delta)+' s simulados';
@@ -308,7 +329,8 @@ class _Raster:
                 + chunk(b'IDAT', zlib.compress(scan, 9)) + chunk(b'IEND', b''))
 
 
-def png_snapshot(instance, trajectories, trace, report, *, timestamp=0, width=1080, height=650):
+def png_snapshot(instance, trajectories, trace, report, *, timestamp=0, width=1080, height=650,
+                 recorded_turn_arcs=None):
     """Return RGB PNG bytes from the exact same scene and right-continuous state."""
     I, T, tr, R = map(_raw, (instance, trajectories, trace, report))
     if not math.isfinite(timestamp) or not 0 <= timestamp <= T['horizon']:
@@ -337,11 +359,13 @@ def png_snapshot(instance, trajectories, trace, report, *, timestamp=0, width=10
             image.text(x-len(body['id'])*4,y-r-14,body['id'])
     poses = {}
     for vehicle in I['vehicles']:
-        pose = pose_at(T,vehicle,timestamp);poses[vehicle['id']] = pose
+        pose = pose_at(T,vehicle,timestamp,recorded_turn_arcs=recorded_turn_arcs);poses[vehicle['id']] = pose
         if not pose['known']: continue
         x,y = xy(pose['position']);r=vehicle['profile']['radius']*scale
         image.circle(x,y,(vehicle['profile']['radius']+vehicle['profile']['margin'])*scale,(115,165,200),False)
-        image.circle(x,y,r,(36,109,164));image.line((x,y),(x+math.cos(pose['yaw'])*r,y-math.sin(pose['yaw'])*r),(255,255,255))
+        image.circle(x,y,r,(36,109,164))
+        if pose['yaw'] is not None:
+            image.line((x,y),(x+math.cos(pose['yaw'])*r,y-math.sin(pose['yaw'])*r),(255,255,255))
         image.text(x-len(vehicle['id'])*4,y+r+5,vehicle['id']+' '+pose['type'])
     for jid,piece in state['pieces'].items():
         location=piece.get('location',{});kind=location.get('kind');position=None
@@ -376,15 +400,17 @@ def png_snapshot(instance, trajectories, trace, report, *, timestamp=0, width=10
 
 
 def export_spatial(instance, trajectories, trace, report, out, *, timestamp=0, terminal_poses=None,
-                   observed_intervals=()):
+                   observed_intervals=(), recorded_turn_arcs=None):
     """Export local HTML, real PNG and event-derived Gantt with evidence intact."""
     out=Path(out);out.mkdir(parents=True,exist_ok=True)
     paths=dict(html=out/'animation.html',png=out/'snapshot.png',gantt=out/'gantt.svg')
-    data = _visual_data(instance, trajectories, trace, report, terminal_poses, observed_intervals)
+    data = _visual_data(instance, trajectories, trace, report, terminal_poses, observed_intervals,
+                        recorded_turn_arcs)
     chart = _chart(data, data['render']['window']['visual_end'])
     paths['html'].write_text(_page(data, chart),encoding='utf-8')
     display_trajectories = dict(data['trajectories'],
         segments=[*data['trajectories']['segments'], *observed_intervals])
-    paths['png'].write_bytes(png_snapshot(instance,display_trajectories,trace,report,timestamp=timestamp))
+    paths['png'].write_bytes(png_snapshot(instance,display_trajectories,trace,report,timestamp=timestamp,
+                                          recorded_turn_arcs=recorded_turn_arcs))
     paths['gantt'].write_text(chart,encoding='utf-8')
     return {key:str(path) for key,path in paths.items()}

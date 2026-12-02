@@ -29,13 +29,14 @@ def apply_profile(instance,profile):
 
 
 def _export_interrupted(instance, receipt, out):
+    from math import isfinite, pi
     from fms.validation.perturbations import verify_checkpoint
     from fms.visualization.spatial import export_spatial
 
     trace = receipt['actual_trace']
     checkpoint = receipt.get('checkpoint')
     diagnostics = [*receipt.get('diagnostics', []), *trace.get('diagnostics', [])]
-    segments, terminal_poses, observed_intervals = [], {}, []
+    segments, terminal_poses, observed_intervals, recorded_turn_arcs = [], {}, [], {}
     if checkpoint is not None:
         verified = verify_checkpoint(instance, checkpoint, include_geometry=True)
         diagnostics.extend(verified['diagnostics'])
@@ -56,6 +57,13 @@ def _export_interrupted(instance, receipt, out):
                     if s['type'] in {'WAIT', 'SERVICE'} and s['start'] < stop
                     and (s['vehicle_id'], s['start'], s['end']) not in existing
                 ]
+                # Recorded controller poses during a turn use this signed
+                # modulo-2π convention. Preserve it in checkpoint views so
+                # playback meets the authenticated last pose continuously.
+                for index, segment in enumerate(segments):
+                    if segment['type'] == 'TURN' and segment['start'] < stop:
+                        arc = (segment['end_yaw'] - segment['start_yaw'] + pi) % (2*pi) - pi
+                        recorded_turn_arcs[index] = arc if isfinite(arc) else None
             else:
                 diagnostics.append(dict(code='TRACE_PREFIX_MISMATCH',
                                         detail='actual trace differs from verified checkpoint'))
@@ -63,7 +71,7 @@ def _export_interrupted(instance, receipt, out):
                         code_snapshot=trace['code_snapshot'], plan_hash=trace['plan_hash'], trace_hash=digest(trace))
     report = dict(status=receipt['status'], executable=False, geometry_validated=False, diagnostics=diagnostics)
     export_spatial(instance, trajectories, trace, report, out, terminal_poses=terminal_poses,
-                   observed_intervals=observed_intervals)
+                   observed_intervals=observed_intervals, recorded_turn_arcs=recorded_turn_arcs)
 
 
 def export_run(receipt,out,*,instance=None):

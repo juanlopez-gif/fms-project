@@ -144,6 +144,21 @@ def test_real_png_decodes_and_tracks_position(evidence):
     assert tuple(later[index:index+3])!=(36,109,164)
 
 
+def test_recorded_half_turn_uses_the_controller_arc_without_changing_nominal_replay(evidence):
+    instance, trajectories, trace, report = evidence
+    segment = trajectories['segments'][0]
+    segment.update(type='TURN', start_yaw=0., end_yaw=pi)
+    vehicle = instance['vehicles'][0]
+    tick = 1
+    nominal = pose_at(trajectories, vehicle, tick)
+    observed = pose_at(trajectories, vehicle, tick, recorded_turn_arcs={0: -pi})
+    assert nominal['yaw'] == pi / 2 and observed['yaw'] == -pi / 2
+    assert nominal['position'] == observed['position'] == segment['start_position']
+    corrected = png_snapshot(instance, trajectories, trace, report, timestamp=tick,
+                             recorded_turn_arcs={0: -pi})
+    assert decode_png(corrected)[2] != decode_png(png_snapshot(*evidence, timestamp=tick))[2]
+
+
 def test_html_embeds_exact_evidence_without_active_ids(evidence):
     instance,trajectories,trace,report=evidence
     hostile='</script><img src=x onerror=alert(1)>&'
