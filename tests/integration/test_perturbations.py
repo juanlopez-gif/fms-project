@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from fms.domain.schemas import load_instance
 from fms.simulation.controller import run
-from fms.simulation.portability import apply_profile
+from fms.simulation.portability import apply_profile, export_run
 from fms.scheduling.replan import replan
 from fms.validation.perturbations import verify_execution,verify_checkpoint
 from fms.validation.fleet import verify as nominal_verify
@@ -145,6 +145,25 @@ def test_prestart_rejection_has_no_physical_start():
     assert r['status']=='SAFE_STOP' and r['safe_stop_report']['valid']
     assert not r['actual_trace']['events'] and len(r['commands'])==1
     assert r['acknowledgements'][-1]['status']=='failed'
+
+
+def test_safe_stop_visualizes_the_verified_drained_prefix(tmp_path):
+    instance = load_instance(ROOT/'instances/perturbations/portable_cell.json')
+    receipt = run(instance, dict(fail_action_type='PROCESS'), code_snapshot='0'*64)
+    checkpoint = receipt['checkpoint']
+    failure = receipt['safe_stops'][0]
+    assert receipt['status'] == 'SAFE_STOP' and receipt['safe_stop_report']['valid']
+    assert failure['timestamp'] < failure['drained_at'] == checkpoint['timestamp']
+
+    export_run(receipt, tmp_path, instance=instance)
+    page = (tmp_path/'animation.html').read_text()
+    payload = json.loads(page.split('<script id="fms-data" type="application/json">')[1].split('</script>')[0])
+    window = payload['render']['window']
+    assert payload['trace'] == receipt['actual_trace'] and payload['report']['status'] == 'SAFE_STOP'
+    assert payload['render']['terminal_poses'] == checkpoint['poses']
+    assert window['visual_end'] == checkpoint['timestamp'] < instance.horizon
+    assert window['operational_end'] is None and not window['full_horizon_available']
+    assert f'data-end-tick="{checkpoint["timestamp"]}"' in (tmp_path/'gantt.svg').read_text()
 
 
 def test_explicit_repair_resumes_failed_command_without_reissuing_it():

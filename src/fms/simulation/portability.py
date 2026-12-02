@@ -28,7 +28,33 @@ def apply_profile(instance,profile):
     return Instance.model_validate(raw)
 
 
-def export_run(receipt,out):
+def _export_interrupted(instance, receipt, out):
+    from fms.validation.perturbations import verify_checkpoint
+    from fms.visualization.spatial import export_spatial
+
+    trace = receipt['actual_trace']
+    checkpoint = receipt.get('checkpoint')
+    diagnostics = [*receipt.get('diagnostics', []), *trace.get('diagnostics', [])]
+    segments, terminal_poses = [], {}
+    if checkpoint is not None:
+        verified = verify_checkpoint(instance, checkpoint)
+        diagnostics.extend(verified['diagnostics'])
+        if verified['valid']:
+            # The controller reports the outcome separately from the prefix's
+            # replay status. Both must describe the same recorded batch history.
+            if trace == dict(checkpoint['trace'], status=trace['status']):
+                segments = [*checkpoint['paths'], *checkpoint['pending_segments']]
+                terminal_poses = checkpoint['poses']
+            else:
+                diagnostics.append(dict(code='TRACE_PREFIX_MISMATCH',
+                                        detail='actual trace differs from verified checkpoint'))
+    trajectories = dict(horizon=instance.horizon, segments=segments, instance_hash=trace['instance_hash'],
+                        code_snapshot=trace['code_snapshot'], plan_hash=trace['plan_hash'], trace_hash=digest(trace))
+    report = dict(status=receipt['status'], executable=False, geometry_validated=False, diagnostics=diagnostics)
+    export_spatial(instance, trajectories, trace, report, out, terminal_poses=terminal_poses)
+
+
+def export_run(receipt,out,*,instance=None):
     from fms.orchestration.state import atomic_json
     out=Path(out);out.mkdir(parents=True,exist_ok=True)
     for name,key in [('actual_trace','actual_trace'),('checkpoint','checkpoint'),('metrics','metrics'),('replay_report','safe_stop_report')]:
@@ -38,8 +64,13 @@ def export_run(receipt,out):
     if 'bundle' in receipt:
         bundle=receipt['bundle'];atomic_json(out/'perturbation_bundle.json',bundle)
         for key in ['plan','trajectories','report']:atomic_json(out/(key+'.json'),bundle[key])
+    else:
+        bundle = None
+    if bundle is not None and (bundle['report']['executable'] or instance is None or 'actual_trace' not in receipt):
         from fms.visualization.spatial import export_spatial
         export_spatial(Instance.model_validate(bundle['instance']),bundle['trajectories'],bundle['trace'],bundle['report'],out)
+    elif instance is not None and 'actual_trace' in receipt:
+        _export_interrupted(instance, receipt, out)
     atomic_json(out/'receipt.json',receipt)
     return str(out/'receipt.json')
 
@@ -64,7 +95,7 @@ def compare(config,out,*,root=None,code_snapshot=None):
                 clear_cache()
                 result=run(instance,cfg,max_seconds=config.max_seconds,code_snapshot=code_snapshot)
                 folder=out/f'profile-{index}'/f'scenario-{scenario}'/f'seed-{seed}'
-                evidence=export_run(result,folder)
+                evidence=export_run(result,folder,instance=instance)
                 rows.append(dict(profile=case.name,profile_data=case.profile.model_dump(mode='json'),scenario=path,seed=seed,
                     status=result['status'],executable=result.get('executable',False),metrics=result.get('metrics'),
                     instance_hash=instance.content_hash(),config_hash=digest(cfg),graph_keys={v:g['cache_key'] for v,g in graphs.items()},
