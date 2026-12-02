@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import tempfile
@@ -17,6 +18,7 @@ from fms.orchestration.backend import BackendUnavailable
 from fms.orchestration.codex_backend import ProviderFinding
 from fms.orchestration.snapshot import snapshot
 from fms.orchestration.state import atomic_json, locked
+from fms.orchestration.provider_io import private_directory, provider_environment
 
 
 def sha(data):
@@ -110,16 +112,53 @@ def proposed_files(area, policy, role, proposal):
     return outputs
 
 
-def private_env():
-    keys = ('PATH','HOME','LANG','LC_ALL','CODEX_HOME','SSL_CERT_FILE','SSL_CERT_DIR')
-    return {k:os.environ[k] for k in keys if k in os.environ}
+def private_bytes(path, data):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
+        stage = Path(output.name)
+        try:
+            output.write(data)
+            output.flush()
+            os.fsync(output.fileno())
+            stage.replace(path)
+        finally:
+            stage.unlink(missing_ok=True)
+
+
+def apply_pending(area, record, staging):
+    """Roll the same authorized proposal forward after a crash, checking all preimages first."""
+    current = {}
+    for name, change in record['edits'].items():
+        path = scoped_file(area, name)
+        current[name] = sha(path.read_bytes()) if path.is_file() else None
+        if current[name] not in (change['before'], change['after']) or sha(change['text'].encode()) != change['after']:
+            raise ValueError(f'product transaction conflict at {name}')
+    for name, change in record['edits'].items():
+        if current[name] == change['after']:
+            continue
+        path = scoped_file(area, name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=staging, delete=False) as output:
+            stage = Path(output.name)
+            try:
+                output.write(change['text'].encode())
+                output.flush()
+                os.fchmod(output.fileno(), change['mode'])
+                os.fsync(output.fileno())
+                stage.replace(path)
+                fd = os.open(path.parent, os.O_DIRECTORY)
+                try:
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+            finally:
+                stage.unlink(missing_ok=True)
 
 
 def run_process(argv, cwd, env, seconds, stdin=None):
     if seconds <= 0:
         raise TimeoutError('product task deadline expired')
     process = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL,
-                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True, umask=0o077)
     try:
         output, _ = process.communicate(stdin, timeout=seconds)
     except BaseException:
@@ -148,6 +187,7 @@ def provider_turn(events):
 class ProductBackend:
     """The operator installs policies and selects paths. A provider returns only edits/findings."""
     kind = 'codex'
+    requires_decision = True
     roles = {'executor', 'math_verifier', 'simulation_verifier', 'final_auditor'}
 
     def __init__(self, policy: ProductPolicy, *, executable='codex', on_launch=None):
@@ -169,7 +209,16 @@ class ProductBackend:
         return area
 
     def preflight(self, role, task, context, budget):
-        self.validate_area(Path(context['project_root']).resolve(), role, task)
+        area = self.validate_area(Path(context['project_root']).resolve(), role, task)
+        if not isinstance(context.get('prompt'), str) or not context['prompt'].strip():
+            raise ValueError('missing product instructions')
+        if context.get('source_snapshot') != snapshot(area):
+            raise ValueError('stale product invocation')
+        if not shutil.which(self.executable):
+            raise BackendUnavailable('configured product backend executable is unavailable')
+        for check in self.policy.checks:
+            if not shutil.which(check.argv[0]):
+                raise ValueError(f'configured check executable is unavailable: {check.name}')
 
     def run(self, role, task, context, budget):
         root = Path(context['project_root']).resolve()
@@ -177,13 +226,22 @@ class ProductBackend:
         out = Path(context['result_path']).resolve().parent
         if not out.is_relative_to(root/'artifacts') or out.is_relative_to(area) or area.is_relative_to(out):
             raise ValueError('private output must be independent of assessed work')
-        out.mkdir(mode=0o700, parents=True, exist_ok=True)
-        out.chmod(0o700)
+        private_directory(out)
+        staging = private_directory(root/'state'/'product-transactions'/sha(os.fsencode(area)))
         deadline = time.monotonic() + budget.max_wall_time
-        with locked(out):
-            return self._run(role, task, context, area, out, deadline)
+        with locked(staging):
+            prior = staging/'pending.json'
+            if prior.is_file():
+                record = json.loads(prior.read_bytes())
+                if record['status'] != 'published':
+                    if set(record['edits']) - set(self.policy.writes):
+                        raise ValueError('pending publication requires the original write scope')
+                    apply_pending(area, record, staging)
+                    record['status'] = 'published'
+                    atomic_json(prior, record)
+            return self._run(role, task, context, area, out, deadline, staging)
 
-    def _run(self, role, task, context, area, out, deadline):
+    def _run(self, role, task, context, area, out, deadline, staging):
         before = snapshot(area)
         if context.get('source_snapshot') != before:
             raise ValueError('stale product invocation')
@@ -204,11 +262,11 @@ class ProductBackend:
                 '-c','approval_policy="never"','-c',f'sqlite_home={json.dumps(str(out/"sqlite"))}',
                 '-c',f'log_dir={json.dumps(str(out/"logs"))}','--cd',str(provider_area),
                 '--output-schema',str(schema_path),'--output-last-message',str(final),'-']
-        env = private_env()
+        env = provider_environment(codex=True)
         if self.on_launch is not None:
             self.on_launch(context['invocation_id'], role)
         code, raw = run_process(argv, provider_area, env, deadline-time.monotonic(), prompt.encode())
-        (out/'provider.log').write_bytes(raw)
+        private_bytes(out/'provider.log',raw)
         if code or not final.exists():
             raise BackendUnavailable(f'product provider exited {code}; see private receipt')
         events = []
@@ -221,24 +279,26 @@ class ProductBackend:
         if snapshot(area) != before:
             raise ValueError('assessed tree changed during provider turn')
         changes = {}
-        for name,(original,updated) in edits.items():
-            path = scoped_file(area,name)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as dest:
-                dest.write(updated.encode())
-                staging = Path(dest.name)
-            staging.chmod(path.stat().st_mode & 0o777 if path.exists() else 0o644)
-            staging.replace(path)
-            changes[name] = {'before':sha(original) if original is not None else None, 'after':sha(updated.encode())}
+        publication = {}
+        for name, (original, updated) in edits.items():
+            path = scoped_file(area, name)
+            changes[name] = dict(before=sha(original) if original is not None else None, after=sha(updated.encode()))
+            publication[name] = dict(**changes[name], text=updated, mode=path.stat().st_mode & 0o777 if path.exists() else 0o600)
+        if publication:
+            record = dict(invocation=context['invocation_id'], status='applying', edits=publication)
+            atomic_json(staging/'pending.json', record)
+            apply_pending(area, record, staging)
+            record['status'] = 'published'
+            atomic_json(staging/'pending.json', record)
         after = snapshot(area)
         checks = []
-        test_env = {**env,'PYTHONPATH':str(area/'src'),'PYTHONDONTWRITEBYTECODE':'1','PYTEST_ADDOPTS':'-p no:cacheprovider'}
+        test_env = {**provider_environment(),'PYTHONPATH':str(area/'src'),'PYTHONDONTWRITEBYTECODE':'1','PYTEST_ADDOPTS':'-p no:cacheprovider'}
         if 'FMS_SOLVER_LEDGERS' in os.environ:
             test_env['FMS_SOLVER_LEDGERS']=os.environ['FMS_SOLVER_LEDGERS']
         for index, check in enumerate(self.policy.checks):
             code, output = run_process(check.argv, area,test_env,min(check.seconds,deadline-time.monotonic()))
             filename = f'check-{index}.log'
-            (out/filename).write_bytes(output)
+            private_bytes(out/filename,output)
             checks.append(dict(name=check.name,argv=check.argv,exit_code=code,sha256=sha(output),file=filename,
                                owner='supervisor',session_id=session,snapshot=after))
         if snapshot(area) != after:
