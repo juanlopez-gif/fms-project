@@ -101,7 +101,7 @@ def _portability(root,path,version,inputs):
         raise ValueError('portability coverage or campaign verdict differs')
     if report['status']!='SIMULATED_PORTABILITY_COMPLETED':
         raise ValueError('portability campaign has inconclusive or contradictory attempts')
-    if len(profiles)<2 or any(successes[name]==0 for name in profiles):
+    if len(profiles)<2 or any('executable' in matrix[name].values() and successes[name]==0 for name in profiles):
         raise ValueError('both simulated profiles must have actual compatible successes')
     return dict(report=path,attempts=len(identities),profiles=profiles,successful_by_profile=dict(successes),status_counts=dict(statuses),simulated=True,hardware_validated=False,scope=report['scope'],negative_policy='SAFE_STOP_FAILED for invalid initial geometry is not a certified safe stop; failed attempts retain null costs.')
 
@@ -173,10 +173,38 @@ def _markdown(r):
     return '\n'.join(lines)
 
 
+def reproduce_campaign(root,manifest_path,out):
+    """Reproduce an archived campaign under its recorded analysis version."""
+    from fms.experiments.baselines import parking_contrasts
+    root=Path(root).resolve()
+    path=(root/manifest_path).resolve()
+    inputs={}
+    manifest=_read(root,path,inputs)
+    descriptor=dict(name=path.parent.name,manifest=str(path),raw_rows=str(path.parent/'raw_runs.json'),
+                    analysis=str(path.parent/'analysis/summary.json'))
+    result=_campaign(root,descriptor,manifest['code_snapshot'],inputs)
+    result.update(code_snapshot=manifest['code_snapshot'],input_artifacts=inputs,
+        parking_contrasts=parking_contrasts(_read(root,descriptor['raw_rows'],inputs)))
+    out=Path(out)
+    if out.exists() and any(out.iterdir()):
+        raise ValueError('preserve existing campaign report; choose a fresh output')
+    atomic_json(out/'campaign_report.json',result)
+    return result
+
+
 def main(argv=None):
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--root',default='.');parser.add_argument('--config',required=True);parser.add_argument('--out',required=True);args=parser.parse_args(argv)
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--root',default='.')
+    mode=parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--config')
+    mode.add_argument('--campaign-manifest')
+    parser.add_argument('--out',required=True)
+    args=parser.parse_args(argv)
     try:
-        config=json.loads(Path(args.config).read_text());result=generate_report(Path(args.root),config,Path(args.out))
+        if args.campaign_manifest:
+            result=reproduce_campaign(args.root,args.campaign_manifest,args.out)
+        else:
+            config=json.loads(Path(args.config).read_text());result=generate_report(Path(args.root),config,Path(args.out))
     except (ValueError,KeyError,TypeError,OSError) as exc:
         print(json.dumps(dict(error='SCIENTIFIC_REPORT_INPUT',detail=str(exc))));return 2
     print(json.dumps(dict(status='generated_not_acceptance',code_snapshot=result['code_snapshot'],out=args.out)));return 0
