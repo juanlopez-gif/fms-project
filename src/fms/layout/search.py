@@ -11,7 +11,7 @@ from fms.layout.config import BUDGETED_SPATIAL_PROFILES, LayoutConfig
 from fms.layout.evaluator import evaluate
 from fms.layout.cache import digest, VERSION
 from fms.orchestration.state import atomic_json
-from fms.orchestration.snapshot import snapshot
+from fms.orchestration.snapshot import build_snapshot
 
 
 def _distance(a,b,bases):
@@ -80,7 +80,7 @@ def _strictly_dominated(candidate_lower_sum, best_upper_sum):
 def optimize(config,out,root):
     config=LayoutConfig.model_validate(config) if isinstance(config,dict) else LayoutConfig.model_validate(config.model_dump())
     root=Path(root).resolve();out=Path(out).resolve();out.mkdir(parents=True,exist_ok=True)
-    code=snapshot(root);scenarios={s.id:s for s in config.scenarios};candidates={c.id:c for c in config.candidates}
+    code=build_snapshot();scenarios={s.id:s for s in config.scenarios};candidates={c.id:c for c in config.candidates}
     paths={sid:(root/scenario.instance).resolve() for sid,scenario in scenarios.items()}
     if {paths[s] for s in config.design_scenario_ids}&{paths[s] for s in config.evaluation_scenario_ids}:raise ValueError('design/evaluation cannot alias the same input file')
     # Hash all input bytes now; held-out parsing/evaluation happens after selection.

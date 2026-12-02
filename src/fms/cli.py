@@ -15,7 +15,7 @@ from fms.validation.fleet import verify as verify_fleet
 from fms.validation.handling import verify as verify_handling
 from fms.validation.jobshop import verify
 from fms.orchestration.schemas import Budget, Decision, ExecutionReport, ReviewReport, TaskSpec
-from fms.orchestration.snapshot import snapshot
+from fms.orchestration.snapshot import build_snapshot, snapshot
 from fms.orchestration.state import atomic_json
 from fms.orchestration.supervisor import Supervisor
 
@@ -160,7 +160,7 @@ def main(argv=None):
             if raw_plan.get('model_profile') == 'FLEET_SPATIAL':
                 from fms.simulation.spacetime_replay import verify_bundle as spatial_replay
             bundle = spatial_replay(instance, raw_plan,
-                code_snapshot=snapshot(args.root.resolve()), max_events=args.max_events)
+                code_snapshot=build_snapshot(), max_events=args.max_events)
             atomic_json(args.out / 'trace.json', bundle['trace'])
             atomic_json(args.out / 'trajectories.json', bundle['trajectories'])
             atomic_json(args.out / 'spatial_report.json', bundle['report'])
@@ -207,7 +207,7 @@ def main(argv=None):
             result = dict(artifacts=paths, executable=bundle['report']['executable'])
         elif args.command == 'portability':
             from fms.simulation.portability import compare
-            result=compare(yaml.safe_load(args.config.read_text()),args.out,root=args.root,code_snapshot=snapshot(args.root.resolve()))
+            result=compare(yaml.safe_load(args.config.read_text()),args.out,root=args.root,code_snapshot=build_snapshot())
             print(json.dumps(result,indent=2))
             return 0 if result['status']=='SIMULATED_PORTABILITY_COMPLETED' else 4
         elif args.command == 'verify-perturbation':
@@ -234,9 +234,9 @@ def main(argv=None):
                 if type(config) is not dict:raise ValueError('perturbations must be a configuration object')
                 checkpoint=json.loads(args.checkpoint.read_text()) if args.checkpoint else None
                 if args.checkpoint and type(checkpoint) is not dict:raise ValueError('checkpoint must be a JSON object')
-                result=run(instance,config,max_seconds=args.routing_seconds,max_events=args.max_events,code_snapshot=snapshot(args.root.resolve()),checkpoint=checkpoint,repair=args.repair)
+                result=run(instance,config,max_seconds=args.routing_seconds,max_events=args.max_events,code_snapshot=build_snapshot(),checkpoint=checkpoint,repair=args.repair)
                 if checkpoint is None:
-                    nominal=run(instance,{},max_seconds=args.routing_seconds,max_events=args.max_events,code_snapshot=snapshot(args.root.resolve()))
+                    nominal=run(instance,{},max_seconds=args.routing_seconds,max_events=args.max_events,code_snapshot=build_snapshot())
                     export_run(nominal,args.out/'nominal',instance=instance)
                     result['nominal_comparison']=dict(nominal_status=nominal['status'],actual_status=result['status'],nominal_metrics=nominal.get('metrics'),actual_metrics=result.get('metrics'))
                 export_run(result,args.out,instance=instance)
@@ -248,14 +248,14 @@ def main(argv=None):
             if raw_plan is not None and raw_plan.get('model_profile')=='FLEET_SPATIAL':
                 from fms.simulation.spacetime_replay import verify_bundle
                 from fms.visualization.spatial import export_spatial
-                bundle=verify_bundle(instance,raw_plan,code_snapshot=snapshot(args.root.resolve()),max_events=args.max_events)
+                bundle=verify_bundle(instance,raw_plan,code_snapshot=build_snapshot(),max_events=args.max_events)
                 atomic_json(args.out / 'spatial_bundle.json',dict(instance=instance.model_dump(),**bundle))
                 for name,key in [('trace','trace'),('trajectories','trajectories'),('replay_report','report'),('spatial_report','report')]:atomic_json(args.out / (name+'.json'),bundle[key])
                 atomic_json(args.out / 'metrics.json',bundle_metrics(bundle))
                 export_spatial(instance,bundle['trajectories'],bundle['trace'],bundle['report'],args.out)
                 print(json.dumps(bundle['report'],indent=2))
                 return 0 if bundle['report']['executable'] else 4
-            kw = dict(code_snapshot=snapshot(args.root.resolve()), max_events=args.max_events)
+            kw = dict(code_snapshot=build_snapshot(), max_events=args.max_events)
             trace = replay(instance, raw_plan, **kw) if args.mode == "replay" else dispatch(instance, **kw)
             atomic_json(args.out / "trace.json", trace.model_dump())
             atomic_json(args.out / "metrics.json", metrics(trace))
@@ -369,6 +369,8 @@ def main(argv=None):
                               method=plan.method, executable=executable, plan=str(args.out / 'plan.json'))
                 if portfolio_profile and solver_failures:
                     result.update(stop_reason=plan.metadata['stop_reason'], solver_failures=solver_failures)
+                result['code_snapshot'] = plan.code_snapshot
+                result['data_project_snapshot'] = snapshot(args.root.resolve())
                 print(json.dumps(result, indent=2))
                 return 0 if executable else 5 if plan.status=='MODEL_INVALID' else 4
             selected_solve = solve_fleet if args.profile == "fleet" else solve_handling if args.profile == "handling" else solve
@@ -384,6 +386,8 @@ def main(argv=None):
             atomic_json(args.out / "plan.json", plan.model_dump())
             result = {"status": plan.status, "objective": plan.objective, "best_bound": plan.best_bound,
                       "profile": plan.model_profile, "executable": False, "plan": str(args.out / "plan.json")}
+            result['code_snapshot'] = plan.code_snapshot
+            result['data_project_snapshot'] = snapshot(args.root.resolve())
             print(json.dumps(result, indent=2))
             return 0 if plan.status in {"OPTIMAL", "FEASIBLE"} else 5 if plan.status == "MODEL_INVALID" else 4
         elif args.command == "verify":
@@ -398,7 +402,7 @@ def main(argv=None):
             from fms.routing.mission_bounds import gap_against_exact_mission_plan, ordered_mission_bound
             instance = load_instance(args.instance)
             plan = _read_object(args.plan, 'plan')
-            code_snapshot = snapshot(args.root.resolve())
+            code_snapshot = build_snapshot()
             certify, compare = ordered_mission_bound, gap_against_exact_mission_plan
             if args.bound_profile == "closed-docks":
                 from fms.routing.mission_dock_bounds import closed_dock_bound, gap_against_exact_closed_dock_plan
@@ -412,7 +416,8 @@ def main(argv=None):
             print(json.dumps(result, indent=2))
             return 0 if comparison['gap'] is not None else 4
         elif args.command == "snapshot":
-            result = {"snapshot": snapshot(args.root.resolve())}
+            result = {"snapshot": snapshot(args.root.resolve()), "code_snapshot": build_snapshot(),
+                      "data_project_snapshot": snapshot(args.root.resolve())}
         elif args.command == "export-schemas":
             from fms.domain.trace import SimulationTrace
             from fms.domain.spatial import SpatialSegment, Trajectories

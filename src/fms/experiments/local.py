@@ -51,8 +51,8 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
     if admission not in {'local','advance'} or arms not in {'local','coordinated'}:
         raise ValueError('unknown admission/arm policy')
     if code_snapshot is None:
-        from fms.orchestration.snapshot import snapshot
-        code_snapshot=snapshot(Path(root or Path.cwd()).resolve())
+        from fms.orchestration.snapshot import build_snapshot
+        code_snapshot=build_snapshot()
     started=time.monotonic();deadline=started+max(0,max_seconds)
     e=controller.engine if controller is not None else Engine(instance,mode='policy',code_snapshot=code_snapshot,spatial=True)
     used_ids=[a['id'] for a in e.intervals+list(e.state.active.values())]

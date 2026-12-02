@@ -1,10 +1,67 @@
-# FMS reproducible
+# Planificación y simulación de una célula flexible de fabricación
 
-Implementación en desarrollo según `fms_agent_blueprint/MASTER_PROMPT.md` y sus
-seis documentos vinculantes. El estado verificable reside en `state/`; no hay
-aceptación global mientras P0–P10 no superen sus puertas independientes.
+El FMS recibe una descripción de la fábrica y de los pedidos en JSON o YAML. Asigna operaciones a máquinas, programa los brazos y el transporte, y busca rutas compatibles con la geometría de la célula. Su objetivo primario en el modelo físico es terminar la última entrega lo antes posible. Los perfiles espaciales pueden reducir además el movimiento de los vehículos entre planes con el mismo tiempo de entrega. El plan incluye las acciones, sus recursos y sus intervalos en ticks.
 
-## Entorno
+| Decisión del usuario | Dónde se configura |
+| --- | --- |
+| Qué hay que fabricar | Trabajos, precedencias, alternativas de máquina y duraciones de cada operación en la instancia |
+| Qué puede hacer la célula | Máquinas, calendarios, brazos, buffers, vehículos, muelles, aparcamientos, obstáculos y dimensiones |
+| Cómo representar el tiempo y el espacio | Horizonte, segundos por tick, resolución, conectividad, orientaciones y tolerancias |
+| Qué búsqueda ejecutar | Perfil, semilla, workers, segundos de solver y de rutas, estrategia del portfolio, límite de eventos y número de iteraciones |
+| Qué diseño comparar | Conjunto de layouts y partición de escenarios de diseño y evaluación en la campaña |
+
+### Elegir el perfil
+
+- `processing` calcula un calendario de máquinas. El óptimo de ese modelo sirve como referencia para las restricciones adicionales.
+- `handling` y `fleet` incorporan, por etapas, manipulación, ocupación de buffers y transporte temporal.
+- `spatial-reference` resuelve el modelo discreto conjunto. La declaración de optimalidad se refiere al modelo y a la discretización indicados en su certificado.
+- `spatial-decomposed`, `spatial-parallel`, `spatial-missions` y `spatial-portfolio` buscan planes coordinados con un presupuesto. Un plan factible validado puede tener margen de mejora. En el portfolio, `--portfolio-strategy missions_first` activa explícitamente la estrategia que empieza por misiones.
+- `simulate --replan` ejecuta el controlador simulado y guarda el último prefijo verificado. `optimize-layout` compara los candidatos de un conjunto finito según la configuración de la campaña.
+
+### Instalar y reproducir
+
+La distribución de referencia usa CPython 3.12 en Linux x86-64. El wheel contiene una huella del código y el CLI calcula por separado la huella del directorio de datos. El paquete de evidencia de esta fase incluye las dependencias con hashes, el wheel y los comandos de instalación sin red. Para desarrollar a partir de este árbol se puede construir el wheel con los siguientes comandos.
+
+```bash
+python3.12 -m venv .venv
+unset PYTHONPATH
+py="$PWD/.venv/bin/python"
+"$py" -m pip install --require-hashes -r requirements.lock
+"$py" -m pip wheel --no-build-isolation --no-deps . -w dist
+"$py" -m pip install --no-deps --force-reinstall dist/fms_research-0.1.0-py3-none-any.whl
+"$py" -m pip check
+```
+
+### Ejecutar un ejemplo
+
+Desde la raíz de datos, este ejemplo resuelve primero la relajación de procesamiento y después un problema espacial pequeño. Cada intento espacial y cada simulación P9 requiere un directorio nuevo o vacío. Los presupuestos de este ejemplo se expresan en segundos de reloj. El límite de eventos cuenta los eventos emitidos.
+
+```bash
+fms="$PWD/.venv/bin/fms"
+salida=$(mktemp -d)
+"$fms" snapshot
+"$fms" validate-instance --instance instances/tiny/p1_alternatives.yaml
+"$fms" solve --profile processing --instance instances/tiny/p1_alternatives.yaml --out "$salida/procesamiento"
+"$fms" verify --instance instances/tiny/p1_alternatives.yaml --plan "$salida/procesamiento/plan.json"
+"$fms" solve --profile spatial-reference --instance instances/tiny/p6_joint.json --out "$salida/espacial"
+"$fms" spatial-replay --instance instances/tiny/p6_joint.json --plan "$salida/espacial/plan.json" --out "$salida/replay"
+"$fms" simulate --replan --instance instances/perturbations/portable_cell.json --routing-seconds 30 --max-events 100000 --out "$salida/control"
+"$fms" simulate --replan --instance instances/perturbations/portable_cell.json --checkpoint "$salida/control/checkpoint.json" --routing-seconds 30 --out "$salida/reanudado"
+```
+
+El primer caso tiene óptimo 5 en el modelo de procesamiento. El caso espacial de referencia tiene óptimo 12 ticks hasta entrega y 4 de movimiento. El certificado espacial y la traza identifican la instancia, el plan y las verificaciones efectuadas. La reanudación usa el checkpoint del intento seleccionado. Para abrir un resultado, localice la animación y el Gantt en el directorio de su intento.
+
+El CLI devuelve 0 al completar el comando con el resultado pedido, 2 ante una entrada o destino rechazados, 3 cuando la consulta de aceptación sigue abierta y 4 para los resultados operativos sin plan verificable, incluidos los agotamientos de presupuesto. `solve` devuelve 5 para `MODEL_INVALID`. El JSON distingue un límite de búsqueda, una imposibilidad demostrada y una violación física concreta.
+
+### Evidencia y estado
+
+La implementación se identifica con `fms snapshot`. El estado efectivo y la aceptación histórica de P0–P10 se consultan mediante `fms status` en el directorio del proyecto. La matriz de remediación, los recibos, las revisiones, la decisión de integración y el saldo de la fase se conservan junto a la auditoría. [Matriz de los 31 hallazgos](artifacts/implementacion_auditoria_2026-12-02/matriz.json) · [Backlog](docs/backlog.yaml) · [Contrato de aceptación](fms_agent_blueprint/ACCEPTANCE_CONTRACT.md)
+
+## Cronología de desarrollo P0–P10
+
+Los apartados siguientes conservan los procedimientos, resultados y presupuestos registrados en cada hito histórico.
+
+### Entorno histórico
 
 Python 3.12. El anfitrión tiene PYTHONPATH de ROS; eliminarlo en cada comando.
 
@@ -21,7 +78,7 @@ No se requiere modificar el Python del sistema. La ausencia de Git se resuelve
 con snapshots SHA-256; consultar ADR 0001. Las dependencias se fijan incluyendo
 transitivas. Los logs de instalación y revisiones se conservan en artifacts/p0.
 
-## Desarrollo y reanudación
+### Desarrollo y reanudación
 
 Consultar `state/project_state.json`, `docs/backlog.yaml` y eventos antes de
 repetir una acción cuyo resultado sea incierto. Ejecutar `fms.cli orchestrate
@@ -30,7 +87,7 @@ La integración inicial usa sesiones reales del anfitrión; no constituye aún
 la automatización invocable requerida para P10. Revisiones de replay solo
 verifican la máquina de estados, jamás aprueban una fase real.
 
-## Límites actuales
+### Límites actuales
 
 Los comandos operativos se incorporan secuencialmente; una interfaz no
 implementada no se presenta como funcional. Aceptación global debe devolver
@@ -41,7 +98,7 @@ P0 implementa `validate-instance`, `status`, `snapshot`, `export-schemas`,
 la auditoría global). Errores de contrato retornan 2; aceptación incompleta
 retorna 3. P1 añade los comandos de scheduling descritos debajo; P4 añade simulación temporal independiente.
 
-## Referencia P1 de procesamiento
+### Referencia P1 de procesamiento
 
 ```bash
 env -u PYTHONPATH .venv/bin/python -m fms.cli solve --instance instances/tiny/p1_alternatives.yaml --out artifacts/p1/example
@@ -68,7 +125,7 @@ incompleta, 4 solve sin incumbente o plan inválido, 5 modelo CP-SAT inválido.
 Los estados estructurados distinguen `INFEASIBLE`, `UNKNOWN` y `MODEL_INVALID`.
 Los perfiles espaciales P6, layout P7 y experimentos P8 se describen debajo.
 
-## P2: manipulación y buffers con transporte abstracto
+### P2: manipulación y buffers con transporte abstracto
 
 ```bash
 env -u PYTHONPATH .venv/bin/python -m fms.cli solve --profile handling --instance instances/tiny/p2_single.yaml --out artifacts/p2/example
@@ -98,7 +155,7 @@ antes de ejecutarlas. Saldo agotado produce UNKNOWN sin invocar solver; checks
 sin solver siguen disponibles. El consumo medido, reservas inciertas y cargo
 conservador histórico se informan por separado; véase ADR 0006.
 
-## P3: flota temporal
+### P3: flota temporal
 
 ```bash
 env -u PYTHONPATH .venv/bin/python -m fms.cli solve --profile fleet --instance instances/tiny/p3_single.yaml --out artifacts/p3/example
@@ -124,7 +181,7 @@ Se conservan estados/cotas de ambas pasadas y solo dos OPTIMAL certifican
 lexicografía. El checker valida factibilidad temporal, no demuestra optimalidad.
 Véanse ADR 0007 y docs/math/p3_fleet.md; replay y geometría se añaden en P4/P5 debajo.
 
-## P4: independent temporal replay and local dispatch
+### P4: independent temporal replay and local dispatch
 
 ```bash
 env -u PYTHONPATH .venv/bin/python -m fms.cli simulate --instance instances/tiny/p3_single.yaml --plan instances/regression/p4_fleet_plan.json --out artifacts/p4/replay
@@ -147,7 +204,7 @@ The included plan fixture was exported by a real P3 solve; its independently
 contrasted values are Cmax 19, loaded movement 5, empty movement 3, processing 3,
 machine occupation 5, machine blocking 0, arm r1 service 4 and mission occupation 9.
 
-## P5: geometry and spatial replay
+### P5: geometry and spatial replay
 
 ```bash
 env -u PYTHONPATH .venv/bin/python -m fms.cli spatial-replay --instance instances/tiny/p5_spatial.yaml --plan instances/regression/p5_spatial_plan.json --out artifacts/p5/demo
@@ -178,7 +235,7 @@ retimed. `NO_PATH_IN_DISCRETIZATION` is not continuous infeasibility, and timeou
 are `BUDGET_EXHAUSTED`. Multi-vehicle coordination/refinement remains P6; articulated
 arm collision geometry and hardware certification are outside this disk model.
 
-## P6: joint scheduling and coordinated routes
+### P6: joint scheduling and coordinated routes
 
 ```bash
 env -u PYTHONPATH .venv/bin/python -m fms.cli solve --profile spatial-reference --instance instances/tiny/p6_joint.json --out artifacts/p6/reference
@@ -235,7 +292,7 @@ A plan that passes replay but fails the exact witness receives `scope_unverified
 without a gap. The bound keeps vehicle orders, modes and routes free and leaves
 the released plan and nominal layout evaluation unchanged.
 
-## P7: finite layout optimization
+### P7: finite layout optimization
 
 ```bash
 env -u PYTHONPATH .venv/bin/python -m fms.cli optimize-layout --config experiments/layout.yaml --out artifacts/layout
@@ -274,7 +331,7 @@ See [the layout formulation](docs/math/p7-layout.md) and ADR0011 for conservativ
 admissibility, budget and optimality scope. P7 implementation is subject to the
 same independent acceptance gates; this command does not approve its own phase.
 
-## P8: paired baselines, real ablative controls and reproducible analysis
+### P8: paired baselines, real ablative controls and reproducible analysis
 
 ```bash
 env -u PYTHONPATH .venv/bin/python -m fms.cli benchmark --config experiments/comparison_tiny.yaml --out artifacts/benchmark-tiny
@@ -306,7 +363,7 @@ both demos and uses bounded decomposition; it is separate from CI smoke. See
 finite budgets, scenario generation, failure coverage and uncertainty limits.
 These experiments are simulations and do not validate physical robots.
 
-## P9: seeded disturbances, state recovery and simulated portability
+### P9: seeded disturbances, state recovery and simulated portability
 
 ```bash
 env -u PYTHONPATH .venv/bin/python -m fms.cli simulate --instance instances/perturbations/portable_cell.json --perturbations instances/perturbations/delays.json --replan --out artifacts/p9/demo
@@ -339,7 +396,7 @@ hardware validation is claimed. See [the physical contract](docs/math/p9-perturb
 [adapter semantics](docs/math/p9-adapters.md) and ADR0013. Independent P9 acceptance
 and global completion remain supervisor decisions.
 
-## P10: bounded runtime and final acceptance
+### P10: bounded runtime and final acceptance
 
 `CodexBackend` invokes the installed Codex CLI using the existing ChatGPT login,
 with fresh isolated sessions, actual command events and usage, process-group

@@ -13,7 +13,7 @@ import time
 import ortools
 from ortools.sat.python import cp_model
 from fms.domain.units import ticks
-from fms.orchestration.snapshot import snapshot
+from fms.orchestration.snapshot import build_snapshot
 from fms.orchestration.solver_budget import budgeted_solve
 from fms.routing.graph import build_graph, endpoint_positions
 from fms.routing.reservations import ReservationTable, route, stationary
@@ -201,7 +201,7 @@ def solve(instance,code_snapshot=None,*,root=None,max_seconds=None,max_iteration
     started=time.monotonic()
     allowance=max_seconds if max_seconds is not None else instance.spatial_config.max_search_seconds*max(1,len(instance.jobs))+instance.solver_config.max_time_seconds
     deadline=started+max(0,allowance)
-    digest=code_snapshot or snapshot((root or Path.cwd()).resolve())
+    digest=code_snapshot or build_snapshot()
     history=[]
     metadata=dict(bound_kind='trivial_nonnegative',optimality_certified=False,
                   refinement='serial complete-job rescheduling with full fleet reservations',

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from fms.domain.schemas import Instance,load_instance
 from fms.experiments.analysis import analyze
-from fms.orchestration.snapshot import snapshot
+from fms.orchestration.snapshot import build_snapshot
 from fms.orchestration.state import atomic_json
 from fms.simulation.spacetime_replay import validate_bundle,verify_bundle
 from fms.simulation.portability import apply_profile
@@ -91,7 +91,7 @@ def _portability(root,path,version,inputs):
 
 
 def generate_report(root,config,out):
-    root=Path(root).resolve();out=Path(out);version=snapshot(root);inputs={}
+    root=Path(root).resolve();out=Path(out);version=build_snapshot();inputs={}
     if not isinstance(config,dict):raise ValueError('scientific report configuration must be an object')
     demos=[_demo(root,row,version,inputs) for row in config['demos']]
     if not demos or len({d['name'] for d in demos})!=len(demos):raise ValueError('distinct completed demos required')

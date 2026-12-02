@@ -8,7 +8,7 @@ from fms.layout.candidates import apply_candidate, LayoutCandidate
 from fms.layout.config import LayoutConfig, Scenario, SearchConfig
 from fms.layout.evaluator import evaluate, configured_instance
 from fms.layout.search import optimize
-from fms.orchestration.snapshot import snapshot
+from fms.orchestration.snapshot import build_snapshot
 from fms.routing.graph import clear_cache as clear_graph_cache
 from fms.orchestration.state import atomic_json
 from fms.experiments.config import BenchmarkConfig
@@ -31,7 +31,7 @@ def run(config,out,root):
     root=Path(root).resolve();out=Path(out).resolve()
     if out.exists() and any(out.iterdir()):raise ValueError('output already contains data; choose a new campaign directory to preserve history, including partial design attempts')
     out.mkdir(parents=True,exist_ok=True)
-    code=snapshot(root);specs={s.id:s for s in config.scenarios};paths={sid:(root/s.instance).resolve() for sid,s in specs.items()}
+    code=build_snapshot();specs={s.id:s for s in config.scenarios};paths={sid:(root/s.instance).resolve() for sid,s in specs.items()}
     input_hashes={sid:hashlib.sha256(path.read_bytes()).hexdigest() for sid,path in paths.items()}
     # Canonical file aliases with identical generation parameters cannot leak.
     def declaration(sid):

@@ -6,7 +6,7 @@ import pytest
 from fms.domain.schemas import load_instance
 from fms.experiments.analysis import analyze
 from fms.experiments.report import generate_report,_campaign,_demo,_portability,_read
-from fms.orchestration.snapshot import snapshot
+from fms.orchestration.snapshot import build_snapshot
 from fms.routing.spacetime_model import solve
 from fms.simulation.controller import run
 from fms.simulation.portability import apply_profile
@@ -19,7 +19,7 @@ def write(root,path,data):
 
 @pytest.fixture(scope='module')
 def package(tmp_path_factory):
-    root=tmp_path_factory.mktemp('scientific');(root/'artifacts').mkdir();version=snapshot(root)
+    root=tmp_path_factory.mktemp('scientific');(root/'artifacts').mkdir();version=build_snapshot()
     instance=load_instance('instances/tiny/p6_joint.json')
     plan=solve(instance,root=Path.cwd()).model_dump(mode='json');plan['code_snapshot']=version
     bundle=dict(instance=instance.model_dump(mode='json'),**verify_bundle(instance,plan,code_snapshot=version))
