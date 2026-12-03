@@ -25,6 +25,24 @@ def _tau_interval(terms):
     return 32 * lower5 - 8 * upper239, 32 * upper5 - 8 * lower239
 
 
+@lru_cache(maxsize=256)
+def covers_all_headings(tolerance):
+    """The largest circular distance is real pi. Compare before rounding."""
+    if tolerance <= 3:
+        return False
+    if tolerance >= 4:
+        return True
+    twice = 2 * Fraction(tolerance)
+    terms = 8
+    while True:
+        lower, upper = _tau_interval(terms)
+        if twice >= upper:
+            return True
+        if twice <= lower:
+            return False
+        terms *= 2
+
+
 def within_yaw_tolerance(first, second, tolerance):
     """Compare represented angles modulo the real period, with no extra slack."""
     if first == second:
@@ -32,8 +50,8 @@ def within_yaw_tolerance(first, second, tolerance):
     if tolerance == 0:
         # A nonzero rational difference cannot be an integer multiple of tau.
         return False
-    if tolerance >= 4:
-        return True  # The largest circular distance is pi < 4.
+    if covers_all_headings(tolerance):
+        return True
 
     gap = abs(Fraction(first) - Fraction(second))
     allowance = Fraction(tolerance)

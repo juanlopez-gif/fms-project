@@ -16,7 +16,8 @@ from fms.orchestration.state import atomic_json
 SUCCESS = {'FEASIBLE', 'OPTIMAL'}
 FAILURE = {'INFEASIBLE', 'UNKNOWN', 'TIMEOUT', 'INVALID', 'ERROR', 'MODEL_INVALID'}
 LEGACY_VERSION = 'paired-scenario-analysis-v1'
-VERSION = 'paired-realization-analysis-v2'
+PHYSICAL_VERSION = 'paired-realization-analysis-v2'
+VERSION = 'paired-plant-workload-analysis-v3'
 
 
 def _digest(value):
@@ -113,7 +114,7 @@ def _interval(values, seed, samples):
                 reason=None, clusters=len(values))
 
 
-def _groups_by_realization(rows):
+def _groups_by_realization(rows, *, use_sampling_group):
     """Seeds of one case and aliases sharing physical input belong to one cluster."""
     representatives = {r['scenario_id']: r['scenario_id'] for r in rows}
     def root(sid):
@@ -124,7 +125,8 @@ def _groups_by_realization(rows):
     seen = {}
     for row in rows:
         sid = row['scenario_id']
-        identity = row.get('physical_scenario_hash') or _digest(
+        block = row.get('sampling_group_hash') if use_sampling_group else None
+        identity = block or row.get('physical_scenario_hash') or _digest(
             [row['resource_signature'], row['realization_hash'], row['time_unit_seconds']])
         if identity in seen:
             a, b = sorted((root(sid), root(seen[identity])))
@@ -141,10 +143,18 @@ def analyze(rows, *, baseline, bootstrap_seed=0, bootstrap_samples=2000, analysi
     if type(bootstrap_samples) is not int or not 2 <= bootstrap_samples <= 100000:
         raise ValueError('bootstrap_samples must be an integer in [2,100000]')
     rows = _rows(rows, baseline)
-    if analysis_version not in (VERSION, LEGACY_VERSION):
+    if analysis_version not in (VERSION, PHYSICAL_VERSION, LEGACY_VERSION):
         raise ValueError('unknown analysis version')
+    supplied_groups = [r.get('sampling_group_hash') for r in rows]
+    if analysis_version==VERSION and any('sampling_group_hash' in r for r in rows):
+        if not all(isinstance(group,str) and len(group)==64 and all(c in '0123456789abcdef' for c in group)
+                   for group in supplied_groups):
+            raise ValueError('sampling group coverage or identity differs')
+    if any('physical_scenario_hash' in r and (not isinstance(r['physical_scenario_hash'],str)
+           or not r['physical_scenario_hash']) for r in rows):
+        raise ValueError('physical scenario hash must be a nonempty string')
     groups_by_id = ({r['scenario_id']: r['scenario_id'] for r in rows} if analysis_version == LEGACY_VERSION
-                    else _groups_by_realization(rows))
+                    else _groups_by_realization(rows, use_sampling_group=analysis_version==VERSION))
     methods = sorted({r['method'] for r in rows})
     lookup = {(r['scenario_id'], r['replicate_seed'], r['method']): r for r in rows}
     coverage = []
@@ -189,6 +199,8 @@ def analyze(rows, *, baseline, bootstrap_seed=0, bootstrap_samples=2000, analysi
             if left is None or right is None:
                 row['pair_status'] = 'MISSING_BASELINE' if left is None else 'MISSING_METHOD'
             else:
+                if analysis_version==VERSION and left.get('sampling_group_hash')!=right.get('sampling_group_hash'):
+                    raise ValueError('paired sampling group mismatch')
                 if left.get('physical_scenario_hash') != right.get('physical_scenario_hash'):
                     raise ValueError('paired physical scenario mismatch')
                 for field in ('resource_signature', 'realization_hash', 'time_unit_seconds'):
@@ -232,11 +244,15 @@ def analyze(rows, *, baseline, bootstrap_seed=0, bootstrap_samples=2000, analysi
                                     limitations='conditional-on-joint-success comparisons can have selection bias when feasibility differs; read coverage with estimates'),
                 rows=rows, methods=coverage, comparisons=comparisons,
                 paired_results=paired, scenario_results=scenarios)
-    if analysis_version == VERSION:
+    if analysis_version != LEGACY_VERSION:
         report['realization_groups'] = groups_by_id
         report['interpretation'].update(
             aggregation='equal-weight means over physical scenario groups',
             resampling_unit='connected groups of scenario labels and identical physical inputs; repeats remain within one group')
+    if analysis_version == VERSION and all(supplied_groups):
+        report['interpretation'].update(
+            aggregation='equal-weight means over fixed plant and workload groups',
+            resampling_unit='plant-workload-v1: fixed floor geometry, generated releases and processing times, machine outages in seconds, and fleet availability; treatments remain within each group')
     return report
 
 

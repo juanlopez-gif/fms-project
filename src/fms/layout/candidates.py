@@ -30,9 +30,8 @@ def invariant_data(instance):
     return data
 
 
-def scenario_identity(instance):
-    """Compare physical scenario data independently of names and search budgets."""
-    from fms.layout.cache import digest
+def canonical_scenario_data(instance, *, rule='effective'):
+    """Normalize unordered inputs and equivalent physical predicates."""
 
     data = instance.model_dump(mode='json')
     for key in ('instance_id', 'solver_config', 'seeds', 'default_solver_profile'):
@@ -59,7 +58,9 @@ def scenario_identity(instance):
     for job in data['jobs']:
         for operation in job['operations']:
             operation['alternatives'].sort(key=lambda alternative: alternative['machine_id'])
-    canonicalize_free_headings([*data['docks'], *data['parking_slots']])
+    canonicalize_free_headings([*data['docks'], *data['parking_slots']], rule=rule)
+    if rule == 'declared':
+        return _normalize_signed_zero(data)
     handling = data['handling_transport']
     if handling is not None:
         handling['travel_times'].sort(key=lambda row: (row['origin_dock_id'], row['destination_dock_id']))
@@ -68,7 +69,13 @@ def scenario_identity(instance):
         fleet['travel_times'].sort(key=lambda row: (
             row['vehicle_id'], row['mode'], row['origin']['kind'], row['origin']['id'],
             row['destination']['kind'], row['destination']['id']))
-    return digest(_normalize_signed_zero(data))
+    return _normalize_signed_zero(data)
+
+
+def scenario_identity(instance, *, rule='effective'):
+    """Full modeled scenario, independently of experiment labels and search budgets."""
+    from fms.layout.cache import digest
+    return digest(canonical_scenario_data(instance, rule=rule))
 
 
 def _normalize_signed_zero(value):

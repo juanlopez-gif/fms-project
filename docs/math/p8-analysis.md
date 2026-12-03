@@ -34,16 +34,27 @@ With fewer than two eligible scenarios, the interval is null with a reason;
 with no complete pair the estimate is also null. A degenerate interval from
 identical scenario differences is legitimate and is accompanied by counts.
 
-Current campaigns group scenario labels by the generated model before applying
-the parking or layout treatment. The grouping key keeps resource and operation
-identifiers, physical coordinates and units, resource capabilities, demand,
-operation precedence, calendar availability, directed travel times, and the
-discrete routing rules. It omits the scenario label, random seeds, search limits
-and solver profile. Unordered records use their domain keys. A dock or parking
-slot with no target heading accepts every approach angle, so its unused yaw
-tolerance does not distinguish groups. A changed duration for a directed trip
-or a changed tolerance at a constrained heading can distinguish groups. The
-full input and wheel identities remain recorded separately in each observation.
+Version 3 uses one sampling unit per fixed plant and realized workload. The
+plant records the workspace, source, sink, obstacles and the positions and radii
+of fixed equipment. The workload records each release, the ordered operation
+sequence and alternative processing durations, merged machine outage intervals
+in physical seconds and vehicle availabilities. Both keys use multisets for
+unordered inputs. A repeated workload under different starting headings,
+routing settings, equipment names or parking treatments stays in the same
+sampling unit. This conservative choice can combine physically different
+configurations and estimates variation across the sampled plants and workloads.
+Configurations, individual attempts, physical input hashes and full model
+identities remain available for comparisons within each unit.
+
+Selection freezes the design data first. Every generated evaluation unit is
+compared with the design units before the first held-out attempt. The report
+repeats this comparison from the source inputs. Directed transport tables are
+keyed by their endpoints and, for fleets, vehicle and load mode. Free headings
+and angular tolerances that cover the entire circle admit the same approaches.
+Versions 1 and 2 retain their original resampling calculations for archived
+reports. Standalone legacy rows can use their supplied physical realization
+hash or the declared inventory, demand and unit tuple when plant inputs are
+unavailable.
 
 These intervals describe resampling variation over the supplied benchmark
 scenarios under a scenario-cluster independence assumption. They do not establish

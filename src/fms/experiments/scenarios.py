@@ -12,7 +12,7 @@ def digest(value):
     return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
 
 
-def resource_signature(instance):
+def resource_signature(instance, *, rule='effective'):
     """Inventory/capabilities only. Position and experimental demand are excluded."""
     data=instance.model_dump(mode='json');result={}
     for group in ('machines','arms','vehicles','buffers','docks','parking_slots'):
@@ -23,7 +23,7 @@ def resource_signature(instance):
                 row.pop(field,None)
             result[group].append(row)
         result[group].sort(key=lambda row:row['id'])
-    canonicalize_free_headings([*result['docks'], *result['parking_slots']])
+    canonicalize_free_headings([*result['docks'], *result['parking_slots']], rule=rule)
     return digest(result)
 
 
@@ -31,6 +31,45 @@ def realization_hash(instance):
     return digest(dict(jobs=instance.model_dump(mode='json')['jobs'],
         calendars={m.id:[w.model_dump() for w in m.calendar] for m in instance.machines},
         availability={v.id:v.availability for v in instance.vehicles}))
+
+
+def sampling_group(instance):
+    """Fixed plant and generated workload form one sampling unit across treatments."""
+    from fractions import Fraction
+    from fms.layout.candidates import canonical_scenario_data
+
+    data = canonical_scenario_data(instance)
+    tick_seconds = Fraction(str(data['time_unit']['seconds_per_tick']))
+    def seconds(tick):
+        value = tick * tick_seconds
+        return value.numerator, value.denominator
+
+    def sorted_records(records):
+        return sorted(records, key=lambda record: json.dumps(record, sort_keys=True, separators=(',', ':')))
+
+    plant = {key: data['layout'][key] for key in ('width','height','source','sink')}
+    for group in ('arms', 'buffers', 'docks', 'machines', 'parking_slots'):
+        plant[group] = sorted_records((r['position'], r['radius']) for r in data[group])
+    plant['obstacles'] = sorted_records((r['minimum'], r['maximum']) for r in data['obstacles'])
+    calendars = sorted_records((m['position'], [(seconds(w['start']),seconds(w['end'])) for w in m['calendar']])
+                               for m in data['machines'])
+    jobs = sorted_records((j['release'], [sorted(a['duration'] for a in op['alternatives'])
+                                          for op in j['operations']]) for j in data['jobs'])
+    return digest(dict(scheme='plant-workload-v1', plant=plant, jobs=jobs, calendars=calendars,
+                       fleet_availability=sorted(v['availability'] for v in data['vehicles'])))
+
+
+def check_heldout_partition(design, evaluation):
+    """Check every reserved input after selection and before evaluating any of them."""
+    design_groups = {sampling_group(i) for i in design.values()}
+    original_demands = {realization_hash(i) for i in design.values()}
+    groups = {}
+    for sid, instance in evaluation.items():
+        group = sampling_group(instance)
+        if group in design_groups or realization_hash(instance) in original_demands:
+            raise ValueError('held-out realized demand duplicates design realization: '+sid)
+        groups[sid] = group
+    return groups
 
 
 class ScenarioSpec(StrictModel):

@@ -154,10 +154,16 @@ class Parking(Body):
     capacity: Annotated[int, Field(ge=1, le=1)] = 1
 
 
-def canonicalize_free_headings(locations):
-    """A site without a target heading accepts every arrival angle."""
+def canonicalize_free_headings(locations, *, rule='effective'):
+    """Match the recorded physical-identity rule when reading archived campaigns."""
+    from fms.validation.yaw import covers_all_headings
+    if rule == 'declared':
+        return
+    if rule not in ('free-heading','effective'):
+        raise ValueError('unknown heading identity rule')
     for location in locations:
-        if location['yaw'] is None:
+        if location['yaw'] is None or (rule == 'effective' and covers_all_headings(location['yaw_tolerance'])):
+            location['yaw'] = None
             location['yaw_tolerance'] = Dock.model_fields['yaw_tolerance'].default
 
 

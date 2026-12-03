@@ -12,7 +12,7 @@ from fms.orchestration.snapshot import build_snapshot
 from fms.routing.graph import clear_cache as clear_graph_cache
 from fms.orchestration.state import atomic_json
 from fms.experiments.config import BenchmarkConfig
-from fms.experiments.scenarios import generate, resource_signature, realization_hash, digest
+from fms.experiments.scenarios import generate, resource_signature, realization_hash, sampling_group, check_heldout_partition, digest
 from fms.experiments.baselines import select_distance, fixed_parking, dispatch, parking_control, parking_contrasts
 
 
@@ -60,14 +60,17 @@ def run(config,out,root):
         [LayoutCandidate.model_validate(selected['C'])])[0].model_dump()
     selected['local_advance']=selected['A'];selected['local_coordinated_arms']=selected['A']
     freeze=dict(selected=selected,distance_design=distance,design_instance_hashes={sid:i.content_hash() for sid,i in design.items()},
-        design_realization_hashes={sid:realization_hash(i) for sid,i in design.items()},code_snapshot=code,config_hash=config_hash)
+        design_realization_hashes={sid:realization_hash(i) for sid,i in design.items()},
+        design_sampling_groups={sid:sampling_group(i) for sid,i in design.items()},code_snapshot=code,config_hash=config_hash)
     atomic_json(out/'selected_layouts.json',freeze);freeze_hash=digest(freeze)
     manifest.update(status='SELECTION_FROZEN',selection_hash=freeze_hash);atomic_json(out/'manifest.json',manifest)
-    rows=[]
+    heldout = {}
     for sid in config.evaluation_scenario_ids:
         if hashlib.sha256(paths[sid].read_bytes()).hexdigest()!=input_hashes[sid]:raise ValueError('held-out input changed after design')
-        base=generate(specs[sid],load_instance(paths[sid]))
-        if realization_hash(base) in set(freeze['design_realization_hashes'].values()):raise ValueError('held-out realized demand duplicates design realization')
+        heldout[sid] = generate(specs[sid],load_instance(paths[sid]))
+    sampling_groups = check_heldout_partition(design, heldout)
+    rows=[]
+    for sid, base in heldout.items():
         physical_group = scenario_identity(base)
         for seed in config.replicate_seeds:
             preset=config.evaluator.model_copy(update={'seed':seed})
@@ -102,7 +105,7 @@ def run(config,out,root):
                 success=receipt['status'] in {'OPTIMAL','FEASIBLE'} and receipt.get('executable',False)
                 row=dict(scenario_id=sid,replicate_seed=seed,method=method,status=receipt['status'],
                     objective=receipt['objective'] if success else None,movement=receipt['movement'] if success else None,executable=success,
-                    physical_scenario_hash=physical_group,parking_control=parking_control(effective),
+                    physical_scenario_hash=physical_group,sampling_group_hash=sampling_groups[sid],parking_control=parking_control(effective),
                     resource_signature=resource_signature(effective),realization_hash=realization_hash(effective),instance_hash=effective.content_hash(),input_instance_hash=base.content_hash(),
                     evaluation_partition='evaluation',time_unit_seconds=effective.time_unit.seconds_per_tick,code_snapshot=code,
                     config_hash=digest(dict(preset=preset.model_dump(),method=method,candidate=candidate)),common_budget=config.evaluator.model_dump(exclude={'seed'}),

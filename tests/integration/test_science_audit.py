@@ -119,3 +119,61 @@ def test_campaign_resume_authenticates_each_worker_output(tmp_path,file):
     (tmp_path/file).write_text('{"altered":true}')
     with pytest.raises(ValueError):
         verify_attempt_outputs(tmp_path,row,instance,process)
+
+
+def test_sampling_units_and_holdout_are_invariant_to_equivalent_presentations():
+    from copy import deepcopy
+    from math import inf, nextafter, pi
+    from fms.domain.schemas import Instance
+    from fms.experiments.scenarios import check_heldout_partition, resource_signature, sampling_group
+    from fms.layout.candidates import scenario_identity
+    from fms.validation.yaw import covers_all_headings
+
+    assert not covers_all_headings(pi)
+    assert covers_all_headings(nextafter(pi,inf))
+    raw = load_instance(ROOT/'instances/tiny/p6_joint.json').model_dump()
+    raw['machines'][0]['calendar'] = [dict(start=13,end=16)]
+    raw['docks'][0].update(yaw=0.,yaw_tolerance=3.2)
+    design = Instance.model_validate(raw)
+    raw['machines'][0]['calendar'] = [dict(start=13,end=14),dict(start=14,end=16)]
+    raw['docks'][0].update(yaw=1.,yaw_tolerance=4.)
+    duplicate = Instance.model_validate(raw)
+    assert sampling_group(duplicate) == sampling_group(design)
+    assert scenario_identity(duplicate) == scenario_identity(design)
+    assert resource_signature(duplicate) == resource_signature(design)
+    with pytest.raises(ValueError,match='duplicates design realization'):
+        check_heldout_partition({'design':design},{'alias':duplicate})
+    raw['docks'][0].update(yaw=1.,yaw_tolerance=pi)
+    constrained = Instance.model_validate(raw)
+    assert scenario_identity(constrained) != scenario_identity(duplicate)
+    assert sampling_group(constrained) == sampling_group(duplicate)
+    raw['spatial_config']['resolution'] *= 2.
+    raw['vehicles'][0]['initial_yaw'] = 0.45
+    assert sampling_group(Instance.model_validate(raw)) == sampling_group(design)
+    raw['jobs'][0]['operations'][0]['alternatives'][0]['duration'] += 1.
+    distinct = Instance.model_validate(raw)
+    assert check_heldout_partition({'d':design},{'e':distinct}) == {'e':sampling_group(distinct)}
+    assert sampling_group(distinct) != sampling_group(design)
+    moved = deepcopy(raw)
+    moved['layout']['width'] += 1.
+    assert sampling_group(Instance.model_validate(moved)) != sampling_group(distinct)
+
+
+def test_statistical_group_is_bound_to_each_paired_method_with_versioned_reanalysis():
+    from fms.experiments.analysis import PHYSICAL_VERSION
+    data = dict(status='FEASIBLE',objective=4,movement=1,executable=True,time_unit_seconds=1.,
+                evaluation_partition='evaluation',resource_signature='r',realization_hash='w',
+                config_hash='common',code_snapshot='f'*64)
+    rows = [dict(data,scenario_id=name,replicate_seed=0,method=m,physical_scenario_hash=key,
+                 sampling_group_hash='3'*64) for name,key in [('a','1'*64),('b','2'*64)] for m in ['A','B']]
+    current = analyze(rows,baseline='A')
+    assert current['comparisons'][0]['eligible_scenarios']==1
+    assert current['comparisons'][0]['objective_delta_seconds']['interval95'] is None
+    legacy = [{k:v for k,v in row.items() if k!='sampling_group_hash'} for row in rows]
+    assert analyze(legacy,baseline='A',analysis_version=PHYSICAL_VERSION)['comparisons'][0]['eligible_scenarios']==2
+    rows[-1]['sampling_group_hash'] = '4'*64
+    with pytest.raises(ValueError,match='sampling group mismatch'):
+        analyze(rows,baseline='A')
+    rows[-1].pop('sampling_group_hash')
+    with pytest.raises(ValueError,match='sampling group coverage'):
+        analyze(rows,baseline='A')
