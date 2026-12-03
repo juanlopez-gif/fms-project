@@ -237,3 +237,69 @@ def test_final_replay_binds_trip_cost_and_waiting_custody(changed, code):
     report = verify_execution(instance, bundle)
     assert not report['executable']
     assert any(d['code'] == code for d in report['diagnostics'])
+
+
+def test_checkpoint_fleet_records_are_derived_from_completed_actions():
+    instance = load_instance(PORTABLE)
+    receipt = run(instance, code_snapshot=SNAPSHOT)
+    initial = receipt['checkpoint']
+
+    def verdict(cp):
+        cp.pop('digest')
+        cp['digest'] = digest(cp)
+        return verify_checkpoint(instance, cp)['valid']
+
+    for field, value in [('loaded', True), ('action_id', 'other-action')]:
+        changed = deepcopy(initial)
+        first = changed['timelines'][0]
+        assert first[field] != value
+        first[field] = value
+        assert not verdict(changed)
+    changed = deepcopy(initial)
+    changed['timelines'].reverse()
+    assert not verdict(changed)
+    changed = deepcopy(initial)
+    changed['pending_segments'] = [deepcopy(initial['paths'][-1])]
+    assert not verdict(changed)
+    # Earlier controllers materialized the waiting intervals during export.
+    wait = next(row for row in receipt['plan']['vehicle_timeline'] if row['type'] == 'WAIT')
+    legacy = deepcopy(initial)
+    legacy['timelines'].append(deepcopy(wait))
+    assert verdict(legacy)
+    legacy['timelines'][-1]['loaded'] = not wait['loaded']
+    assert not verdict(legacy)
+
+
+def test_final_controller_trace_reaches_horizon_in_its_declared_model():
+    from fms.validation.perturbations import verify_execution
+
+    instance = load_instance(PORTABLE)
+    original = run(instance, code_snapshot=SNAPSHOT)['bundle']
+    assert original['trace']['snapshots'][-1]['timestamp'] == instance.horizon
+    for field, value in [('snapshots', original['trace']['snapshots'][:-1]),
+                         ('mode', 'replay'), ('model_profile', 'FLEET_TEMPORAL')]:
+        bundle = deepcopy(original)
+        bundle['trace'][field] = value
+        bundle['trajectories']['trace_hash'] = digest(bundle['trace'])
+        report = verify_execution(instance, bundle)
+        assert not report['valid'] and not report['geometry_validated']
+
+
+def test_final_reference_counts_match_orders_and_observation_delivery():
+    from fms.validation.perturbations import verify_execution
+
+    instance = load_instance(PORTABLE)
+    original = run(instance, code_snapshot=SNAPSHOT)['bundle']
+    command = original['commands'][-1]
+    checkpoint = original['checkpoints'][-1]
+    additions = {
+        'retries': dict(order_id=command['order_id'], timestamp=command['issued_at'],
+                        reason='duplicate', reconciled_status='accepted'),
+        'safe_stops': dict(timestamp=checkpoint['timestamp'], reason='unrecorded stop', state=checkpoint['state'],
+                           poses=checkpoint['poses'], nonpreemptive=True),
+        'pending_observations': original['observations'][-1]['observation'],
+    }
+    for key, extra in additions.items():
+        bad = deepcopy(original)
+        bad[key].append(extra)
+        assert not verify_execution(instance, bad)['executable']

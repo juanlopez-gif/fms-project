@@ -7,6 +7,7 @@ import hashlib
 import json
 from collections import defaultdict
 from copy import deepcopy
+from fms.validation.controller_history import check_checkpoint_records, check_controller_receipts
 from fms.validation.yaw import interpolate_heading, within_yaw_tolerance
 from fms.validation.spacetime import digest, movement_objective_violations
 from fms.validation.trajectory_history import check_confirmed_paths, held_position_violations, vehicle_paths
@@ -33,6 +34,12 @@ def replay_prefix(instance,trace,config):
 
 def _extend_replay(engine, trace):
     """Accept only an identical old prefix and independently replay new batches."""
+    if trace['mode'] != 'policy' or trace['model_profile'] != 'FLEET_SPATIAL':
+        raise ValueError('controller requires a spatial policy trace')
+    if trace['status'] not in {'RUNNING', 'COMPLETED'} or trace['diagnostics']:
+        raise ValueError('unexpected controller trace status or diagnostics')
+    if trace['status'] == 'RUNNING' and trace['plan_hash'] is not None:
+        raise ValueError('running controller trace already claims a final plan')
     event_count = len(engine.trace.events)
     snapshot_count = len(engine.trace.snapshots)
     if (trace['events'][:event_count] != engine.trace.events
@@ -56,6 +63,11 @@ def _extend_replay(engine, trace):
         known = present
     if engine.trace.events[event_count:] != events:
         raise ValueError('event history rewritten or omitted')
+    if trace['status'] == 'COMPLETED':
+        if engine.state.timestamp != engine.i.horizon or engine.state.active or any(
+                p['stage'] != 'DONE' for p in engine.state.pieces.values()):
+            raise ValueError('completed controller trace must cover the full observation horizon with every piece delivered')
+        _snapshot_identity(trace['plan_hash'])
     return engine
 
 
@@ -336,13 +348,14 @@ def check_prefix_geometry(instance,cp):
     from fms.validation.spatial import verify
     actions=[deepcopy(event['action']) for event in cp['trace']['events'] if event['type']=='START']
     active=cp['state']['active'];segments=deepcopy(cp['paths'])
+    pending = check_checkpoint_records(cp)
     for a in actions:
         if a['type']=='EMPTY_MOVE':a['id']='timeline/'+a['id']
     for a in active.values():
         vid=a.get('vehicle_id')
         if not vid:continue
         if a['type'] in {'MOVE','EMPTY_MOVE'}:
-            for segment in cp['pending_segments']:
+            for segment in pending[vid]:
                 segment=deepcopy(segment)
                 segment.update(action_id=a['id'] if a['type']=='MOVE' else 'timeline/'+a['id'],job_id=a.get('job_id') if a['type']=='MOVE' else None)
                 segments.append(segment)
@@ -350,21 +363,6 @@ def check_prefix_geometry(instance,cp):
             dock=next(r['id'] for r in a['resources'] if r['kind']=='dock')
             position=next(d.position for d in instance.docks if d.id==dock)
             segments.append(_stationary(vid,position,cp['yaws'][vid],a['start'],a['end'],loaded=a['type'] in {'D','D_sink'},job_id=a.get('job_id'),action_id=a['id'],kind='SERVICE'))
-    # Completed timeline is evidence too, not a trusted reconstruction cache.
-    completed=[e['action'] for e in cp['trace']['events'] if e['type']=='END' and e['action'].get('vehicle_id')]
-    rows=[r for r in cp['timelines'] if r['type']!='WAIT']
-    by_id = {r['id']:r for r in rows}
-    if len(by_id)!=len(rows) or set(by_id)!={a['id'] for a in completed}:raise ValueError('checkpoint timeline coverage differs')
-    for a in completed:
-        r=by_id[a['id']]
-        for key in ['type','vehicle_id','start','end','mission_id']:
-            if r[key]!=a.get(key):raise ValueError('checkpoint timeline action changed')
-        if a['type']=='MOVE':origin={'kind':'dock','id':a['origin_dock_id']};destination={'kind':'dock','id':a['destination_dock_id']}
-        elif a['type']=='EMPTY_MOVE':origin=a['origin'];destination=a['destination']
-        else:
-            dock=next(x['id'] for x in a['resources'] if x['kind']=='dock')
-            origin=destination={'kind':'dock','id':dock}
-        if r['origin']!=origin or r['destination']!=destination:raise ValueError('checkpoint timeline position changed')
     for v in instance.vehicles:
         rows=sorted([s for s in segments if s['vehicle_id']==v.id],key=lambda s:(s['start'],s['end']))
         t=0;pos=list(v.initial_position);yaw=v.initial_yaw
@@ -469,12 +467,7 @@ def check_audit(bundle,*,instance=None,segments=None):
             drain=max([record['timestamp']]+[a['end'] for a in record['state']['active'].values()])
             if record['drained_at']!=drain or record['retained_state']['active']:
                 raise ValueError('safe stop did not drain exactly the begun work')
-    commands={c['order_id']:c for c in bundle['commands']}
-    for record in bundle.get('retries',[]):
-        command=commands[record['order_id']]
-        statuses=[a for a in bundle['acknowledgements'] if a['order_id']==record['order_id'] and a['timestamp']<=record['timestamp']]
-        if record['timestamp']<command['issued_at'] or not any(a['status']==record['reconciled_status'] for a in statuses):raise ValueError('retry reconciliation differs')
-        if record['reason']=='ack_lost' and record['reconciled_status'] not in {'started','completed','failed'}:raise ValueError('lost start acknowledgement not reconciled')
+    check_controller_receipts(bundle)
 
 
 def validate_pose(pose):
