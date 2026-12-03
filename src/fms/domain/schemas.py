@@ -154,6 +154,13 @@ class Parking(Body):
     capacity: Annotated[int, Field(ge=1, le=1)] = 1
 
 
+def canonicalize_free_headings(locations):
+    """A site without a target heading accepts every arrival angle."""
+    for location in locations:
+        if location['yaw'] is None:
+            location['yaw_tolerance'] = Dock.model_fields['yaw_tolerance'].default
+
+
 class Alternative(StrictModel):
     machine_id: Identifier
     duration: Positive

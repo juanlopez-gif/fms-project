@@ -54,12 +54,7 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
         code_snapshot=build_snapshot()
     started=time.monotonic();deadline=started+max(0,max_seconds)
     e=controller.engine if controller is not None else Engine(instance,mode='policy',code_snapshot=code_snapshot,spatial=True)
-    used_ids=[a['id'] for a in e.intervals+list(e.state.active.values())]
-    if controller is not None:used_ids += [c['action_id'] for c in controller.hardware.commands()]
-    counter=max([int(aid.split('/')[-1]) for aid in used_ids if aid.startswith('policy/')]+[0])
-    if controller is not None:
-        counter = max(counter, controller.dispatch_counter)
-        controller.dispatch_counter = counter
+    counter = 0
     decisions=[];routes={};graphs={};paths=[];timelines=[]
     yaws={v.id:v.initial_yaw for v in instance.vehicles}
     positions={v.id:list(v.initial_position) for v in instance.vehicles}
@@ -172,8 +167,9 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
         if len(e.trace.events) + 2 > max_events:
             raise TimeoutError('START/END pair exceeds event budget')
         if controller is not None:
-            controller.dispatch_counter = counter
-            a=controller.prepare(a)
+            # Seed disturbances from the next actual submission. Unselected
+            # alternatives and preflight failures never consume an order ID.
+            a=controller.prepare(dict(a, id=f'policy/{controller.dispatch_counter+1}'))
         old=deepcopy(e.state);ne=len(e.trace.events);ns=len(e.trace.snapshots);ni=len(e.intervals)
         vid=a.get('vehicle_id');kind=a['type'];origin=deepcopy(old.vehicles[vid]['location']) if vid else None
         try:
@@ -268,7 +264,15 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
                         continue
                     duration=route_duration(vid,'empty',v['location'],dest)
                     if duration is None:status='UNKNOWN';break
-                    commit(make('EMPTY_MOVE',None,v['location'],dest,[('vehicle',vid)],duration,vehicle_id=vid))
+                    intent = make('EMPTY_MOVE',None,v['location'],dest,[('vehicle',vid)],duration,vehicle_id=vid)
+                    try:
+                        commit(intent)
+                    except Violation as exc:
+                        # The configured pre-start fault fires once. Its repair
+                        # retains the pose and route, and requires a fresh order.
+                        if controller is None or controller.stopped or exc.diagnostic['code'] != 'ADAPTER_FAILURE':
+                            raise
+                        commit(intent)
     except Violation as exc:
         status='UNKNOWN';blockers.append(exc.diagnostic)
     except TimeoutError as exc:

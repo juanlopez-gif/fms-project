@@ -132,7 +132,12 @@ class Controller:
             except ValueError as exc:raise Violation('SPATIAL_INTERLOCK',str(exc),a['id'],a.get('vehicle_id') or 'geometry',e.state.timestamp) from exc
         command=HardwareCommand(order_id='order/'+a['id'],action_id=a['id'],kind=a['type'],issued_at=a['start'],
             resource_ids=[r['kind']+':'+r['id'] for r in a['resources']],payload=deepcopy(a))
+        policy_order = a['id'].startswith('policy/')
+        if policy_order and a['id'] != f'policy/{self.dispatch_counter+1}':
+            raise ValueError('next policy ID differs from submitted command history')
         self.hardware.submit(command,now=a['start'])
+        if policy_order:
+            self.dispatch_counter += 1
         if self.config.duplicate_submit:
             ack=self.hardware.submit(command,now=a['start'])
             self.retries.append(dict(order_id=command.order_id,timestamp=a['start'],reason='duplicate',reconciled_status=ack.status))

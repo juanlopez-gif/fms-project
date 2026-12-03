@@ -5,7 +5,7 @@ import json
 import random
 from typing import Annotated
 from pydantic import Field
-from fms.domain.schemas import StrictModel, Identifier, Positive, Nonnegative, Instance
+from fms.domain.schemas import StrictModel, Identifier, Positive, Nonnegative, Instance, canonicalize_free_headings
 
 
 def digest(value):
@@ -23,6 +23,7 @@ def resource_signature(instance):
                 row.pop(field,None)
             result[group].append(row)
         result[group].sort(key=lambda row:row['id'])
+    canonicalize_free_headings([*result['docks'], *result['parking_slots']])
     return digest(result)
 
 

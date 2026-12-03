@@ -34,6 +34,17 @@ With fewer than two eligible scenarios, the interval is null with a reason;
 with no complete pair the estimate is also null. A degenerate interval from
 identical scenario differences is legitimate and is accompanied by counts.
 
+Current campaigns group scenario labels by the generated model before applying
+the parking or layout treatment. The grouping key keeps resource and operation
+identifiers, physical coordinates and units, resource capabilities, demand,
+operation precedence, calendar availability, directed travel times, and the
+discrete routing rules. It omits the scenario label, random seeds, search limits
+and solver profile. Unordered records use their domain keys. A dock or parking
+slot with no target heading accepts every approach angle, so its unused yaw
+tolerance does not distinguish groups. A changed duration for a directed trip
+or a changed tolerance at a constrained heading can distinguish groups. The
+full input and wheel identities remain recorded separately in each observation.
+
 These intervals describe resampling variation over the supplied benchmark
 scenarios under a scenario-cluster independence assumption. They do not establish
 calibrated population uncertainty for all factories, nor a hardware guarantee.

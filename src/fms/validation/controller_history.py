@@ -5,6 +5,20 @@ from collections import defaultdict
 from fms.validation.spatial import waiting_cargo_mismatches
 
 
+def issued_policy_counter(commands):
+    """Historical dispatches may skip IDs for discarded intents, but never reuse or reverse one."""
+    highest = 0
+    for command in commands:
+        aid = command['action_id']
+        if not aid.startswith('policy/'):
+            continue
+        number = int(aid.removeprefix('policy/'))
+        if aid != f'policy/{number}' or number <= highest:
+            raise ValueError('policy order IDs must increase in submission order')
+        highest = number
+    return highest
+
+
 def _locations(action):
     if action['type'] == 'MOVE':
         return ({'kind': 'dock', 'id': action['origin_dock_id']},

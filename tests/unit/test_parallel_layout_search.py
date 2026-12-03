@@ -162,3 +162,38 @@ def test_disk_cache_cannot_certify_optimality_or_cross_solver_profiles(tmp_path)
     assert not warm['optimization_passes']
     assert warm['best_bound'] is warm['gap'] is None
     assert warm['solver_status'] == 'CACHED_FEASIBILITY_ONLY'
+
+
+@pytest.mark.parametrize('kind', ['handling', 'fleet'])
+def test_directed_travel_tables_are_keyed_by_endpoints(kind):
+    raw = load_instance(ROOT/'instances/tiny/p6_joint.json').model_dump()
+    start, middle, end = raw['layout']['source_dock_id'], raw['machines'][0]['dock'], raw['layout']['sink_dock_id']
+    if kind == 'handling':
+        table = [dict(origin_dock_id=a, destination_dock_id=b, duration=2.) for a,b in [(start,middle),(middle,end)]]
+    else:
+        table = [dict(vehicle_id=raw['vehicles'][0]['id'], mode='loaded', origin=dict(kind='dock',id=a),
+                      destination=dict(kind='dock',id=b), duration=20.) for a,b in [(start,middle),(middle,end)]]
+    raw[kind+'_transport'] = dict(travel_times=table)
+    physical = scenario_identity(Instance.model_validate(raw))
+    table.reverse()
+    assert scenario_identity(Instance.model_validate(raw)) == physical
+    table[0]['duration'] += 1.
+    assert scenario_identity(Instance.model_validate(raw)) != physical
+
+
+@pytest.mark.parametrize('group', ['docks', 'parking_slots'])
+def test_only_constrained_headings_use_their_tolerance(group):
+    raw = load_instance(ROOT/'instances/perturbations/portable_cell.json').model_dump()
+    site = raw[group][0]
+    site.update(yaw=None, yaw_tolerance=0.)
+    from fms.experiments.scenarios import resource_signature
+    initial = Instance.model_validate(raw)
+    free = scenario_identity(initial)
+    site['yaw_tolerance'] = 0.3
+    changed = Instance.model_validate(raw)
+    assert scenario_identity(changed) == free
+    assert resource_signature(changed) == resource_signature(initial)
+    site['yaw'] = 0.
+    constrained = scenario_identity(Instance.model_validate(raw))
+    site['yaw_tolerance'] = 0.
+    assert scenario_identity(Instance.model_validate(raw)) not in (free, constrained)

@@ -2,7 +2,7 @@
 from itertools import product
 from fractions import Fraction
 from pydantic import Field
-from fms.domain.schemas import StrictModel, Position, Identifier, Instance
+from fms.domain.schemas import StrictModel, Position, Identifier, Instance, canonicalize_free_headings
 
 
 class LayoutCandidate(StrictModel):
@@ -59,6 +59,15 @@ def scenario_identity(instance):
     for job in data['jobs']:
         for operation in job['operations']:
             operation['alternatives'].sort(key=lambda alternative: alternative['machine_id'])
+    canonicalize_free_headings([*data['docks'], *data['parking_slots']])
+    handling = data['handling_transport']
+    if handling is not None:
+        handling['travel_times'].sort(key=lambda row: (row['origin_dock_id'], row['destination_dock_id']))
+    fleet = data['fleet_transport']
+    if fleet is not None:
+        fleet['travel_times'].sort(key=lambda row: (
+            row['vehicle_id'], row['mode'], row['origin']['kind'], row['origin']['id'],
+            row['destination']['kind'], row['destination']['id']))
     return digest(_normalize_signed_zero(data))
 
 

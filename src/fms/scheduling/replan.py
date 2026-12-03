@@ -18,7 +18,8 @@ def restore(instance,checkpoint,*,repair=False,max_events=None):
     c.vision=check_observations(checkpoint['observations'],checkpoint['pending_observations'],checkpoint['trace'],checkpoint['timestamp'])
     for field in ['paths','timelines','positions','yaws','pending_segments','pending_observations','replans','retries','safe_stops','failure_used','stopped']:
         setattr(c,field,deepcopy(checkpoint[field]))
-    c.dispatch_counter = checkpoint.get('dispatch_counter', 0)
+    from fms.validation.controller_history import issued_policy_counter
+    c.dispatch_counter = issued_policy_counter(checkpoint['commands'])
     c.terminal_plan = deepcopy(checkpoint.get('terminal_plan'))
     captures=[o['observation']['captured_at'] for o in checkpoint['observations']]+[o['captured_at'] for o in checkpoint['pending_observations']]
     c._last_capture=max(captures,default=-1)

@@ -7,7 +7,7 @@ import hashlib
 import json
 from collections import defaultdict
 from copy import deepcopy
-from fms.validation.controller_history import check_checkpoint_records, check_controller_receipts
+from fms.validation.controller_history import check_checkpoint_records, check_controller_receipts, issued_policy_counter
 from fms.validation.yaw import interpolate_heading, within_yaw_tolerance
 from fms.validation.spacetime import digest, movement_objective_violations
 from fms.validation.trajectory_history import check_confirmed_paths, held_position_violations, vehicle_paths
@@ -75,6 +75,7 @@ def check_adapter_history(commands,acks,trace):
     from fms.adapters import HardwareCommand,SimulatedHardware
     h=SimulatedHardware();lookup={c['order_id']:c for c in commands}
     if len(lookup)!=len(commands):raise ValueError('duplicate command identity')
+    issued_policy_counter(commands)
     confirmed = trace['snapshots'][-1]['timestamp'] if trace['snapshots'] else trace['initial_state']['timestamp']
     history_by_order = defaultdict(list)
     for ack in acks:
@@ -162,10 +163,8 @@ def _verify_checkpoint(instance, checkpoint, *, include_geometry=False, replay_e
             e = _extend_replay(replay_engine, raw['trace'])
         if e.state.export()!=raw['state'] or raw['timestamp']!=e.state.timestamp:raise ValueError('checkpoint state differs')
         if 'dispatch_counter' in raw:
-            issued = [int(c['action_id'].split('/')[-1]) for c in raw['commands']
-                      if c['action_id'].startswith('policy/')]
-            if raw['dispatch_counter'] is None or raw['dispatch_counter'] < max(issued, default=0):
-                raise ValueError('dispatch counter predates an issued command')
+            if type(raw['dispatch_counter']) is not int or raw['dispatch_counter'] != issued_policy_counter(raw['commands']):
+                raise ValueError('dispatch counter differs from the confirmed order history')
         if 'terminal_plan' in raw:
             from fms.domain.spatial_solution import SpatialSolution
             terminal = SpatialSolution.model_validate(raw['terminal_plan'])
@@ -430,11 +429,27 @@ def check_audit(bundle,*,instance=None,segments=None):
         complete = stream.copy()
         complete.update(b']')
         prefix_lengths[complete.hexdigest()] = n
-    for record in bundle.get('replans',[]):
+    decisions = bundle['replans']
+    reconciled_actions = set()
+    decision_ids = set()
+    last_decision = (-1, -1)
+    for record in decisions:
         # Restored runs also retain the original checkpoint's entire prefix in the new trace.
         cp=checkpoints.get(record['checkpoint_digest'])
         count=prefix_lengths.get(record['prefix_digest'])
         if count is None:raise ValueError('replan prefix hash differs')
+        _snapshot_identity(record['checkpoint_digest'])
+        order = (record['timestamp'], count)
+        if order < last_decision or record['checkpoint_digest'] in decision_ids:
+            raise ValueError('reconciliation repeated or out of chronological order')
+        if (record['status'] != 'RESIDUAL_DISPATCH' or record['policy'] !=
+                'complete begun actions, retain custody, re-enumerate future intents with actual-state interlock'):
+            raise ValueError('reconciliation declares an unsupported decision or policy')
+        decision_ids.add(record['checkpoint_digest'])
+        last_decision = order
+        for aid, action in record['preserved_active'].items():
+            if record['timestamp'] == (action['start'] + action['end']) // 2:
+                reconciled_actions.add(aid)
         prefix=trace['events'][:count]
         if any(event['timestamp']>record['timestamp'] for event in prefix):raise ValueError('replan prefix comes from future')
         basis=record['observation_basis']
@@ -467,6 +482,16 @@ def check_audit(bundle,*,instance=None,segments=None):
         check_observed_poses(instance,[],[dict(observation_id='audit',captured_at=record['preserved_state']['timestamp'],received_at=record['preserved_state']['timestamp'],state=dict(poses=record['poses']))],segments,dict(seed=0,observation=dict(minimum=0,maximum=0)))
         if cp is not None:
             if record['preserved_state']!=cp['state'] or record['poses']!=cp['poses'] or prefix!=cp['trace']['events']:raise ValueError('replan checkpoint binding differs')
+    for checkpoint in checkpoints.values():
+        index = len(checkpoint['replans'])
+        if index >= len(decisions) or decisions[index]['checkpoint_digest'] != checkpoint['digest']:
+            raise ValueError('missing reconciliation of retained checkpoint')
+    # A live checkpoint at the midpoint precedes its own decision. Once an
+    # action has ended, its midpoint must have been reconciled, also after restore.
+    for event in trace['events']:
+        action = event['action']
+        if event['type'] == 'END' and action['end'] > action['start'] and action['id'] not in reconciled_actions:
+            raise ValueError('missing midpoint reconciliation for completed action '+action['id'])
     for record in bundle.get('safe_stops',[]):
         if record['state'] not in states or record['timestamp']!=record['state']['timestamp']:raise ValueError('safe stop invents state')
         if record['reason'] == 'command rejected before physical start':

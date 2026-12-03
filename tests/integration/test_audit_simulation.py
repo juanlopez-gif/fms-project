@@ -350,3 +350,66 @@ def test_rejected_command_still_has_a_witnessed_precondition_and_fault(edit):
     cp.pop('digest')
     cp['digest'] = digest(cp)
     assert not verify_checkpoint(instance, cp)['valid']
+
+
+def test_seeded_dispatch_counter_comes_from_issued_orders_with_competing_intents():
+    raw = load_instance(PORTABLE).model_dump()
+    second = deepcopy(raw['jobs'][0])
+    second['id'] += '-2'
+    for op in second['operations']:
+        op['id'] += '-2'
+    raw['jobs'].append(second)
+    instance = Instance.model_validate(raw)
+    options = json.loads((PORTABLE.parent/'delays.json').read_bytes())
+    result = run(instance, options, max_seconds=45., code_snapshot=SNAPSHOT)
+    assert result['executable']
+    prefix = result['checkpoints'][0]
+    restarted = run(instance, checkpoint=prefix, max_seconds=45., code_snapshot=SNAPSHOT)
+    assert restarted['executable'] and restarted['commands'] == result['commands']
+    assert restarted['bundle']['physical_actions'] == result['bundle']['physical_actions']
+    assert result['checkpoint']['dispatch_counter'] == len(result['commands'])
+    forged = deepcopy(prefix)
+    forged['dispatch_counter'] += 1000
+    forged.pop('digest')
+    forged['digest'] = digest(forged)
+    assert not verify_checkpoint(instance, forged)['valid']
+    with pytest.raises(ValueError, match='UNSUPPORTED_STATE'):
+        run(instance, checkpoint=forged, code_snapshot=SNAPSHOT)
+
+
+@pytest.mark.parametrize('edit', ['missing_final', 'changed_link', 'changed_decision', 'out_of_order'])
+def test_reconciliation_between_confirmed_midpoint_and_completed_order(edit):
+    from fms.validation.perturbations import verify_execution
+    instance = load_instance(PORTABLE)
+    result = run(instance, code_snapshot=SNAPSHOT)
+    assert result['executable']
+    bundle = deepcopy(result['bundle'])
+    if edit == 'missing_final':
+        bundle['replans'].pop()
+    elif edit == 'changed_link':
+        bundle['replans'][-1]['checkpoint_digest'] = 'a' * 64
+    elif edit == 'changed_decision':
+        bundle['replans'][-1]['status'] = 'UNVERIFIED'
+    else:
+        bundle['replans'].reverse()
+    assert not verify_execution(instance, bundle)['valid']
+    cp = deepcopy(result['checkpoint'])
+    cp['replans'].pop()
+    cp.pop('digest')
+    cp['digest'] = digest(cp)
+    assert not verify_checkpoint(instance, cp)['valid']
+
+
+@pytest.mark.parametrize('after_start', [True, False])
+def test_configured_parking_repair_completes_normal_entrypoint(after_start):
+    raw = load_instance(PORTABLE).model_dump()
+    raw['vehicles'][0]['terminal_parking_id'] = raw['parking_slots'][0]['id']
+    instance = Instance.model_validate(raw)
+    options = dict(fail_action_type='EMPTY_MOVE', fail_after_start=after_start, recover=True)
+    result = run(instance, options, code_snapshot=SNAPSHOT)
+    assert result['executable'] and result['checkpoint']['timestamp'] == instance.horizon
+    assert result['safe_stops'][0]['recovery_at'] is not None
+    park = [c for c in result['commands'] if c['kind'] == 'EMPTY_MOVE']
+    assert len(park) == (1 if after_start else 2)
+    assert result['checkpoint']['state']['vehicles'][raw['vehicles'][0]['id']]['location'] == {
+        'kind':'parking', 'id':raw['vehicles'][0]['terminal_parking_id']}

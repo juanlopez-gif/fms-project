@@ -180,3 +180,16 @@ obligations. Complete bundle checks use strict terminal policy by default; only
 the prefix call explicitly opts out. The controller still executes the actual
 final parking leg before claiming a completed valid plan. An intermediate dock
 hold therefore does not require a premature teleport to terminal parking.
+
+The dispatcher assigns a policy ID to an intent when it submits a command.
+Rejected commands consume their IDs. Alternative actions discarded before
+submission leave the counter unchanged. A checkpoint counter must equal the
+largest policy ID in its submitted command history. Earlier released checkpoints
+that omit the counter reconstruct it from those same commands.
+
+The offline checker requires a midpoint reconciliation for every completed action
+of positive duration. A checkpoint taken at that midpoint precedes its own
+reconciliation. For a retained checkpoint, the next decision must refer to the
+exact saved digest. Compacted checkpoints retain the reconciled physical event
+prefix, state, pose and decision time. A repaired rejection of the terminal
+parking command submits a fresh order and completes the outstanding parking leg.
