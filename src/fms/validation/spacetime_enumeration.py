@@ -169,7 +169,6 @@ def _automaton(instance,v,g,deadline,max_states):
                     if h!=h2:chain(a,base[n,h2],max(1,_rotation_ticks(abs(_delta(h,h2)),v.profile.turn_seconds,unit)),1)
             for dest in edges.get(n,[]):
                 p,q=row['position'],nodes[dest]['position']
-                if math.dist(p,q)<=1e-10:raise ValueError('graph edge below supported resolution')
                 if not _clear(instance,v,p,q):raise ValueError('graph contains blocked edge')
                 direction=math.atan2(q[1]-p[1],q[0]-p[0])
                 if differential and abs(_delta(h,direction))>1e-10:continue

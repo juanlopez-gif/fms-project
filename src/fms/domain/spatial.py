@@ -3,6 +3,10 @@ from typing import Literal
 from pydantic import Field, model_validator
 from fms.domain.schemas import StrictModel, Position, Identifier, Nonnegative
 
+# Minimum translation length of the finite graph, in layout distance units.
+MIN_EDGE_LENGTH = 1e-10
+
+
 class SpatialSegment(StrictModel):
     vehicle_id: Identifier
     type: Literal['MOVE', 'EMPTY_MOVE', 'TURN', 'WAIT', 'SERVICE']
@@ -35,7 +39,7 @@ class Trajectories(StrictModel):
 
 def validate_graph_structure(graph, check=None):
     """Check explicit graph values before a planner interprets physical permissions."""
-    from math import isfinite
+    from math import dist, isfinite
 
     if not isinstance(graph, dict) or graph.get('status') not in ('OK', 'BUDGET_EXHAUSTED', 'INVALID_GEOMETRY'):
         raise ValueError('vehicle graph requires a recognized status')
@@ -71,6 +75,8 @@ def validate_graph_structure(graph, check=None):
                 check()
             if not isinstance(neighbor, str) or neighbor not in nodes:
                 raise ValueError(f'graph edge from {origin!r} refers to unknown node {neighbor!r}')
+            if dist(nodes[origin]['position'], nodes[neighbor]['position']) <= MIN_EDGE_LENGTH:
+                raise ValueError(f'graph edge {origin!r} to {neighbor!r} below supported resolution')
     for name, target in graph['endpoints'].items():
         if check is not None:
             check()

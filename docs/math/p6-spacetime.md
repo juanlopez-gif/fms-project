@@ -78,7 +78,11 @@ parking service use the declared angular tolerance, including exact zero.
 The constructor and exported trajectories preserve the represented input
 headings at each endpoint. A differential translation may follow an edge
 within the model's 1e-10 rad directional tolerance. Edges of length at most
-1e-10 remain outside the graph domain. A complete transition whose duration
+1e-10 remain outside the graph domain. Lattice coordinates and cardinalities are
+computed from the decimal resolution. A dock or parking slot that matches a
+lattice coordinate uses that same node. Distinct endpoints retain their declared
+positions, and the generator omits connectors at or below the minimum length.
+The explicit graph readers enforce the same minimum. A complete transition whose duration
 exceeds H cannot start and finish in this model and produces no transit states. Shared unit helpers serve CP and both routers.
 The independent enumerator uses a separate rational binary search over squared
 distance and an independent rational turn quotient; it does not call these

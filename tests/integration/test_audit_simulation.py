@@ -303,3 +303,50 @@ def test_final_reference_counts_match_orders_and_observation_delivery():
         bad = deepcopy(original)
         bad[key].append(extra)
         assert not verify_execution(instance, bad)['executable']
+
+
+def test_adapter_receipts_match_confirmed_time_and_dispatch_before_restore():
+    from fms.validation.perturbations import verify_execution, verify_hold
+
+    instance = load_instance(PORTABLE)
+    original = run(instance, code_snapshot=SNAPSHOT)
+    assert original['executable']
+    final = original['checkpoint']
+    for start, cancel in ((instance.horizon-2, False), (instance.horizon+2, False),
+                          (instance.horizon-2, True)):
+        cp, bundle = deepcopy(final), deepcopy(original['bundle'])
+        for doc in (cp, bundle):
+            source = next(c for c in doc['commands'] if c['kind'] == 'D_sink')
+            aid = 'policy/100'
+            order = 'order/'+aid
+            doc['commands'].append(dict(source, action_id=aid, order_id=order, issued_at=start,
+                                        payload=dict(source['payload'], id=aid, start=start, end=start+1)))
+            ack = next(a for a in doc['acknowledgements'] if a['status'] == 'accepted')
+            doc['acknowledgements'].append(dict(ack, order_id=order, timestamp=start))
+            if cancel:
+                doc['acknowledgements'].append(dict(ack, order_id=order, timestamp=start, status='cancelled'))
+        cp['dispatch_counter'] = 100
+        cp.pop('digest')
+        cp['digest'] = digest(cp)
+        assert not verify_execution(instance, bundle)['executable']
+        assert not verify_checkpoint(instance, cp)['valid']
+        assert not verify_hold(instance, cp)['checkpoint_valid']
+        with pytest.raises(ValueError, match='UNSUPPORTED_STATE'):
+            run(instance, checkpoint=cp, code_snapshot=SNAPSHOT)
+    rejected = run(instance, {'fail_action_type':'D_sink','fail_after_start':False}, code_snapshot=SNAPSHOT)
+    assert rejected['status'] == 'SAFE_STOP' and verify_checkpoint(instance, rejected['checkpoint'])['valid']
+
+
+@pytest.mark.parametrize('edit', ['unknown_piece', 'wrong_error'])
+def test_rejected_command_still_has_a_witnessed_precondition_and_fault(edit):
+    instance = load_instance(PORTABLE)
+    result = run(instance, {'fail_action_type':'D_sink','fail_after_start':False}, code_snapshot=SNAPSHOT)
+    cp = deepcopy(result['checkpoint'])
+    assert verify_checkpoint(instance, cp)['valid'] and cp['stopped']
+    if edit == 'unknown_piece':
+        cp['commands'][-1]['payload']['job_id'] = 'phantom'
+    else:
+        cp['acknowledgements'][-1]['error']['message'] = 'different fault'
+    cp.pop('digest')
+    cp['digest'] = digest(cp)
+    assert not verify_checkpoint(instance, cp)['valid']

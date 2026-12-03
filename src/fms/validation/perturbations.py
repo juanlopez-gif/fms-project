@@ -75,10 +75,13 @@ def check_adapter_history(commands,acks,trace):
     from fms.adapters import HardwareCommand,SimulatedHardware
     h=SimulatedHardware();lookup={c['order_id']:c for c in commands}
     if len(lookup)!=len(commands):raise ValueError('duplicate command identity')
+    confirmed = trace['snapshots'][-1]['timestamp'] if trace['snapshots'] else trace['initial_state']['timestamp']
     history_by_order = defaultdict(list)
     for ack in acks:
         history_by_order[ack['order_id']].append(ack)
         oid=ack['order_id'];status=ack['status'];t=ack['timestamp']
+        if t > confirmed:
+            raise ValueError('adapter acknowledgement after the confirmed physical time')
         if status=='accepted':h.submit(HardwareCommand.model_validate(lookup[oid]),now=t)
         elif status=='failed':h.fail(oid,now=t,error=ack['error'])
         else:getattr(h,{'started':'start','completed':'complete','cancelled':'cancel'}[status])(oid,now=t)
@@ -92,6 +95,12 @@ def check_adapter_history(commands,acks,trace):
             or command['resource_ids']!=[r['kind']+':'+r['id'] for r in payload['resources']]):
             raise ValueError('command identity, kind, time or resources differ from payload')
         aid=command['action_id'];records=history_by_order[command['order_id']]
+        # The controller publishes at settled transaction boundaries. Every
+        # submitted order either began physically or was explicitly rejected
+        # by the configured adapter fault before its physical start.
+        if (command['order_id'] != 'order/'+aid or records[0]['timestamp'] != command['issued_at']
+                or records[-1]['status'] in {'accepted', 'cancelled'}):
+            raise ValueError('order identity, receipt time or settlement differs from controller dispatch')
         began=[a for a in records if a['status']=='started']
         if bool(began)!=(aid in starts):raise ValueError('command and physical start differ')
         if began and (command['payload']!=starts[aid]['action'] or began[0]['timestamp']!=starts[aid]['timestamp']):raise ValueError('command payload/start differs from physical action')
@@ -460,6 +469,17 @@ def check_audit(bundle,*,instance=None,segments=None):
             if record['preserved_state']!=cp['state'] or record['poses']!=cp['poses'] or prefix!=cp['trace']['events']:raise ValueError('replan checkpoint binding differs')
     for record in bundle.get('safe_stops',[]):
         if record['state'] not in states or record['timestamp']!=record['state']['timestamp']:raise ValueError('safe stop invents state')
+        if record['reason'] == 'command rejected before physical start':
+            # A rejected submission has no START event. Replay its operating
+            # preconditions against the verified pre-fault state on a private copy.
+            from fms.simulation.engine import Engine
+            from fms.simulation.state import State
+            action = next(c['payload'] for c in bundle['commands'] if c['order_id'] == record['order_id'])
+            trial = Engine(instance, spatial=True, mode='policy', perturbations=bundle['config'])
+            trial.state = State(**deepcopy(record['state']))
+            trial.advance(action['start'], [action])
+            if action['end'] > action['start']:
+                trial.advance(action['end'], [])
         if not record.get('nonpreemptive'):raise ValueError('safe stop cannot cancel active actions')
         check_observed_poses(instance,[],[dict(observation_id='audit',captured_at=record['timestamp'],received_at=record['timestamp'],state=dict(poses=record['poses']))],segments,dict(seed=0,observation=dict(minimum=0,maximum=0)))
         if 'retained_state' in record:
@@ -674,6 +694,10 @@ def check_fault_lifecycle(data,*,checkpoint):
         else:
             failure=matching[0]
             if failure['timestamp']!=due:raise ValueError('configured fault timestamp differs')
+            expected_message = ('injected adapter fault; nonpreemptive drain' if config['fail_after_start']
+                                else 'injected pre-start rejection')
+            if failure['error']['code'] != 'SIMULATED_FAILURE' or failure['error']['message'] != expected_message:
+                raise ValueError('adapter failure receipt differs from the configured fault')
             if len(fault_records)!=1:raise ValueError('failure requires exactly one physical fault record')
             fault=fault_records[0]
             reason='adapter error' if config['fail_after_start'] else 'command rejected before physical start'

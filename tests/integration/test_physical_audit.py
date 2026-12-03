@@ -419,3 +419,55 @@ def test_replay_obeys_physical_quarter_turn_time_at_the_integer_boundary(unit, p
     turns = [s for s in repaired.trajectories if s.type == 'TURN']
     assert turns and all(s.end - s.start >= minimum_ticks for s in turns)
     assert verify_bundle(slower, repaired)['report']['executable']
+
+
+def test_decimal_lattice_merges_exactly_coincident_parking_and_respects_short_edge_domain():
+    from fractions import Fraction
+    from fms.domain.spatial import MIN_EDGE_LENGTH
+
+    raw = json.loads(TINY.read_text())
+    raw['spatial_config']['resolution'] = .6
+    raw['parking_slots'][0]['position'] = [1.8, 1.8]
+    instance = Instance.model_validate(raw)
+    vehicle = instance.vehicles[0]
+    graph = build_graph(instance, vehicle, use_cache=False)
+    parking = graph['endpoints']['parking:park0']
+    assert graph['nodes'][parking]['position'] == [float(3 * Fraction('0.6'))] * 2
+    sites = [row['position'] for row in graph['nodes'].values()]
+    assert sum(math.dist(pos, [1.8, 1.8]) < MIN_EDGE_LENGTH for pos in sites) == 1
+    model = expand_graph(instance, vehicle, graph)
+    assert model['transitions']
+    # A physically distinct near-endpoint stays distinct. Do not connect it
+    # through a translation shorter than the public graph domain permits.
+    raw['parking_slots'][0]['position'][0] = math.nextafter(1.8, math.inf)
+    near = Instance.model_validate(raw)
+    graph = build_graph(near, near.vehicles[0], use_cache=False)
+    park_node = graph['endpoints']['parking:park0']
+    park_position = graph['nodes'][park_node]['position']
+    assert park_position == raw['parking_slots'][0]['position']
+    assert any(pos['position'] == [1.8, 1.8] for pos in graph['nodes'].values())
+    assert all(math.dist(park_position, graph['nodes'][n]['position']) > MIN_EDGE_LENGTH
+               for n in graph['edges'][park_node])
+    assert expand_graph(near, near.vehicles[0], graph)['transitions']
+    from fms.routing.pathfinding import route as individual_route
+    from fms.routing.reservations import route as reserved_route
+    lattice_node = next(n for n, row in graph['nodes'].items() if row['position'] == [1.8, 1.8])
+    graph['edges'][park_node].append(lattice_node)
+    for router in (individual_route, reserved_route):
+        rejected = router(near, near.vehicles[0], 'initial:AMR0', 'parking:park0', graph=graph)
+        assert rejected['status'] == 'MODEL_INVALID' and 'below supported resolution' in rejected['diagnostics'][0]
+
+
+@pytest.mark.parametrize('resolution', [2., 1e-308, 5e-324])
+def test_finite_resolution_over_budget_stays_retryable(resolution):
+    from fms.routing.pathfinding import route
+
+    raw = json.loads(TINY.read_text())
+    raw['spatial_config'].update(resolution=resolution, max_nodes=1)
+    instance = Instance.model_validate(raw)
+    vehicle = instance.vehicles[0]
+    graph = build_graph(instance, vehicle, use_cache=False)
+    assert graph['status'] == 'BUDGET_EXHAUSTED' and not graph['nodes']
+    assert route(instance, vehicle, 'initial:'+vehicle.id, 'dock:source_dock')['status'] == 'BUDGET_EXHAUSTED'
+    plan = solve(instance, root=ROOT)
+    assert plan.status == 'UNKNOWN' and plan.metadata['stage'] == 'graph' and not plan.solver_invoked

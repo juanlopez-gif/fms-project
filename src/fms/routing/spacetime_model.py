@@ -96,7 +96,6 @@ def expand_graph(instance,vehicle,graph,deadline=None,*,clock=None):
             for other in edges.get(n,[]):
                 check()
                 q=nodes[other]['position']
-                if math.dist(p,q)<=1e-10:raise ValueError('zero-length graph edge')
                 if not segment_free(instance,vehicle,p,q):raise ValueError('blocked graph edge')
                 heading=math.atan2(q[1]-p[1],q[0]-p[0])
                 if vehicle.profile.motion=='differential' and abs(angle_delta(y,heading))>1e-10:continue
