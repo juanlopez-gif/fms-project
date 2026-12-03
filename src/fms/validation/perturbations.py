@@ -8,7 +8,8 @@ import json
 from collections import defaultdict
 from copy import deepcopy
 from fms.validation.yaw import interpolate_heading, within_yaw_tolerance
-from fms.validation.spacetime import digest
+from fms.validation.spacetime import digest, movement_objective_violations
+from fms.validation.trajectory_history import check_confirmed_paths, held_position_violations, vehicle_paths
 
 
 def expected_delay(config,kind,action_id):
@@ -170,6 +171,17 @@ def _verify_checkpoint(instance, checkpoint, *, include_geometry=False, replay_e
             expected_yaw=completed[-1]['end_yaw'] if completed else v.initial_yaw
             if raw['positions'][v.id]!=expected_pos or raw['yaws'][v.id]!=expected_yaw:raise ValueError('checkpoint dispatch pose changed')
         verified_segments=check_prefix_geometry(instance,raw)
+        if 'terminal_plan' in raw:
+            from fms.validation.fleet import verify as timing
+            plan = raw['terminal_plan']
+            check_dispatched_actions(plan, e.intervals)
+            paths = vehicle_paths(plan['trajectories'])
+            geometry = execution_geometry(instance, plan, raw['trace'], paths)
+            errors.extend(geometry['diagnostics'])
+            errors.extend(timing(instance, plan, spatial=True, perturbations=raw['config'])['violations'])
+            if geometry['valid']:
+                errors.extend(movement_objective_violations(instance, plan))
+                check_confirmed_paths(paths, raw, verified_segments)
         check_observed_poses(instance,raw['observations'],raw['pending_observations'],raw['paths']+raw['pending_segments'],raw['config'])
         check_observations(raw['observations'],raw['pending_observations'],raw['trace'],raw['timestamp'])
         check_audit(raw,instance=instance,segments=raw['paths']+raw['pending_segments'])
@@ -221,6 +233,37 @@ def check_observations(history,pending,trace,now):
     return vision
 
 
+def check_dispatched_actions(plan, intervals):
+    if plan['method'] != 'local_dispatch' or plan['status'] != 'FEASIBLE':
+        raise ValueError('controller execution requires a feasible local dispatch plan')
+    # Plan normalization only strips typed defaults; every physical interval must match.
+    physical={a['id']:a for a in intervals if a['type']!='EMPTY_MOVE'}
+    if set(physical)!={a['id'] for a in plan['actions']}:raise ValueError('plan/physical action coverage differs')
+    for a in plan['actions']:
+        if any(physical[a['id']].get(k)!=v for k,v in a.items() if k!='presence'):raise ValueError('plan rewrites physical interval '+a['id'])
+    empty={a['id']:a for a in intervals if a['type']=='EMPTY_MOVE'}
+    rows=[r for r in plan['vehicle_timeline'] if r['type']=='EMPTY_MOVE']
+    if set(empty)!={r['id'] for r in rows}:raise ValueError('empty physical route coverage differs')
+    for r in rows:
+        if any(empty[r['id']].get(k)!=r[k] for k in ['start','end','origin','destination','vehicle_id']):raise ValueError('empty move timing changed')
+
+
+def execution_geometry(instance, plan, trace, paths):
+    from fms.validation.spatial import verify as geometry, waiting_cargo_mismatches
+
+    trajectories = dict(segments=plan['trajectories'], horizon=instance.horizon,
+                        instance_hash=instance.content_hash(), code_snapshot=plan['code_snapshot'])
+    report = geometry(instance, trajectories, plan=plan)
+    if report['valid']:
+        violations = list(held_position_violations(instance, paths))
+        for segment in waiting_cargo_mismatches(plan['trajectories'], trace):
+            violations.append(dict(code='WAIT_CARGO', detail='waiting cargo differs from event state',
+                                   resource_id=segment['vehicle_id'], timestamp=segment['start']))
+        if violations:
+            report.update(valid=False, geometry_validated=False, diagnostics=violations, violations=violations)
+    return report
+
+
 def verify_execution(instance,bundle):
     diagnostics=[];temporal=None;spatial=None
     identities=dict(plan_hash=None,trace_hash=None,config_hash=None,code_snapshot=None)
@@ -228,7 +271,6 @@ def verify_execution(instance,bundle):
         _bundle_shape(bundle)
         identities=dict(plan_hash=digest(bundle['plan']),trace_hash=digest(bundle['trace']),config_hash=digest(bundle['config']),code_snapshot=bundle['trace']['code_snapshot'])
         from fms.validation.fleet import verify as timing
-        from fms.validation.spatial import verify as geometry
         plan=bundle['plan'];config=bundle['config'];trace=bundle['trace']
         _snapshot_identity(plan['code_snapshot'])
         if trace['code_snapshot']!=plan['code_snapshot']:
@@ -247,34 +289,44 @@ def verify_execution(instance,bundle):
         e=replay_prefix(instance,trace,config)
         if trace['status']!='COMPLETED' or any(p['stage']!='DONE' for p in e.state.pieces.values()) or e.state.active:raise ValueError('physical execution did not finish')
         if e.intervals!=bundle['physical_actions']:raise ValueError('physical action history differs')
-        # Plan normalization only strips typed defaults; every physical interval must match.
-        physical={a['id']:a for a in e.intervals if a['type']!='EMPTY_MOVE'}
-        if set(physical)!={a['id'] for a in plan['actions']}:raise ValueError('plan/physical action coverage differs')
-        for a in plan['actions']:
-            if any(physical[a['id']].get(k)!=v for k,v in a.items() if k!='presence'):raise ValueError('plan rewrites physical interval '+a['id'])
-        empty={a['id']:a for a in e.intervals if a['type']=='EMPTY_MOVE'}
-        rows=[r for r in plan['vehicle_timeline'] if r['type']=='EMPTY_MOVE']
-        if set(empty)!={r['id'] for r in rows}:raise ValueError('empty physical route coverage differs')
-        for r in rows:
-            if any(empty[r['id']].get(k)!=r[k] for k in ['start','end','origin','destination','vehicle_id']):raise ValueError('empty move timing changed')
+        check_dispatched_actions(plan, e.intervals)
         check_adapter_history(bundle['commands'],bundle['acknowledgements'],trace)
         check_fault_lifecycle(bundle,checkpoint=False)
         check_observations(bundle['observations'],bundle.get('pending_observations',[]),trace,e.state.timestamp)
         check_observed_poses(instance,bundle['observations'],bundle.get('pending_observations',[]),plan['trajectories'],config)
-        for cp in bundle.get('checkpoints',[]):
+        paths = vehicle_paths(plan['trajectories'])
+        checkpoints = bundle.get('checkpoints', [])
+        # An instantaneous move between coincident sites has no trajectory.
+        # Historical controllers settle it directly, including lost-ack repair.
+        physical_trips = {a['id'] for a in e.intervals if a.get('vehicle_id') and a['end'] > a['start']}
+        last_trip = max((n for n, command in enumerate(bundle['commands'], 1)
+                         if command['action_id'] in physical_trips), default=0)
+        if last_trip and not any(len(cp['commands']) >= last_trip for cp in checkpoints):
+            raise ValueError('missing checkpoint covering the final dispatched vehicle interval')
+        for cp in checkpoints:
             if cp['config']!=config:raise ValueError('checkpoint scenario differs')
             if cp['trace']['code_snapshot']!=plan['code_snapshot']:raise ValueError('checkpoint code snapshot differs')
-            report=verify_checkpoint(instance,cp)
+            report=verify_checkpoint(instance,cp,include_geometry=True)
             diagnostics.extend(report['diagnostics'])
-            prefix=cp['trace']['events']
-            if trace['events'][:len(prefix)]!=prefix:raise ValueError('checkpoint prefix rewritten')
+            if report['valid']:
+                check_confirmed_paths(paths, cp, report['verified_segments'])
+            for key in ('events', 'snapshots'):
+                prefix = cp['trace'][key]
+                if trace[key][:len(prefix)] != prefix:
+                    raise ValueError('checkpoint trace prefix rewritten: '+key)
+            for key in ('commands', 'acknowledgements', 'observations', 'retries', 'replans'):
+                prefix = cp[key]
+                if bundle[key][:len(prefix)] != prefix:
+                    raise ValueError('checkpoint history prefix rewritten: '+key)
         check_audit(bundle)
-        spatial=geometry(instance,dict(segments=plan['trajectories'],horizon=instance.horizon,instance_hash=instance.content_hash(),code_snapshot=plan['code_snapshot']),plan=plan)
+        spatial = execution_geometry(instance, plan, trace, paths)
+        if spatial['valid']:
+            diagnostics.extend(movement_objective_violations(instance, plan))
         diagnostics.extend(spatial['diagnostics'])
     except (ValueError,KeyError,TypeError,IndexError) as exc:diagnostics.append(dict(code='PERTURBATION_HISTORY',detail=str(exc)))
     valid=not diagnostics
     return dict(valid=valid,executable=valid,status='SPATIOTEMPORAL_VALIDATED' if valid else 'PERTURBATION_INVALID',
-        execution_profile='SPATIOTEMPORAL_VALIDATED' if valid else 'TEMPORAL_RELAXATION',geometry_validated=bool(spatial and spatial['valid']),
+        execution_profile='SPATIOTEMPORAL_VALIDATED' if valid else 'TEMPORAL_RELAXATION',geometry_validated=bool(valid and spatial and spatial['valid']),
         instance_hash=instance.content_hash(),**identities,
         diagnostics=diagnostics,temporal_report=temporal,spatial_report=spatial,scope='seeded software simulation; serial residual heuristic; not hardware certification')
 
@@ -323,6 +375,9 @@ def check_prefix_geometry(instance,cp):
     report=verify(instance,dict(segments=segments,horizon=instance.horizon,instance_hash=instance.content_hash(),code_snapshot=cp['trace']['code_snapshot']),
         plan=dict(instance_hash=instance.content_hash(),actions=actions,vehicle_timeline=[]),check_terminal=False)
     if not report['valid']:raise ValueError('unsafe checkpoint trajectory: '+str(report['diagnostics']))
+    violations = list(held_position_violations(instance, vehicle_paths(segments)))
+    if violations:
+        raise ValueError('unsafe retained vehicle position: '+str(violations))
     return segments
 
 

@@ -167,6 +167,12 @@ def run_cycle(supervisor,task_id,out,*,resume=False,interrupt_after_review=False
         instruction=("Read SPEC.txt and check.py. Implement helper.py correctly, run python3 -B check.py as a standalone command, and report executed only after actual success (otherwise blocked)."
             if stage==0 else "Read SPEC.txt and independently inspect helper.py. Run python3 -B check.py as a standalone command and any useful direct adversarial Python commands separately. For expected rejections, catch and assert the specified exception so correct behavior exits zero; unexpected behavior must exit nonzero. Report genuine reproducible findings with requirement_id ACCEPT-104; pass only if correct, changes for a reproduced defect, blocked for an external impediment. Do not alter files."
             if stage%2 else "Correct helper.py according to SPEC.txt and ALL these genuine prior findings. Run python3 -B check.py as a standalone command. Return verdict executed only after actual success (otherwise blocked). Prior findings: "+json.dumps(findings))
+        if stage % 2 == 0:
+            instruction += (" Previous real reviews of this fixture found three regression cases. "
+                            "An invalid status must raise ValueError even if its equality is unreliable. "
+                            "For string status/action-kind and integer tick subclasses, use the underlying "
+                            "built-in scalar values so overridden comparisons cannot change completion time. "
+                            "Keep the original SPEC semantics and independently check all relevant cases.")
         key=hashlib.sha256((str(out)+":"+str(stage)).encode()).hexdigest()[:32]
         context={"workspace":str(workspace),"prompt":instruction,"timeout":timeout,"invocation_key":key}
         result=supervisor.invoke(backend_factory(),stage_role(stage),task_id,context)

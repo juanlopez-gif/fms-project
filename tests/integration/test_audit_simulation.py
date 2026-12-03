@@ -155,3 +155,85 @@ def test_resumption_preserves_immutable_history_at_an_event_limit():
     assert limited['status'] == 'TIMEOUT'
     assert limited['checkpoint']['trace']['events'] == active['trace']['events']
     assert limited['checkpoint']['state'] == active['state']
+
+
+def _rebind_paths(bundle):
+    bundle['trace']['plan_hash'] = bundle['trajectories']['plan_hash'] = digest(bundle['plan'])
+    bundle['trajectories']['trace_hash'] = digest(bundle['trace'])
+    bundle['trajectories']['segments'] = deepcopy(bundle['plan']['trajectories'])
+
+
+def test_final_report_compares_checkpoint_paths_at_every_published_breakpoint():
+    from fms.validation.perturbations import verify_execution
+
+    raw = load_instance(PORTABLE).model_dump()
+    raw['vehicles'][0]['profile']['speed'] = 3
+    instance = Instance.model_validate(raw)
+    executed = run(instance, code_snapshot=SNAPSHOT)
+    original = executed['bundle']
+    move = next(s for s in original['plan']['trajectories'] if s['type'] == 'MOVE')
+    assert any(move in cp['paths'] for cp in original['checkpoints'])
+    for offset, executable in [(0., True), (.22, False)]:
+        bundle = deepcopy(original)
+        segments = bundle['plan']['trajectories']
+        when = (move['start'] + move['end']) / 2
+        point = [(a+b)/2 for a,b in zip(move['start_position'],move['end_position'])]
+        point[1] += offset
+        cut = segments.index(move)
+        segments[cut:cut+1] = [dict(move, end=when, end_position=point), dict(move, start=when, start_position=point)]
+        _rebind_paths(bundle)
+        report = verify_execution(instance,bundle)
+        assert report['executable'] is executable
+        terminal = deepcopy(executed['checkpoint'])
+        terminal['terminal_plan'] = bundle['plan']
+        terminal['trace']['plan_hash'] = digest(terminal['terminal_plan'])
+        terminal.pop('digest')
+        terminal['digest'] = digest(terminal)
+        assert verify_checkpoint(instance, terminal)['valid'] is executable
+        if not executable:
+            assert 'checkpoint trajectory differs' in str(report['diagnostics'])
+    missing = deepcopy(original)
+    missing['checkpoints'] = []
+    assert not verify_execution(instance, missing)['executable']
+
+
+def test_final_hold_detects_unobserved_accumulated_displacement_and_return():
+    from fms.validation.perturbations import verify_execution
+
+    instance = load_instance(PORTABLE)
+    base = run(instance, code_snapshot=SNAPSHOT)['bundle']
+    for per_tick, executable in [(0., True), (7.5e-9, False)]:
+        bundle = deepcopy(base)
+        segments = bundle['plan']['trajectories']
+        wait = segments.pop()
+        assert wait['type'] == 'WAIT' and wait['end']-wait['start'] > 32
+        def point(index):
+            x,y = wait['start_position']
+            return [x + min(index,32-index) * per_tick,y]
+        for k in range(32):
+            segments.append(dict(wait,start=wait['start']+k,end=wait['start']+k+1,
+                                 start_position=point(k),end_position=point(k+1)))
+        segments.append(dict(wait,start=wait['start']+32))
+        _rebind_paths(bundle)
+        report = verify_execution(instance,bundle)
+        assert report['executable'] is executable
+        if not executable:
+            assert any(q['code']=='TERMINAL_POSE' for q in report['diagnostics'])
+
+
+@pytest.mark.parametrize('changed,code', [('movement', 'MOVEMENT_OBJECTIVE'), ('cargo', 'WAIT_CARGO')])
+def test_final_replay_binds_trip_cost_and_waiting_custody(changed, code):
+    from fms.validation.perturbations import verify_execution
+
+    instance = load_instance(PORTABLE)
+    bundle = run(instance, code_snapshot=SNAPSHOT)['bundle']
+    if changed == 'movement':
+        bundle['plan']['movement_objective'] += 7
+    else:
+        wait = bundle['plan']['trajectories'][-1]
+        assert wait['type'] == 'WAIT' and not wait['loaded']
+        wait.update(loaded=True, job_id=instance.jobs[0].id)
+    _rebind_paths(bundle)
+    report = verify_execution(instance, bundle)
+    assert not report['executable']
+    assert any(d['code'] == code for d in report['diagnostics'])

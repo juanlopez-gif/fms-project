@@ -5,6 +5,7 @@ is checked analytically, including closed interval endpoints; no sampled-time
 collision argument is used. A geometry certificate alone is not an FMS plan
 certificate. Metres, radians and instance seconds_per_tick define the units.
 """
+from bisect import bisect_right
 from collections import defaultdict
 from heapq import heappop, heappush, merge
 import hashlib
@@ -363,6 +364,20 @@ def _check_path_kinematics(instance, groups, actions, fail, check_terminal):
                      segments[-1], site.id, segments[-1]['end'])
 
 
+def waiting_cargo_mismatches(segments, trace):
+    """Read custody from the last event state at or before each undispatched wait."""
+    states = sorted(trace.get('snapshots', []), key=lambda state: state['timestamp'])
+    ticks = [state['timestamp'] for state in states]
+    for segment in segments:
+        if segment['type'] != 'WAIT' or segment.get('action_id'):
+            continue
+        index = bisect_right(ticks, segment['start'])
+        state = states[index - 1] if index else trace.get('initial_state', {})
+        cargo = state.get('vehicles', {}).get(segment['vehicle_id'], {}).get('cargo')
+        if segment['loaded'] != (cargo is not None) or segment.get('job_id') != cargo:
+            yield segment
+
+
 def _links(instance,raw,groups,plan,trace,fail):
     actions=[]
     def digest(value):
@@ -404,12 +419,9 @@ def _links(instance,raw,groups,plan,trace,fail):
                         fail('ACTION_LINK','movement kind or cargo differs from action',s)
                     if s.get('job_id')!=a.get('job_id'):fail('CARGO_LINK','movement piece differs from action',s)
             elif s['type']!='WAIT':fail('ACTION_LINK','non-wait segment has no action link',s)
-            elif trace is not None:
-                snapshots=[x for x in trace.get('snapshots',[]) if x['timestamp']<=s['start']]
-                state=snapshots[-1] if snapshots else trace.get('initial_state',{})
-                cargo=state.get('vehicles',{}).get(s['vehicle_id'],{}).get('cargo')
-                if s['loaded']!=(cargo is not None) or s.get('job_id')!=cargo:
-                    fail('WAIT_CARGO','waiting cargo differs from event state',s)
+    if trace is not None:
+        for segment in waiting_cargo_mismatches((s for path in groups.values() for s in path), trace):
+            fail('WAIT_CARGO', 'waiting cargo differs from event state', segment)
     for a in actions:
         if a['type'] not in moving|services:continue
         ss=sorted(associated[a['id']],key=lambda s:s['start'])

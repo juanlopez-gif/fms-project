@@ -69,6 +69,14 @@ def _stationary_pose_violations(instance, segments, intervals):
     return violations
 
 
+def movement_objective_violations(instance, plan):
+    motion = sum(s['end'] - s['start'] for s in plan['trajectories']
+                 if s['type'] in {'MOVE', 'EMPTY_MOVE', 'TURN'})
+    if abs(motion - plan['movement_objective']) > TOL:
+        yield dict(code='MOVEMENT_OBJECTIVE', detail=f"actual movement/turn ticks {motion} differ from reported {plan['movement_objective']}; WAIT and SERVICE excluded",
+                   action_id='plan', resource_id='objective', timestamp=instance.horizon)
+
+
 def verify(instance,plan,trajectories=None,*,trace=None):
     plan=raw(plan)
     if not isinstance(plan,dict):
@@ -90,7 +98,5 @@ def verify(instance,plan,trajectories=None,*,trace=None):
             geometric.update(valid=False,geometry_validated=False,diagnostics=combined,violations=combined)
     diagnostics.extend(geometric['diagnostics'])
     if geometric['valid']:
-        motion=sum(s['end']-s['start'] for s in trajectories['segments'] if s['type'] in {'MOVE','EMPTY_MOVE','TURN'})
-        if abs(motion-plan['movement_objective'])>1e-8:
-            diagnostics.append(dict(code='MOVEMENT_OBJECTIVE',detail=f'actual movement/turn ticks {motion} differ from reported {plan["movement_objective"]}; WAIT and SERVICE excluded',action_id='plan',resource_id='objective',timestamp=instance.horizon))
+        diagnostics.extend(movement_objective_violations(instance, plan))
     return dict(valid=not diagnostics,executable=False,scope='FLEET_SPATIAL',geometry_validated=geometric['valid'],diagnostics=diagnostics,violations=diagnostics,temporal_report=temporal,spatial_report=geometric)
