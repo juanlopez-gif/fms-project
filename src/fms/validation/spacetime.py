@@ -9,7 +9,7 @@ import hashlib
 import json
 from math import dist
 from fms.validation.fleet import verify as verify_timing
-from fms.validation.spatial import TOL, _interpolate_angle, _position, verify as verify_geometry
+from fms.validation.spatial import TOL, _angle_delta, _interpolate_angle, _position, verify as verify_geometry
 
 
 def raw(value):
@@ -54,7 +54,7 @@ def _stationary_pose_violations(instance, segments, intervals):
             for tick in (lo, hi):
                 fraction = (tick-segment['start'])/(segment['end']-segment['start'])
                 heading = _interpolate_angle(segment['start_yaw'],segment['end_yaw'],fraction)
-                if dist(_position(segment,tick),position) > TOL or heading != yaw:
+                if dist(_position(segment,tick),position) > TOL or abs(_angle_delta(heading,yaw)) > TOL:
                     violations.append(dict(
                         code='TERMINAL_POSE' if unload is not None else 'IDLE_POSE',
                         detail='continuous hold departs from the last unload pose' if unload is not None
@@ -82,10 +82,12 @@ def verify(instance,plan,trajectories=None,*,trace=None):
     if trajectories.get('segments')!=plan.get('trajectories'):
         diagnostics.append(dict(code='TRAJECTORY_LINK',detail='provided trajectories differ from exported plan',action_id='plan',resource_id='trajectories',timestamp=0))
     geometric=verify_geometry(instance,trajectories,plan=plan,trace=trace)
-    if geometric['valid']:
+    kinematic_diagnostics = {'HEADING_HISTORY', 'SERVICE_HEADING_HISTORY', 'PARKING_HEADING_HISTORY', 'TURN_DURATION'}
+    if geometric['valid'] or all(d['code'] in kinematic_diagnostics for d in geometric['diagnostics']):
         holds=_stationary_pose_violations(instance,trajectories['segments'],temporal['stationary_intervals'])
         if holds:
-            geometric.update(valid=False,geometry_validated=False,diagnostics=holds,violations=holds)
+            combined = geometric['diagnostics'] + holds
+            geometric.update(valid=False,geometry_validated=False,diagnostics=combined,violations=combined)
     diagnostics.extend(geometric['diagnostics'])
     if geometric['valid']:
         motion=sum(s['end']-s['start'] for s in trajectories['segments'] if s['type'] in {'MOVE','EMPTY_MOVE','TURN'})

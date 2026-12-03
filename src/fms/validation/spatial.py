@@ -10,8 +10,9 @@ from heapq import heappop, heappush, merge
 import hashlib
 import json
 from math import atan2, cos, dist, hypot, isfinite, pi, sin
+from fractions import Fraction
 
-from fms.validation.yaw import interpolate_heading as _interpolate_angle, shortest_signed_arc, within_yaw_tolerance
+from fms.validation.yaw import shortest_signed_arc, within_yaw_tolerance
 
 TOL = 1e-8
 
@@ -27,6 +28,16 @@ def _angle(x):
 def _angle_delta(target, origin):
     """Signed short arc between two finite absolute headings."""
     return shortest_signed_arc(origin, target)
+
+
+def _interpolate_angle(origin, target, fraction):
+    """Interpolate on the short arc without adding to a huge raw angle."""
+    start, end = _angle(origin), _angle(target)
+    if fraction == 0:
+        return start
+    if fraction == 1:
+        return end
+    return _angle(start + fraction * shortest_signed_arc(origin, target))
 
 
 def _point_segment(p, a, b):
@@ -209,7 +220,7 @@ def verify(instance, trajectories, *, plan=None, trace=None, check_terminal=True
             fail('COVERAGE','vehicle absent from common horizon',resource=vid);continue
         if abs(ss[0]['start'])>TOL or abs(ss[-1]['end']-horizon)>TOL:
             fail('COVERAGE','vehicle must cover entire common horizon',ss[0])
-        if dist(ss[0]['start_position'],vehicle.initial_position)>TOL or ss[0]['start_yaw'] != getattr(vehicle,'initial_yaw',0):
+        if dist(ss[0]['start_position'],vehicle.initial_position)>TOL or abs(_angle_delta(ss[0]['start_yaw'],getattr(vehicle,'initial_yaw',0)))>TOL:
             fail('INITIAL_POSE','initial trajectory pose differs from vehicle',ss[0])
         radius=vehicle.profile.radius+vehicle.profile.margin
         if vehicle.profile.motion=='differential' and vehicle.profile.turn_seconds<=0:
@@ -223,11 +234,10 @@ def verify(instance, trajectories, *, plan=None, trace=None, check_terminal=True
         for s in ss:
             a,b=s['start_position'],s['end_position'];duration=(s['end']-s['start'])*unit
             displacement=dist(a,b); rotation=abs(_angle_delta(s['end_yaw'],s['start_yaw']))
-            changed_yaw = s['start_yaw'] != s['end_yaw']
-            if previous and (abs(s['start']-previous['end'])>TOL or dist(a,previous['end_position'])>TOL or s['start_yaw'] != previous['end_yaw']):
+            if previous and (abs(s['start']-previous['end'])>TOL or dist(a,previous['end_position'])>TOL or abs(_angle_delta(s['start_yaw'],previous['end_yaw']))>TOL):
                 fail('CONTINUITY','gap, overlap or discontinuous pose',s)
             previous=s
-            if s['start']*unit<vehicle.availability-TOL and (s['type']!='WAIT' or dist(a,vehicle.initial_position)>TOL or displacement>TOL or changed_yaw):
+            if s['start']*unit<vehicle.availability-TOL and (s['type']!='WAIT' or dist(a,vehicle.initial_position)>TOL or displacement>TOL or rotation>TOL):
                 fail('AVAILABILITY','vehicle moves or serves before availability',s)
             if s['type'] in {'WAIT','TURN','SERVICE'} and displacement>TOL:
                 fail('STATIONARY','wait, turn and service cannot translate',s)
@@ -235,13 +245,13 @@ def verify(instance, trajectories, *, plan=None, trace=None, check_terminal=True
                 allowed=[vehicle.initial_position]+[d.position for d in instance.docks]+[p.position for p in instance.parking_slots]
                 if not any(dist(a,p)<=TOL for p in allowed):
                     fail('WAIT_PERMISSION','waiting disabled except at exact service, parking or initial endpoints',s)
-            if s['type'] in {'WAIT','SERVICE','MOVE','EMPTY_MOVE'} and changed_yaw:
+            if s['type'] in {'WAIT','SERVICE','MOVE','EMPTY_MOVE'} and rotation>TOL:
                 fail('YAW','rotation requires explicit TURN segment',s)
             if displacement>vehicle.profile.speed*duration+TOL:
                 fail('SPEED','translation exceeds profile speed',s)
             if s['type']=='MOVE' and not s['loaded'] or s['type']=='EMPTY_MOVE' and s['loaded']:
                 fail('LOAD','movement type and load disagree',s)
-            if changed_yaw and vehicle.profile.turn_seconds<=0:
+            if rotation>TOL and vehicle.profile.turn_seconds<=0:
                 fail('ANGULAR_SPEED','nonzero rotation requires positive declared turn duration',s)
             elif rotation*vehicle.profile.turn_seconds/(pi/2)>duration+TOL:
                 fail('ANGULAR_SPEED','turn exceeds profile angular speed',s)
@@ -281,12 +291,76 @@ def verify(instance, trajectories, *, plan=None, trace=None, check_terminal=True
                 separation,t=_closest(a,b,lo,hi)
                 if separation<=threshold+clearance_tolerance:
                     fail('VEHICLE_COLLISION','continuous swept disks intersect',a,vb,t,separation=separation,other_action_id=b.get('action_id'))
-    if plan is not None or trace is not None:
+    actions = {}
+    linked = plan is not None or trace is not None
+    if linked:
         try:
-            _links(instance,raw,groups,_raw(plan),_raw(trace),fail)
+            actions = _links(instance,raw,groups,_raw(plan),_raw(trace),fail)
         except (KeyError,TypeError,ValueError,StopIteration) as exc:
             fail('LINK_FORMAT',f'malformed plan/trace link: {exc}')
+    if not diagnostics and (linked or check_terminal):
+        _check_path_kinematics(instance, groups, actions, fail, check_terminal)
     return result()
+
+
+def _check_path_kinematics(instance, groups, actions, fail, check_terminal):
+    """Bound turn duration and track orientation from the last explicit turn.
+
+    Rounded segment endpoints can express an equivalent wrapped angle. They are
+    observations of the carried heading and cannot reset it before a service.
+    """
+    docks = {dock.id: dock for dock in instance.docks}
+    service_docks = {}
+    for action in actions.values():
+        if action.get('type') in ('C_source', 'C', 'D', 'D_sink'):
+            refs = [r['id'] for r in action.get('resources', []) if r['kind'] == 'dock']
+            if len(refs) == 1 and refs[0] in docks:
+                service_docks[action['id']] = docks[refs[0]]
+    vehicles = {vehicle.id: vehicle for vehicle in instance.vehicles}
+    parking = {site.id: site for site in instance.parking_slots}
+    for vehicle_id, segments in groups.items():
+        vehicle = vehicles[vehicle_id]
+        heading = vehicle.initial_yaw
+        tolerance = TOL
+        seconds_per_tick = Fraction(str(instance.time_unit.seconds_per_tick))
+        for segment in segments:
+            if segment['type'] == 'TURN' and vehicle.profile.turn_seconds > 0:
+                if not within_yaw_tolerance(segment['start_yaw'], heading, tolerance):
+                    fail('HEADING_HISTORY', 'turn starts away from the last established heading', segment)
+                arc = abs(shortest_signed_arc(heading, segment['end_yaw']))
+                required = Fraction(str(arc)) * Fraction(str(vehicle.profile.turn_seconds))
+                available = ((Fraction(str(segment['end'])) - Fraction(str(segment['start'])))
+                             * seconds_per_tick * Fraction(str(pi / 2)))
+                if required > available:
+                    fail('TURN_DURATION', 'declared turn needs more time at the physical rate', segment)
+                heading = segment['end_yaw']
+                tolerance = TOL
+                continue
+            dock = service_docks.get(segment.get('action_id'))
+            if segment['type'] == 'SERVICE' and getattr(dock, 'yaw', None) is not None:
+                dock_tolerance = getattr(dock, 'yaw_tolerance', TOL)
+                raw_service_valid = all(within_yaw_tolerance(segment[key], dock.yaw, dock_tolerance)
+                                        for key in ('start_yaw', 'end_yaw'))
+                if not raw_service_valid:
+                    continue  # The service check reports the offending dock and exact endpoint below.
+                if not within_yaw_tolerance(heading, dock.yaw, dock_tolerance):
+                    fail('SERVICE_HEADING_HISTORY', 'last explicit turn or initial heading cannot serve this dock',
+                         segment, dock.id)
+                if dock_tolerance == 0:
+                    tolerance = 0
+            for endpoint in ('start', 'end'):
+                if not within_yaw_tolerance(segment[endpoint + '_yaw'], heading, tolerance):
+                    fail('HEADING_HISTORY', 'heading changed without a physical turn',
+                         segment, timestamp=segment[endpoint])
+                    break
+        if check_terminal and vehicle.terminal_parking_id and segments and any(s.get('action_id') for s in segments):
+            site = parking[vehicle.terminal_parking_id]
+            park_tol = getattr(site, 'yaw_tolerance', TOL)
+            if (getattr(site, 'yaw', None) is not None
+                    and within_yaw_tolerance(segments[-1]['end_yaw'], site.yaw, park_tol)
+                    and not within_yaw_tolerance(heading, site.yaw, park_tol)):
+                fail('PARKING_HEADING_HISTORY', 'last explicit turn or initial heading cannot serve parking',
+                     segments[-1], site.id, segments[-1]['end'])
 
 
 def _links(instance,raw,groups,plan,trace,fail):
@@ -366,3 +440,4 @@ def _links(instance,raw,groups,plan,trace,fail):
         elif a['type']=='EMPTY_MOVE':
             if dist(ss[0]['start_position'],pose(a['origin'],a['vehicle_id']))>TOL or dist(ss[-1]['end_position'],pose(a['destination'],a['vehicle_id']))>TOL:
                 fail('MOVE_ENDPOINT','empty route differs from physical origin/destination',ss[0])
+    return by_id

@@ -372,19 +372,50 @@ def test_replay_requires_exact_heading_without_an_explicit_turn(change):
     segments = plan['trajectories']
     if change == 'initial':
         raw['vehicles'][0]['initial_yaw'] += 5e-9
-        expected = 'INITIAL_POSE'
+        expected = 'SERVICE_HEADING_HISTORY'
     elif change == 'discontinuity':
         segments[-1].update(start_yaw=0.100000005, end_yaw=0.100000005)
-        expected = 'CONTINUITY'
+        expected = 'HEADING_HISTORY'
     else:
         for dock in raw['docks']:
             dock['yaw'] = None
         for index, segment in enumerate(segments):
             segment.update(start_yaw=0.1 + index * 4.5e-9, end_yaw=0.1 + (index + 1) * 4.5e-9)
         assert segments[-1]['end_yaw'] - segments[0]['start_yaw'] > 1e-8
-        expected = 'ANGULAR_SPEED'
+        expected = 'HEADING_HISTORY'
     instance = Instance.model_validate(raw)
     plan['instance_hash'] = instance.content_hash()
     report = verify_bundle(instance, plan)['report']
     assert not report['executable'] and report['status'] == 'SPATIAL_INVALID'
     assert expected in {issue['code'] for issue in report['diagnostics']}
+
+
+@pytest.mark.parametrize(('unit', 'physical_turn', 'minimum_ticks'), [(1., 1.000000005, 2), (1e-9, 3e-9, 3)])
+def test_replay_obeys_physical_quarter_turn_time_at_the_integer_boundary(unit, physical_turn, minimum_ticks):
+    raw = load_instance(TINY).model_dump()
+    raw['time_unit']['seconds_per_tick'] = unit
+    for arm in raw['arms']:
+        arm['service_duration'] *= unit
+    for job in raw['jobs']:
+        for operation in job['operations']:
+            for alternative in operation['alternatives']:
+                alternative['duration'] *= unit
+    profile = raw['vehicles'][0]['profile']
+    profile['turn_seconds'] = unit
+    profile['speed'] = 1. if unit == 1 else 1e9
+    for dock in raw['docks']:
+        dock.update(yaw=0 if dock['id'] == 'source_dock' else math.pi / 2, yaw_tolerance=0)
+    nominal = Instance.model_validate(raw)
+    plan = solve(nominal, root=ROOT).model_dump()
+    assert verify_bundle(nominal, plan)['report']['executable']
+    assert any(s['type'] == 'TURN' and s['end'] - s['start'] == 1 for s in plan['trajectories'])
+    profile['turn_seconds'] = physical_turn
+    slower = Instance.model_validate(raw)
+    plan['instance_hash'] = slower.content_hash()
+    report = verify_bundle(slower, plan)['report']
+    assert not report['executable'] and any(d['code'] == 'TURN_DURATION' for d in report['diagnostics'])
+    repaired = solve(slower, root=ROOT)
+    assert repaired.status == 'OPTIMAL'
+    turns = [s for s in repaired.trajectories if s.type == 'TURN']
+    assert turns and all(s.end - s.start >= minimum_ticks for s in turns)
+    assert verify_bundle(slower, repaired)['report']['executable']
