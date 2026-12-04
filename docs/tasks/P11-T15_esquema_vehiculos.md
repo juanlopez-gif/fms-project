@@ -50,5 +50,5 @@ BB_RESULT PASS
 
 ## Estado de P-12
 
-Corregido en la rama (pendiente de verificación). Residual: las tres comprobaciones con semántica de flota
+Corregido y verificado en la rama (PASS ciclo 1, commit a3edef8). Residual: las tres comprobaciones con semántica de flota
 siguen condicionadas a `fleet_transport` por diseño; el Documentador decide su registro en `docs/BACKLOG.md`.
