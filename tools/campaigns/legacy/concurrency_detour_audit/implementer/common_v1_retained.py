@@ -1,0 +1,23 @@
+import json,hashlib,os,time,sys,subprocess,signal
+from pathlib import Path
+ROOT=Path('/home/isecapstone/fms_project');BASE=ROOT/'artifacts/concurrency_detour_audit/implementer';AUDIT=BASE.parent
+PYTHON=ROOT/'.venv-p10-final3/bin/python'
+SNAPSHOT='c9bc137477b1fde423fe1576e2322d30016346e069847ec11a5e83055c918d78'
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def dump(p,x):
+ p=Path(p);p.parent.mkdir(parents=True,exist_ok=True);p.write_text(json.dumps(x,indent=2,allow_nan=False)+'\n')
+def read(p):return json.loads(Path(p).read_text())
+def run(name,args,timeout=600):
+ from fms.orchestration.solver_budget import summary
+ out=BASE/'receipts'/name;out.mkdir(parents=True,exist_ok=False)
+ check=read(AUDIT/'checkpoint.json');assert time.time()<check['started_at']+check['budget']['max_wall_time']
+ env=dict(os.environ);env.pop('PYTHONPATH',None);env['FMS_SOLVER_LEDGERS']=json.dumps([str(AUDIT/'solver_budget.json')]);env['PYTHONUNBUFFERED']='1'
+ argv=[str(PYTHON)]+list(map(str,args));before=summary(AUDIT/'solver_budget.json')
+ rec=dict(name=name,argv=argv,cwd=str(ROOT),environment={'FMS_SOLVER_LEDGERS':env['FMS_SOLVER_LEDGERS'],'PYTHONPATH':'removed'},snapshot=SNAPSHOT,started_at=time.time(),timeout=timeout,input_files={str(p):sha(p) for p in args if Path(str(p)).is_file()},solver_before=before)
+ dump(out/'receipt.json',dict(rec,status='running'))
+ with (out/'stdout.txt').open('w') as stdout,(out/'stderr.txt').open('w') as stderr:
+  p=subprocess.Popen(argv,cwd=ROOT,env=env,stdout=stdout,stderr=stderr,start_new_session=True)
+  try:code=p.wait(timeout=timeout);status='finished'
+  except subprocess.TimeoutExpired:os.killpg(p.pid,signal.SIGTERM);p.wait(timeout=10);code=p.returncode;status='wall_timeout'
+ rec.update(status=status,exit_code=code,wall_seconds=time.time()-rec['started_at'],solver_after=summary(AUDIT/'solver_budget.json'),stdout_sha=sha(out/'stdout.txt'),stderr_sha=sha(out/'stderr.txt'))
+ dump(out/'receipt.json',rec);print(json.dumps(dict(name=name,status=status,exit_code=code,wall_seconds=rec['wall_seconds'])),flush=True);return rec
