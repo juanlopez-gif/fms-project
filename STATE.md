@@ -7,12 +7,12 @@ Resumen corto del estado del proyecto. La fuente de verdad del avance de tareas 
 
 **P12 — Planificador canónico** (`docs/phases/P12_SCHEDULER_CANONICO.md`). La fase activa la determina el
 controlador: es la primera cuya tarea de cierre (`PXX-GATE`) no está DONE. P11 está cerrada (P11-GATE DONE,
-informe `docs/tasks/P11-GATE_verificacion.md`). P12-T00 está aplazada por el usuario (2026-12-04).
+informe `docs/tasks/P11-GATE_verificacion.md`). P12-T00 (retirada de la raíz heredada) está verificada PASS y pendiente de integración (2026-12-04).
 
 ## Repositorio
 
 - Repo canónico `~/fms_project`, rama `main` (el antiguo `~/fms_canonical` se renombró en P11-S6; la
-  raíz heredada quedó en `~/fms_project_legacy_2026-12-02`).
+  raíz heredada quedó en `~/fms_project_legacy_2026-12-02` y fue retirada en P12-T00; ya no existe).
 - `main` parte de `c56bc8b` (versión desplegada; decisión `docs/decisions/D-01-version-canonica.md`).
   Último merge integrado al redactar este fichero: `c950f9b` (Merge P11-S6).
 - Remoto privado `origin` (`AGENTS.md` §5) con `main`, `candidate/audit-2026-12-02` y 7 etiquetas:
@@ -127,9 +127,19 @@ informe `docs/tasks/P11-GATE_verificacion.md`). P12-T00 está aplazada por el us
   4 ficheros, net LOC 210/220, 0 desvío de alcance. INV-011 e INV-012 PASS. Resultado científico:
   NOT_APPLICABLE. P-25 VERIFIED_FIXED y hallazgos P12-T06-NF1…NF4 en `docs/BACKLOG.md`.
 
+- **P12-T00** (CLEANUP, CRITICAL; retirada de la raíz heredada): verificada PASS (ciclo 1, commit verificado
+  `441b075` en `task/P12-T00-retirar-legacy`); **pendiente de integración**. Se borró
+  `~/fms_project_legacy_2026-12-02` (2 276 066 B, 267 ficheros) con
+  `rm -r --one-file-system -- /home/isecapstone/fms_project_legacy_2026-12-02` tras T00-pre y repetición de
+  oráculo (`ORACLE PASS`, files=267 problems=0) y `NOPROC PASS`; salvage y archive `VERIFIED` en el NAS
+  (antes y después). AC1–AC8 PASS ejecutados por el Verificador; suite completa 1381 passed; 1 fichero de
+  docs (`docs/tasks/P12-T00_retirar_legacy.md`, +80), 0 desvío de alcance. Limitación: la preservación fichero
+  a fichero descansa en las ejecuciones previas al borrado del oráculo fijado por hash. Resultado científico:
+  NOT_APPLICABLE. Hallazgos nuevos P12-T00-NF1 y NF2 en `docs/BACKLOG.md`.
+
 ## Siguiente
 
-- Integrar P12-T04, P12-T05 y P12-T06.
+- Integrar P12-T00, P12-T04, P12-T05 y P12-T06.
 
 Hallazgos abiertos: `docs/BACKLOG.md`. Plan de fases: `ROADMAP.md`. Cambios integrados: `CHANGELOG.md`.
 
