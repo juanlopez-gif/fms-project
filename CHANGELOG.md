@@ -5,6 +5,13 @@ integrado no aparece aquí. Detalle de cada tarea: `docs/BACKLOG.md` y `git log 
 
 ## P12 — Planificador canónico
 
+- **P12-T09** — (pendiente de integración, commit verificado `c26c690`): `test_required_demo_pipeline` reescrito como test
+  de aceptación de las demos con el método de D-02 (parametrizado cell/expanded; `fms solve` sin `--profile` dos
+  veces): método `operational_portfolio_search`, ejecutable y traza COMPLETED, `verify` 0, makespan ≤ umbral de D-02
+  (leído del JSON), cota del certificado > 0, pares PROCESS solapados entre trabajos distintos > 0 y `plan_hash`
+  idéntico. La línea base serial se conserva íntegra en `test_baseline_decomposed_pipeline`. Oráculo RESULT PASS
+  (mata los mutantes de perfil y de umbrales); cell 144 (cota 42, 7 solapes), expanded 277 (cota 50, 29 solapes);
+  suite 1401 passed; informe `docs/tasks/P12-T09_test_demos.md`.
 - **P12-T08** — (pendiente de integración, commit verificado `b42c7bb`): perfil por defecto de las demos = método de
   producción de D-02 (P-05): `default_solver_profile` de `instances/demo/cell.yaml` y `expanded.yaml` pasa de
   `spatial-decomposed` a `spatial-portfolio` (estrategia por defecto del CLI `portfolio`); solo cambia esa línea
