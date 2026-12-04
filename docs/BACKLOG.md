@@ -2,6 +2,8 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P11-S2: verificada PASS (ciclo 1, commit 88d2a41; 7/7 comprobaciones). Los 68 hallazgos semilla permanecen DISCOVERED (P-08 WONTFIX; P-24, P-29 y AI-01..AI-31 corregidos en la candidata 851f0d1, no integrada); P11-S1b-NF1 DECIDED hasta su ejecución en S3. P11-S2-NF1/NF2 confirmados como plausibles por el verificador.
+
 | ID | Estado | Severidad | Hallazgo | Acción propuesta |
 |---|---|---|---|---|
 | P11-S1b-NF1 | DECIDED | HIGH | El canónico y el remoto solo publican `main`, la candidata y 7 tags. 14 puntas de rama de M no tienen ref en `~/fms_canonical` (solo objetos colgantes, que `git gc --prune` eliminaría): `auditoria-dic02/{physical,release,runtime,science,sim,super}`, `mission-bounds`, `mission-engine`, `mission-next`, `mission-scale`, `mission-tiny`, `optimization-bounds`, `optimization-collision-cache`. Otras 4 (`mission-certification`, `parallel-bounds`, `parallel-layout`, `parallel-perf`) solo tienen ref local sin publicar. Íntegras en M/P, bundles y copia NAS verificada. | Decidido en `docs/decisions/D-01-version-canonica.md` §2 (29 ramas: publicar / bundle-only / ya-publicada, ninguna se borra); ejecución (publicación legacy/*) en S3, antes de S6. Pasa a VERIFIED_FIXED/CLOSED tras ejecutarse y verificarse. |
