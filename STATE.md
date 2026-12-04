@@ -6,30 +6,47 @@ Resumen corto del estado del proyecto. La fuente de verdad del avance de tareas 
 ## Fase activa
 
 **P11 — Saneamiento** (`docs/phases/P11_SANEAMIENTO.md`). La fase activa la determina el controlador:
-es la primera cuya tarea de cierre (`PXX-GATE`) no está DONE. Etapa en curso: S3 REORDENAR.
+es la primera cuya tarea de cierre (`PXX-GATE`) no está DONE. Todas las tareas de P11 están DONE; la
+puerta **P11-GATE** (S7 VERIFICAR, T21) está en verificación. Informe: `docs/tasks/P11-GATE_verificacion.md`.
 
 ## Repositorio
 
-- Repo canónico `~/fms_canonical` (pasa a `~/fms_project` en P11-S6), tronco `main`.
+- Repo canónico `~/fms_project`, rama `main` (el antiguo `~/fms_canonical` se renombró en P11-S6; la
+  raíz heredada quedó en `~/fms_project_legacy_2026-12-02`).
 - `main` parte de `c56bc8b` (versión desplegada; decisión `docs/decisions/D-01-version-canonica.md`).
-  Último merge integrado al redactar este fichero: `8e089be` (Merge P11-T11b2).
+  Último merge integrado al redactar este fichero: `c950f9b` (Merge P11-S6).
 - Remoto privado `origin` (`AGENTS.md` §5) con `main`, `candidate/audit-2026-12-02` y 7 etiquetas:
   `p10-accepted` (`ff8f5dd`), `post-p10/parallel` (`686128f`), `post-p10/missions` (`65d60f2`),
   `post-p10/alvik` (`7de81a9`), `post-p10/portfolio` (`b5b8944`), `deployed-2026-12-02` (`c56bc8b`),
-  `candidate-corregida11` (`851f0d1`).
-- Ramas `legacy/*` decididas en D-01 §2: 17 publicadas en origin por P11-T11f (verificada PASS, commit `8db58d7`; pendiente de integrar en `main`). Detalle: `docs/tasks/P11-T11f_legacy_refs.md`.
+  `candidate-corregida11` (`851f0d1`); además 17 ramas `legacy/*` (D-01 §2, publicadas por P11-T11f;
+  detalle en `docs/tasks/P11-T11f_legacy_refs.md`).
+- CI: workflow `tests` de GitHub Actions (P11-T16).
 
 ## Tareas de P11 integradas en main (DONE)
 
 | Tarea | Etapa | Qué dejó |
 |---|---|---|
-| P11-S1b | S1 SALVAR | Salvaguarda, repo canónico, remoto privado y etiquetas (equivale a P11-S1 por instrucción del usuario) |
-| P11-S2 | S2 CLASIFICAR | Inventario de `~/fms_project`, decisión D-01 y semilla de hallazgos en `docs/BACKLOG.md` |
-| P11-T11e | S3 | Entorno único `~/fms_venv` (Python 3.12.3, pines de `requirements.lock`, fms instalado); sin cambios de ficheros del repo salvo el estado en `docs/BACKLOG.md` |
+| P11-S1b | S1 SALVAR | Salvaguarda, repo canónico, remoto privado y etiquetas (equivale a P11-S1) |
+| P11-S2 | S2 CLASIFICAR | Inventario, decisión D-01 y semilla de hallazgos en `docs/BACKLOG.md` |
+| P11-T11e | S3 | Entorno único `~/fms_venv` (Python 3.12.3, pines de `requirements.lock`) |
 | P11-T11a2 | S3 | Layout: `.gitignore`, `results/`, `tools/`, `prompts` → `docs/legacy/prompts` |
 | P11-T11b2 | S3 | Conductores de campaña post-P10 sin modificar en `tools/campaigns/legacy/` |
+| P11-T11c | S3 | Documentos del repo canónico (reglas, fases, auditoría, estado, arquitectura) |
+| P11-T11d | S3 | `orchestration/` y `fms status|orchestrate|acceptance` congelados como LEGACY-FROZEN |
+| P11-T11f | S3 | 17 ramas `legacy/*` publicadas en origin |
+| P11-T12 | S4 CORREGIR | Verificación de la candidata `851f0d1`: veredicto FAIL |
+| P11-FLAKY1 | S4 | Test intermitente del guard corregido con 4 tests deterministas |
+| P11-T12a | S4 | Plan de integración por grupos de `851f0d1` (G1 integrable; G2/G3 no) |
+| P11-T12b4 | S4 | G1 reverificado e integrado; presupuesto medido frente a `main` |
+| P11-T13 | S4 | Libro de solver solo por opt-in; agotamiento con salida 6 (P-03) |
+| P11-T14 | S4 | `fms status` de solo lectura (P-02) |
+| P11-T15 | S4 | Comprobación de clases de carga duplicadas fuera de `fleet_transport` (P-12) |
+| P11-T16 | S4 | CI acotada en GitHub Actions y ruff F limpio |
+| P11-S5 | S5 ARCHIVAR | Archivo histórico `~/fms_archive/2026-12-02` (NAS VERIFIED) |
+| P11-S5b | S5 | Suplemento `~/fms_archive/2026-12-02-supplement` (NAS VERIFIED) |
+| P11-S6 | S6 ELIMINAR | Borrado por lotes según `DELETE_PLAN.tsv` y renombrado a `~/fms_project` |
 
-En curso: **P11-T11c** (este conjunto de documentos; aún no integrado).
+En verificación: **P11-GATE** (S7 VERIFICAR, T21: clon limpio del remoto en venv nuevo).
 
 ## Tareas abortadas y su rediseño
 
@@ -38,18 +55,24 @@ En curso: **P11-T11c** (este conjunto de documentos; aún no integrado).
 | P11-S1 | P11-S1b | DONE |
 | P11-T11a | P11-T11a2 | DONE |
 | P11-T11b | P11-T11b2 | DONE |
+| P11-T12b, P11-T12b2, P11-T12b3 | P11-T12b4 | DONE |
 
-## Pendiente en P11
+## Resultados clave
 
-- S3: `P11-T11d` (congelar `orchestration/` y `fms status|orchestrate|acceptance` como LEGACY-FROZEN).
-- S4 CORREGIR: `P11-T12` (oráculo; decide si entra la candidata `851f0d1`), `P11-T13`, `P11-T14`,
-  `P11-T15`, `P11-T16`.
-- S5 ARCHIVAR: `P11-S5`. S6 ELIMINAR: `P11-S6`. S7 VERIFICAR: `P11-GATE`.
+- P11-T12: la candidata `851f0d1` no pasa (FAIL) → D-01 §1.3: `main` sigue en `c56bc8b` y solo se
+  integra por grupos; el grupo G1 lo integró P11-T12b4.
+- Línea base de demos (`results/p11_t12/demo_baseline.json`, OR-Tools 9.15.6755): `cell` makespan 483,
+  `expanded` makespan 1163, ambos FEASIBLE y ejecutables.
+
+## Siguiente
+
+- Cerrar P11-GATE (verificación, documentación, integración y publicación).
+- P12: la primera tarea, `P12-T00`, retira `~/fms_project_legacy_2026-12-02`.
 
 Hallazgos abiertos: `docs/BACKLOG.md`. Plan de fases: `ROADMAP.md`. Cambios integrados: `CHANGELOG.md`.
 
 ## Regla de seguridad
 
 No ejecutar `fms`, `python -m fms.cli` ni `pytest` en un directorio que contenga
-`state/project_state.json` (la raíz heredada `~/fms_project` antes de P11-S6). Probar en un clon o
+`state/project_state.json` (como la raíz heredada `~/fms_project` antes de P11-S6). Probar en un clon o
 worktree temporal sin `state/`, con `~/fms_venv/bin/python`.
