@@ -17,7 +17,7 @@ es la primera cuya tarea de cierre (`PXX-GATE`) no está DONE. Etapa en curso: S
   `p10-accepted` (`ff8f5dd`), `post-p10/parallel` (`686128f`), `post-p10/missions` (`65d60f2`),
   `post-p10/alvik` (`7de81a9`), `post-p10/portfolio` (`b5b8944`), `deployed-2026-12-02` (`c56bc8b`),
   `candidate-corregida11` (`851f0d1`).
-- Ramas `legacy/*` decididas en D-01 §2: aún no publicadas en el remoto.
+- Ramas `legacy/*` decididas en D-01 §2: 17 publicadas en origin por P11-T11f (verificada PASS, commit `8db58d7`; pendiente de integrar en `main`). Detalle: `docs/tasks/P11-T11f_legacy_refs.md`.
 
 ## Tareas de P11 integradas en main (DONE)
 
