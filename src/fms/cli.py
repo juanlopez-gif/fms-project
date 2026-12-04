@@ -38,7 +38,17 @@ def _config_file(path, label):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="fms")
+    from fms.orchestration.solver_budget import denial_tracker
+    with denial_tracker() as denied:
+        code = _main(argv)
+        if denied():
+            print("SOLVER_BUDGET_EXHAUSTED: a CP-SAT call was denied by an exhausted solver ledger; results are not search outcomes", file=sys.stderr)
+            return 6
+    return code
+
+
+def _main(argv=None):
+    parser = argparse.ArgumentParser(prog="fms", epilog="exit codes: 0 ok; 2 error; 3/4/5 command-specific; 6 solver budget exhausted (SOLVER_BUDGET_EXHAUSTED)")
     parser.add_argument("--root", type=Path, default=Path.cwd())
     commands = parser.add_subparsers(dest="command", required=True)
     validate = commands.add_parser("validate-instance")

@@ -509,6 +509,7 @@ def test_remnant_witness_cannot_initialize_new_empty_state(tmp_path,monkeypatch)
     with pytest.raises(ValueError,match="no recoverable"):
         s.initialize()
     monkeypatch.delenv(ledger.ENV,raising=False)
+    monkeypatch.setenv('FMS_SOLVER_LEDGER_AUTODETECT','1')
     with pytest.raises(ValueError,match="no recoverable"):
         ledger.managed_paths(tmp_path)
 
