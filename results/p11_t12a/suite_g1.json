@@ -1,0 +1,9 @@
+{
+ "tree": "G1 (main + merge --no-ff 0335d82)",
+ "tree_hash": "6c8164e3925647f98b1ca2aa2389031ee9bbf5ae",
+ "fresh_venv": {"label": "g1_venv", "interpreter": "/tmp/p11t12a.phFp/venv/bin/python", "ortools": "9.15.6755", "pytest": "9.2.0", "fms_file": "/tmp/p11t12a.phFp/g1/src/fms/__init__.py", "passed": 1280, "failed": 0, "errors": 0, "skipped": 0, "exit_code": 0, "wall_s": 284, "state_created": false, "summary_line": "1280 passed in 283.17s (0:04:43)", "failures": [], "skips": [], "tree_dirty_after": []},
+ "legacy_venv_pythonpath": {"label": "g1_legacy", "interpreter": "/home/isecapstone/fms_venv/bin/python", "ortools": "9.14.6206", "pytest": "8.3.5", "fms_file": "/tmp/p11t12a.phFp/g1/src/fms/__init__.py", "passed": 1280, "failed": 0, "errors": 0, "skipped": 0, "exit_code": 0, "wall_s": 288, "state_created": false, "summary_line": "1280 passed in 287.91s (0:04:47)", "failures": [], "skips": [], "tree_dirty_after": []},
+ "fresh_venv_ok": true,
+ "legacy_caveat": "P11-T11e-NF1: subprocess tests (sys.executable, PYTHONPATH removed) import the fms INSTALLED in ~/fms_venv, not <g1>/src; this run is informative only",
+ "legacy_ok": true
+}
