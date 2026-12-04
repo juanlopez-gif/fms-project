@@ -117,7 +117,7 @@ def _main(argv=None):
     analysis.add_argument("--baseline", default="A")
     analysis.add_argument("--bootstrap-seed", type=int, default=0)
     analysis.add_argument("--bootstrap-samples", type=int, default=2000)
-    commands.add_parser("status", help="LEGACY-FROZEN: P10 process status; not maintained", description="LEGACY-FROZEN (P11-T11d): P10 orchestration, kept unchanged for compatibility; development is governed by AGENTS.md + Git.")
+    commands.add_parser("status", help="LEGACY-FROZEN: P10 process status (read-only); not maintained", description="LEGACY-FROZEN (P11-T11d): P10 orchestration status, read-only (writes nothing under state/); development is governed by AGENTS.md + Git.")
     commands.add_parser("snapshot")
     schemas = commands.add_parser("export-schemas")
     schemas.add_argument("--out", type=Path, required=True)
@@ -454,7 +454,7 @@ def _main(argv=None):
             else:
                 result = supervisor.resume() if args.resume else supervisor.status()
         elif args.command == "status":
-            result = supervisor.status()
+            result = supervisor.inspect()
         else:
             if args.evidence:
                 supervisor.register_final_evidence(args.evidence)
