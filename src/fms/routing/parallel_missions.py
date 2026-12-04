@@ -1,7 +1,6 @@
 """Anytime mission assignment, routing and continuous replay qualification."""
 from collections import defaultdict
 from math import isfinite
-from pathlib import Path
 from time import monotonic
 
 from fms.domain.spatial_solution import MISSION_SEARCH_METHOD, SpatialSolution

@@ -3,7 +3,7 @@ from math import dist
 import time
 from fms.layout.candidates import apply_candidate, LayoutCandidate
 from fms.layout.geometry import validate_layout
-from fms.experiments.local import dispatch
+from fms.experiments.local import dispatch  # noqa: F401
 
 
 def distance_score(instance):

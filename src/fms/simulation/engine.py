@@ -78,7 +78,7 @@ class Engine:
             v['active']=aid;v['location']=loc('in_transit',aid)
         else:
             if jid not in self.jobs:self.fail('PIECE','unknown piece',a,jid)
-            p=s.pieces[jid];j=self.jobs[jid];idx=p['index'];op=j.operations[idx] if idx<len(j.operations) else None
+            p=s.pieces[jid];j=self.jobs[jid];idx=p['index'];_=j.operations[idx] if idx<len(j.operations) else None
             if p['stage']!=k or p['location']['kind']=='transfer':self.fail('PRECONDITION',f"piece stage {p['stage']} cannot start {k}",a,jid)
             if t<p['ready']:self.fail('RELEASE','piece not ready',a,jid)
             if a['origin']!=p['location']:self.fail('PIECE_LOCATION','piece origin mismatch',a,jid)

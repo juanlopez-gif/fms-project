@@ -1,7 +1,6 @@
 """Mission assignment and order proposals for a fixed production selection."""
 from collections import defaultdict, deque
 from dataclasses import dataclass
-from math import dist
 
 from fms.domain.units import ticks, travel_ticks
 from fms.routing.graph import endpoint_positions

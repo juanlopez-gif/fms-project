@@ -7,7 +7,6 @@ jobs and retains every idle vehicle as a physical obstacle through the horizon.
 import copy
 import hashlib
 import json
-from pathlib import Path
 import time
 
 import ortools

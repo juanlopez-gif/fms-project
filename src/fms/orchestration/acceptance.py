@@ -363,7 +363,7 @@ def build_evidence(root,config,out):
     from fms.orchestration.snapshot import snapshot
     from fms.orchestration.state import atomic_json
     from fms.orchestration.supervisor import Supervisor
-    root=Path(root).resolve();s=Supervisor(root);state=s._read()
+    root=Path(root).resolve();s=Supervisor(root);_=s._read()
     result=dict(config);result.update(schema_version="1",snapshot=snapshot(root),requirements_sha256=sha(root/"docs/requirements.yaml"))
     rows=canonical_requirements(root);suites={x["receipt_id"]:junit_passed(root/x["junit_path"]) for x in config["suite"]}
     result["rows"]={}

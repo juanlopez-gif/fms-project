@@ -5,7 +5,6 @@ from pathlib import Path
 import sys
 
 import yaml
-from pydantic import ValidationError
 from fms.domain.schemas import Instance, load_instance
 from fms.domain.structured_input import load_mapping_document, read_document
 from fms.domain.solution import Solution

@@ -19,7 +19,7 @@ def assemble(instance,actions,assignments,vehicle_sequences,vehicle_timeline,tra
         sink=next(a for a in ja if a['type']=='D_sink')
         terminals.append(dict(job_id=job.id,end=sink['end'],location=dict(kind='sink',id='sink')))
     for seq in vehicle_sequences:
-        vid=seq['vehicle_id'];v=next(v for v in instance.vehicles if v.id==vid)
+        vid=seq['vehicle_id'];_=next(v for v in instance.vehicles if v.id==vid)
         entries=[e for e in vehicle_timeline if e['vehicle_id']==vid]
         for mid in seq['mission_ids']:
             ma=[a for a in actions if a.get('mission_id')==mid]

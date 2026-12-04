@@ -1,6 +1,5 @@
 """Anytime parallel improvement with a complete replay gate for each incumbent."""
 from math import isfinite
-from pathlib import Path
 import resource
 from time import monotonic, process_time
 

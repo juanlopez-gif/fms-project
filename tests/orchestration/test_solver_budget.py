@@ -1,6 +1,5 @@
 """Real subprocess CP-SAT budget enforcement plus isolated accounting regressions."""
 import json
-import os
 from pathlib import Path
 import sys
 import pytest

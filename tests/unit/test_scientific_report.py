@@ -5,7 +5,6 @@ from pathlib import Path
 import pytest
 
 from fms.domain.schemas import load_instance
-from fms.experiments.analysis import analyze
 from fms.experiments.report import generate_report,_campaign,_demo,_portability,_read
 from fms.orchestration.snapshot import build_snapshot
 from fms.validation.spacetime import digest

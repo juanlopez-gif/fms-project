@@ -1,5 +1,4 @@
 """The required fleet sizes run through seed, routing, repair and replay."""
-import copy
 from pathlib import Path
 import pytest
 from fms.domain.schemas import load_instance
