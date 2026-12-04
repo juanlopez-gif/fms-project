@@ -1,0 +1,8 @@
+{
+ "trees": {
+  "ff8f5dd": {"python": "3.12.3", "ortools": "9.14.6206", "fms_file": "src/fms/__init__.py", "requirements_lock_sha256": "0781b2474d08fb08c4c5ba483a213d4b75fcdd05c8d9e00afc561b71ccc30e95", "interpreter": "~/fms_venv with PYTHONPATH=<clone>/src"},
+  "c56bc8b": {"python": "3.12.3", "ortools": "9.14.6206", "fms_file": "src/fms/__init__.py", "requirements_lock_sha256": "0781b2474d08fb08c4c5ba483a213d4b75fcdd05c8d9e00afc561b71ccc30e95", "interpreter": "~/fms_venv with PYTHONPATH=<clone>/src"},
+  "851f0d1": {"python": "3.12.3", "ortools": "9.15.6755", "fms_file": "src/fms/__init__.py", "requirements_lock_sha256": "52d1a2ba4fd7dd590623a3055dd1b6f0c2e285fdf38f455cdc789efc4d5e4efb", "interpreter": "venv915 (temporal, --require-hashes)"}
+ },
+ "pip_require_hashes_result": ["Successfully installed absl-py-2.5.1 annotated-types-0.8.0 contourpy-1.4.0 cycler-0.12.1 fonttools-4.69.1 immutabledict-4.3.1 iniconfig-2.3.1 kiwisolver-1.5.1 matplotlib-3.11.2 numpy-2.5.5 ortools-9.15.6755 packaging-26.4 pandas-3.1.1 pillow-13.0.0 pluggy-1.7.0 protobuf-6.33.6 pydantic-2.11.7 pydantic-core-2.33.2 pygments-2.21.0 pyparsing-3.3.3 pytest-9.2.0 python-dateutil-4.0.0 pyyaml-6.0.2 setuptools-84.2.1 typing-extensions-4.16.0 typing-inspection-0.4.5 tzdata-2026.6 wheel-0.46.3"]
+}
