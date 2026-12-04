@@ -5,6 +5,10 @@ integrado no aparece aquí. Detalle de cada tarea: `docs/BACKLOG.md` y `git log 
 
 ## P12 — Planificador canónico
 
+- **P12-CI1** — (pendiente de integración, commit verificado `fa600b1`): CI de GitHub en verde: `fms.simulation.replay`
+  importa `plan_digest` dentro de `replay()` (restaura el aislamiento motor/validador roto en P12-T04; mismo
+  `plan_hash`), test de publicación alineado con P12-T05 (`unvalidated_plan.json`, sin `plan.json`) y nuevo
+  test de aislamiento en proceso; suite en venv nuevo 1393 passed; informe `docs/tasks/P12-CI1_ci_verde.md`.
 - **P12-T00** — (pendiente de integración, commit verificado `441b075`): retirada de la raíz heredada
   `~/fms_project_legacy_2026-12-02` (2 276 066 B, 267 ficheros) tras ORACLE PASS, NOPROC PASS y copias NAS
   VERIFIED de salvage y archive; informe `docs/tasks/P12-T00_retirar_legacy.md`. Cierre de P11 (P11-GATE

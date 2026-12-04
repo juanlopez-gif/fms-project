@@ -1,6 +1,7 @@
 """Exercise interruption, exclusive publication and recovery via real subprocesses."""
 import hashlib
 import json
+import os
 import signal
 import subprocess
 import sys
@@ -27,7 +28,8 @@ def read(path):
 def start(*args):
     command = [sys.executable, '-m', 'fms.cli', '--root', str(ROOT), *map(str,args)]
     print('command', json.dumps(command), flush=True)
-    return subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    env = dict(os.environ, PYTHONPATH=str(ROOT/'src'))  # test the tree under test, not an installed fms
+    return subprocess.Popen(command, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 
 
 def finish(process, expected):
@@ -136,8 +138,9 @@ def test_output_isolated_for_failure_timeout_and_competing_writers(interface, tm
             finish(start('verify-perturbation','--bundle',dest/'perturbation_bundle.json'), {2})
             finish(start('visualize','--trace',dest/'actual_trace.json','--out',tmp_path/(mode+'-view')), {2})
         else:
-            finish(start('verify','--instance',SPATIAL,'--plan',dest/'plan.json'), {4})
-            assert read(dest/'plan.json')['status'] == ('UNKNOWN' if mode=='timeout' else 'MODEL_INVALID')
+            assert not (dest/'plan.json').exists()
+            finish(start('verify','--instance',SPATIAL,'--plan',dest/'unvalidated_plan.json'), {4})
+            assert read(dest/'unvalidated_plan.json')['status'] == ('UNKNOWN' if mode=='timeout' else 'MODEL_INVALID')
             assert not (dest/'spatial_bundle.json').exists()
             finish(start('visualize','--trace',dest/'trace.json','--out',tmp_path/(mode+'-view')), {2})
         success_trace = previous/('actual_trace.json' if interface == 'replan' else 'trace.json')
