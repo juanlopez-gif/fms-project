@@ -36,6 +36,36 @@ def test_guard_timeout_includes_slow_journal_and_does_not_execute_command(tmp_pa
     assert receipt['exit_code']==124 and not (tmp_path/'SIDE_EFFECT').exists()
 
 
+def _guard_exited(pid: int) -> bool:
+    """True si el proceso ya terminó: zombi, o /proc/<pid>/stat desapareció (ENOENT/ESRCH)."""
+    try:
+        text=Path(f'/proc/{pid}/stat').read_text()
+    except (FileNotFoundError,ProcessLookupError):
+        return True
+    return text.rsplit(')',1)[1].split()[0]=='Z'
+
+
+def test_guard_exited_treats_process_lookup_error_as_exit(monkeypatch):
+    def gone(self,*a,**k):raise ProcessLookupError(3,'No such process')
+    monkeypatch.setattr(Path,'read_text',gone)
+    assert _guard_exited(12345) is True
+
+
+def test_guard_exited_treats_missing_proc_entry_as_exit(monkeypatch):
+    def missing(self,*a,**k):raise FileNotFoundError(2,'No such file')
+    monkeypatch.setattr(Path,'read_text',missing)
+    assert _guard_exited(12345) is True
+
+
+def test_guard_exited_detects_zombie(monkeypatch):
+    monkeypatch.setattr(Path,'read_text',lambda self,*a,**k:'123 (a) b) Z 1 123 123 0 -1')
+    assert _guard_exited(123) is True
+
+
+def test_guard_exited_false_for_live_process():
+    assert _guard_exited(os.getpid()) is False
+
+
 def test_parent_death_before_release_makes_guard_exit_without_side_effect(tmp_path):
     code='''from pathlib import Path
 import sys,time
@@ -58,10 +88,7 @@ s.run_check([sys.executable,'-c','from pathlib import Path; Path("SIDE_EFFECT").
         os.kill(owner.pid,signal.SIGKILL);owner.wait(timeout=3)
         deadline=time.monotonic()+3
         while time.monotonic()<deadline:
-            try:
-                state=Path(f'/proc/{child}/stat').read_text().rsplit(')',1)[1].split()[0]
-                if state=='Z':break
-            except FileNotFoundError:break
+            if _guard_exited(child):break
             time.sleep(.02)
         else:pytest.fail('launch guard survived parent EOF')
         assert not (tmp_path/'SIDE_EFFECT').exists()
