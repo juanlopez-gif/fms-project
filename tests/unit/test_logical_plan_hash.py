@@ -119,7 +119,8 @@ def test_logical_plan_is_pure_projection(feasible):
     view = logical_plan(plan)
     assert plan == before
     assert 'runtime' not in view and 'build_runtime' not in view
-    assert set(view) == set(plan) - {'runtime', 'build_runtime'}
+    # P12-T05: the validator attestation is not plan identity either.
+    assert set(view) == set(plan) - {'runtime', 'build_runtime', 'execution_profile', 'validation_report'}
     for key in view:
         if key != 'metadata':
             assert view[key] == plan[key]

@@ -104,9 +104,21 @@ informe `docs/tasks/P11-GATE_verificacion.md`). P12-T00 está aplazada por el us
   telemetría `seconds` pasa a `wall_seconds` en dos etapas de `parallel_missions.py`. Resultado científico:
   NOT_APPLICABLE. Hallazgos nuevos P12-T04-NF1…NF3 en `docs/BACKLOG.md`.
 
+- **P12-T05** (FEATURE, CRITICAL; etiquetas coherentes, P-15/P-27): verificada PASS (ciclo 2, commit
+  verificado `e6884e3` en `task/P12-T05-etiquetas`; el ciclo 1 tuvo la regresión R1, `--warm-start` con el
+  `plan.json` promocionado, corregida y cubierta por `test_promoted_plan_json_is_a_valid_warm_start`);
+  **pendiente de integración** en `main`. Campo `winning_stage`; la CLI imprime la cota del certificado
+  (cell 51 / expanded 74, gap 0.6458 / 0.7376; makespan 144 / 282); `plan.json` se promociona solo tras
+  `verify_bundle`; `cp_sat_invoked` contrastado con el recuento real de resoluciones CP-SAT. Oráculo
+  `check_labels.py`: `RESULT PASS`, 117 PASS / 0 FAIL; 17 tests nuevos; pruebas adversarias del Verificador
+  24/24 PASS; suite 1356 passed; `check_tests_not_weakened.sh` PASS; ruff `--select F` limpio; 10 ficheros,
+  +449/−12, 0 desvío de alcance. INV-007, INV-008, INV-011 e INV-012 PASS. Resultado científico:
+  NOT_APPLICABLE. Hallazgos nuevos P12-T05-NF1…NF3 en `docs/BACKLOG.md`. Nota: el texto de INV-007 e INV-011
+  en `INVARIANTS.md` sigue citando P-15 como hueco abierto (fichero prohibido para esta tarea).
+
 ## Siguiente
 
-- Integrar P12-T04; después P12-T05.
+- Integrar P12-T04 y P12-T05.
 
 Hallazgos abiertos: `docs/BACKLOG.md`. Plan de fases: `ROADMAP.md`. Cambios integrados: `CHANGELOG.md`.
 

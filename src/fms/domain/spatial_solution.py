@@ -11,9 +11,12 @@ MISSION_SEARCH_METHOD = 'mission_reservation_search'
 PORTFOLIO_SEARCH_METHOD = 'operational_portfolio_search'
 
 class SpatialValidation(HandlingValidation):
+    # Attestation copied from the independent validator (verify_bundle); never trusted by validators.
+    executable: bool = False
     scope: Literal['FLEET_SPATIAL'] = 'FLEET_SPATIAL'
 
 class SpatialSolution(HandlingSolution):
+    execution_profile: Literal['TEMPORAL_RELAXATION', 'SPATIOTEMPORAL_VALIDATED'] = 'TEMPORAL_RELAXATION'
     model_profile: Literal['FLEET_SPATIAL'] = 'FLEET_SPATIAL'
     approximation: Literal['circular_arm_reach; mobile_disk; finite_graph_time_orientation'] = 'circular_arm_reach; mobile_disk; finite_graph_time_orientation'
     method: Literal['joint_cp_sat','reservation_decomposition','local_dispatch','parallel_reservation_search',
@@ -39,6 +42,11 @@ class SpatialSolution(HandlingSolution):
             raise ValueError('spatial incumbent requires trajectories and movement objective')
         if set(self.omitted_constraints)!={'full_arm_kinematics'}:
             raise ValueError('spatial scope must declare full arm kinematics omitted')
+        attested=self.validation_report.executable
+        if attested!=(self.execution_profile=='SPATIOTEMPORAL_VALIDATED'):
+            raise ValueError('executable attestation requires SPATIOTEMPORAL_VALIDATED profile and vice versa')
+        if attested and (self.validation_report.valid is not True or self.validation_report.violations or not incumbent):
+            raise ValueError('executable attestation requires a valid incumbent without violations')
         if self.method in {'reservation_decomposition','local_dispatch','parallel_reservation_search',
                            MISSION_SEARCH_METHOD, PORTFOLIO_SEARCH_METHOD}:
             if self.status=='OPTIMAL' or self.lexicographic_optimal or self.optimization_passes or self.solver_invoked:
