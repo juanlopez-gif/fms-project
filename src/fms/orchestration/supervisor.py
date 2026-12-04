@@ -6,6 +6,8 @@ import os
 import signal
 import re
 import math
+import copy
+import fcntl
 from pathlib import Path
 import subprocess
 import sys
@@ -17,7 +19,7 @@ from fms.orchestration.provider_io import check_environment, private_directory, 
 from fms.orchestration.schemas import Budget, Decision, ExecutionReport, ReviewReport, TaskSpec
 from fms.orchestration.snapshot import snapshot
 from fms.orchestration.state import append_event, atomic_json, checkpoint_witness, historical_acceptance_time, locked, journal_entry, last_state_event, read_state
-from fms.orchestration.solver_budget import initialize_ledger, summary as solver_summary, inherited_paths, ENV as SOLVER_ENV
+from fms.orchestration.solver_budget import initialize_ledger, summary as solver_summary, _header as _ledger_header, _summary as _ledger_plain_summary, inherited_paths, ENV as SOLVER_ENV
 
 
 # Trusted launch infrastructure, not model-produced code. Only the read end is
@@ -164,6 +166,46 @@ class Supervisor:
             result = self._current_verdict(state)
             return {**state, "current_acceptance":result}
 
+    def inspect(self):
+        """Read-only status (P-02): same verdict as status(), nothing is created or written."""
+        from fms.orchestration.acceptance import global_acceptance
+        lock = self.state_dir / "supervisor.lock"
+        stream = lock.open("r") if lock.is_file() else None
+        try:
+            if stream is not None:
+                try:
+                    fcntl.flock(stream, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                except BlockingIOError as exc:
+                    raise RuntimeError("another supervisor holds the lock") from exc
+            state = copy.deepcopy(self._read())
+            current = snapshot(self.root)
+            historical = self._historical_acceptance(state)
+            self._sync_host_usage(state)
+            ledger = self.state_dir / "solver_budget.json"
+            if ledger.is_file():
+                header = _ledger_header(ledger)
+                # Index (sqlite) ledgers cannot be opened without side effects; keep stored figures.
+                if header.get("schema_version") == "1" and isinstance(header.get("leases"), dict):
+                    usage = _ledger_plain_summary(header)
+                    state["resources"].update(solver_seconds=usage["charged_seconds"],
+                        solver_seconds_measured=usage["measured_seconds"],
+                        solver_seconds_reserved=usage["reserved_seconds"],
+                        solver_seconds_legacy_charge=usage["legacy_charge_seconds"])
+            self._reconcile_acceptance(state, current, persist=False)
+            result = global_acceptance(self, state, current)
+            now = time.time()
+            if result["completed"] and (historical or {}).get("snapshot") != current:
+                historical = dict(snapshot=current, completed=True, recorded_at=now,
+                                  date_source="global_acceptance")
+            state["status"] = "completed" if result["completed"] else "running"
+            if historical is not None:
+                state["last_accepted"] = historical
+            verdict = {**result, "checked_at": now, "last_accepted": historical}
+            return {**state, "current_acceptance": verdict, "read_only": True}
+        finally:
+            if stream is not None:
+                stream.close()
+
     def _budget_check(self, state):
         self._sync_host_usage(state)
         persisted = Budget.model_validate(state["budget"])
@@ -217,7 +259,7 @@ class Supervisor:
         if any(state["tasks"][d]["status"] != "accepted" for d in task["spec"]["dependencies"]):
             raise GateError("task dependency not accepted")
 
-    def _reconcile_acceptance(self, state, current):
+    def _reconcile_acceptance(self, state, current, persist=True):
         """Revalidate evidence and implicit/explicit dependencies to a fixed point.
 
         The same invariant runs at new work registration, begin, accept, status,
@@ -240,7 +282,7 @@ class Supervisor:
                     invalidated[task_id] = str(exc)
                     changed = True
         self._derive_phases(state)
-        if invalidated or previous_phases != state["phases"]:
+        if (invalidated or previous_phases != state["phases"]) and persist:
             if invalidated:
                 state["next_action"] = "revalidate changed evidence and dependent acceptances"
             self._save(state, "acceptance_reconciled", {"invalidated": invalidated, "snapshot": current})
