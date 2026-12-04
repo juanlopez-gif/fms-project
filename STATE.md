@@ -7,7 +7,7 @@ Resumen corto del estado del proyecto. La fuente de verdad del avance de tareas 
 
 **P12 — Planificador canónico** (`docs/phases/P12_SCHEDULER_CANONICO.md`). La fase activa la determina el
 controlador: es la primera cuya tarea de cierre (`PXX-GATE`) no está DONE. P11 está cerrada (P11-GATE DONE,
-informe `docs/tasks/P11-GATE_verificacion.md`). P12-T00 (retirada de la raíz heredada) está verificada PASS y pendiente de integración (2026-12-04).
+informe `docs/tasks/P11-GATE_verificacion.md`). P12-T00 (retirada de la raíz heredada) está verificada PASS y pendiente de integración (2026-12-04). P12-CI1 (CI en rojo en main desde P12-T04: aislamiento motor/validador y test de publicación) está verificada PASS (`fa600b1`) y pendiente de integración (2026-12-04).
 
 ## Repositorio
 
