@@ -75,17 +75,26 @@ informe `docs/tasks/P11-GATE_verificacion.md`). P12-T00 está aplazada por el us
   51 (cell) / 74 (expanded). Datos: `results/p12_selection/manifest.json`; informe
   `docs/tasks/P12-T01_seleccion.md`. No elige método (D-02 / P12-T02).
 - **P12-T02** (DOCUMENTATION, HIGH; decisión D-02): verificada PASS (ciclo 1, commit verificado `b1a9d1f` en
-  `task/P12-T02-d02`); **pendiente de integración** en `main`; la suite completa la ejecuta el controlador.
+  `task/P12-T02-d02`); integrada en `main` (merge `6017fa4`).
   Registra en `docs/decisions/D-02-metodo-produccion.md` y `.json`: PRODUCTION RESEARCH METHOD =
   `spatial-portfolio` con `portfolio_strategy=portfolio`; umbrales de no regresión congelados
   (guardrails, no objetivos; no se modifican): cell makespan ≤ 165 y expanded makespan ≤ 285 (máximos
   medidos de spatial-portfolio: 144 y 275). Clasificación: spatial-reference REFERENCE, spatial-decomposed
   BASELINE, spatial-parallel y spatial-missions ABLATION. Datos: `results/p12_selection/manifest.json`
   (sha256 `40f4f960…707f`). Sin resultado científico propio (NOT_APPLICABLE).
+- **P12-T03** (FEATURE, HIGH; presupuestos deterministas): verificada PASS (ciclo 1, commit verificado
+  `9eca65f` en `task/P12-T03-presupuestos-deterministas`); **pendiente de integración** en `main`. En el
+  camino de spatial-portfolio las decisiones de presupuesto usan un reloj de trabajo determinista
+  (`src/fms/routing/work_budget.py`) en lugar del reloj de pared; `plan.metadata` registra `budget_type`,
+  `budget_unit`, límite, uso y `wall_safety_cap_hit`. Oráculo `check_determinism.py` RESULT PASS: cell
+  makespan 144 y expanded 282 en las 3 ejecuciones de cada una (umbrales D-02 ≤ 165 / ≤ 285; margen de
+  3 en expanded), planes idénticos (D8), `wall_safety_cap_hit` False, `fms verify` válido. Suite 1311
+  passed; `check_tests_not_weakened.sh` PASS; ruff `--select F` limpio. Resultado científico:
+  NOT_APPLICABLE. Hallazgos nuevos P12-T03-NF1…NF4 en `docs/BACKLOG.md`.
 
 ## Siguiente
 
-- Integrar P12-T02; después P12-T03 (presupuestos deterministas).
+- Integrar P12-T03; después P12-T04.
 
 Hallazgos abiertos: `docs/BACKLOG.md`. Plan de fases: `ROADMAP.md`. Cambios integrados: `CHANGELOG.md`.
 
