@@ -1,8 +1,27 @@
 # FMS reproducible
 
-Implementación en desarrollo según `fms_agent_blueprint/MASTER_PROMPT.md` y sus
-seis documentos vinculantes. El estado verificable reside en `state/`; no hay
-aceptación global mientras P0–P10 no superen sus puertas independientes.
+Prototipo de investigación, por lotes y solo en simulación, de planificación integrada
+de producción y transporte en una célula de fabricación flexible (máquinas alternativas,
+brazos, buffers finitos, docks, varios AMR, routing espacio-temporal sin colisiones,
+validación independiente y simulación). Cada comando lee ficheros y escribe ficheros;
+no hay proceso residente, API ni hardware. Reglas del proyecto: `AGENTS.md`; estado
+actual: `STATE.md`; arquitectura: `ARCHITECTURE.md`; plan por fases: `ROADMAP.md`.
+
+## Qué no es
+
+| No afirmar | Realidad |
+|---|---|
+| "FMS en ejecución" | No hay proceso residente, órdenes ni API. Cada comando lee un fichero y escribe ficheros. |
+| "Sistema multiagente" | En el FMS no hay agentes. Los "agentes" son el proceso de desarrollo. |
+| "Digital twin" | No hay nada físico sincronizado. Es un simulador de eventos discretos. |
+| "Hardware" / "validado en Alvik" | No hay E/S real. "Alvik" es el nombre de una instancia simulada. |
+| "Replanificación del scheduler" | Hoy `simulate --replan` es un despachador voraz serial con previsión perfecta. |
+| "Óptimo" en demos | Solo hay `OPTIMAL` en relajaciones e instancias diminutas. En demos: `FEASIBLE`. |
+| "Aceptado por P10" para el código actual | P10 aceptó `ff8f5dd`; lo desplegado es `c56bc8b`. |
+| "Supervisor que orquesta" | `orchestration/` es una librería de puertas y recibos; nada despacha tareas. |
+
+Fuera de alcance: ROS 2, PLC, MQTT, OPC UA, Modbus, serie, sockets, REST, robots/AMR/CNC/
+cámaras/sensores reales, control físico, edge y despliegue industrial (`AGENTS.md` §1).
 
 ## Entorno
 
@@ -17,15 +36,15 @@ env -u PYTHONPATH .venv/bin/python -m fms.cli --help
 ```
 
 El comando `python` del contrato se obtiene activando `.venv/bin/activate`.
-No se requiere modificar el Python del sistema. La ausencia de Git se resuelve
-con snapshots SHA-256; consultar ADR 0001. Las dependencias se fijan incluyendo
+No se requiere modificar el Python del sistema. El código se versiona en Git
+(rama `main`, remoto privado; véase `AGENTS.md` §5). Las dependencias se fijan incluyendo
 transitivas. Los logs de instalación y revisiones se conservan en artifacts/p0.
 
 ## Desarrollo y reanudación
 
-Consultar `state/project_state.json`, `docs/backlog.yaml` y eventos antes de
-repetir una acción cuyo resultado sea incierto. Ejecutar `fms.cli orchestrate
---config orchestration.yaml --resume` para reconciliar tareas persistidas.
+El estado del proyecto se resume en `STATE.md` y `CHANGELOG.md`; los hallazgos abiertos
+están en `docs/BACKLOG.md`. `fms.cli orchestrate --config orchestration.yaml --resume`
+solo reconcilia el estado persistido heredado de P10; no orquesta ni despacha tareas.
 La integración inicial usa sesiones reales del anfitrión; no constituye aún
 la automatización invocable requerida para P10. Revisiones de replay solo
 verifican la máquina de estados, jamás aprueban una fase real.
@@ -214,11 +233,17 @@ supplied trajectories without silently rerouting them. See ADR0010 and
 [the P6 formulation](docs/math/p6-spacetime.md).
 
 `solve` defaults to `--profile auto`: it reads the explicit instance field
-`default_solver_profile`, defaulting to processing for legacy instances. Both
-demo files declare spatial-decomposed, so the contract command
-`solve --instance instances/demo/cell.yaml --out artifacts/demo` performs the
-full coordinated pipeline. An explicit `--profile` overrides the instance field;
-no filename or example size controls profile selection.
+`default_solver_profile`, defaulting to processing for legacy instances.
+`instances/demo/cell.yaml` and `instances/demo/expanded.yaml` declare
+spatial-decomposed, so `solve --instance instances/demo/cell.yaml --out artifacts/demo`
+runs the serial spatial-decomposed heuristic described above, without concurrent
+vehicle planning (`instances/demo/alvik_bottleneck.yaml` declares spatial-missions).
+An explicit `--profile` overrides the instance field; no filename or example size
+controls profile selection. Besides spatial-reference and spatial-decomposed, the
+CLI offers the post-P10 profiles spatial-parallel, spatial-missions and
+spatial-portfolio (options `--retiming-only`, `--warm-start`, `--portfolio-strategy`,
+`--bound-seconds`; see `fms solve --help` and `docs/parallel-planner.md`). Their
+performance figures are not cited until they are re-measured in P12.
 
 `certify-missions` uses the ordered mission bound by default. Use
 `--bound-profile closed-docks` to also enforce one tick of separation between
