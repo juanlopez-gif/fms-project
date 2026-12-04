@@ -239,9 +239,13 @@ supplied trajectories without silently rerouting them. See ADR0010 and
 `solve` defaults to `--profile auto`: it reads the explicit instance field
 `default_solver_profile`, defaulting to processing for legacy instances.
 `instances/demo/cell.yaml` and `instances/demo/expanded.yaml` declare
-spatial-decomposed, so `solve --instance instances/demo/cell.yaml --out artifacts/demo`
-runs the serial spatial-decomposed heuristic described above, without concurrent
-vehicle planning (`instances/demo/alvik_bottleneck.yaml` declares spatial-missions).
+spatial-portfolio, the production research method frozen in
+`docs/decisions/D-02-metodo-produccion.json` (strategy `portfolio`, the CLI default), so
+`solve --instance instances/demo/cell.yaml --out artifacts/demo` runs it
+(`instances/demo/alvik_bottleneck.yaml` declares spatial-missions). D-02 guardrails:
+makespan <= 165 (cell) and <= 285 (expanded); measured in P12-T08 with the default
+path: 144 (lower bound 42) and 277 (lower bound 50); see `docs/tasks/P12-T08_perfil_por_defecto.md`.
+The serial baseline remains selectable with `--profile spatial-decomposed`.
 An explicit `--profile` overrides the instance field; no filename or example size
 controls profile selection. Besides spatial-reference and spatial-decomposed, the
 CLI offers the post-P10 profiles spatial-parallel, spatial-missions and
