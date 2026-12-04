@@ -42,6 +42,8 @@ transitivas. Los logs de instalación y revisiones se conservan en artifacts/p0.
 
 ## Desarrollo y reanudación
 
+> **LEGACY-FROZEN** desde P11-T11d: `orchestrate --resume` y los comandos `status`, `orchestrate` y `acceptance` están congelados, no gobiernan el desarrollo (lo hacen `AGENTS.md` + Git); ver `ARCHITECTURE.md`.
+
 El estado del proyecto se resume en `STATE.md` y `CHANGELOG.md`; los hallazgos abiertos
 están en `docs/BACKLOG.md`. `fms.cli orchestrate --config orchestration.yaml --resume`
 solo reconcilia el estado persistido heredado de P10; no orquesta ni despacha tareas.
@@ -54,6 +56,8 @@ verifican la máquina de estados, jamás aprueban una fase real.
 Los comandos operativos se incorporan secuencialmente; una interfaz no
 implementada no se presenta como funcional. Aceptación global debe devolver
 fallo mientras haya requisitos pendientes. No hay validación sobre robots reales.
+
+> **LEGACY-FROZEN** desde P11-T11d: `status`, `orchestrate` y `acceptance` están congelados, no gobiernan el desarrollo (lo hacen `AGENTS.md` + Git); ver `ARCHITECTURE.md`.
 
 P0 implementa `validate-instance`, `status`, `snapshot`, `export-schemas`,
 `orchestrate` (inicialización/reconciliación) y `acceptance` (fallo explícito hasta
@@ -365,6 +369,8 @@ hardware validation is claimed. See [the physical contract](docs/math/p9-perturb
 and global completion remain supervisor decisions.
 
 ## P10: bounded runtime and final acceptance
+
+> **LEGACY-FROZEN** desde P11-T11d: esta sección y los comandos `status`, `orchestrate` y `acceptance` están congelados, no gobiernan el desarrollo (lo hacen `AGENTS.md` + Git); ver `ARCHITECTURE.md`.
 
 `CodexBackend` invokes the installed Codex CLI using the existing ChatGPT login,
 with fresh isolated sessions, actual command events and usage, process-group
