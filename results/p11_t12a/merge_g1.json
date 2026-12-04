@@ -1,0 +1,19 @@
+{
+ "merge_exit": 1,
+ "main": "e4ec928ffee55d1d6c85202a3e29bc700f645f2e",
+ "g1_end": "0335d821a24ed392ccee36388fe889e749adbbfe",
+ "g1_commit_count": 36,
+ "conflicts": ["README.md", "docs/backlog.yaml"],
+ "merge_tree_output": ["73c1c5db20dbc27f8bee883af56170dc404dec12", "README.md", "docs/backlog.yaml", "", "Auto-merging README.md", "CONFLICT (content): Merge conflict in README.md", "CONFLICT (modify/delete): docs/backlog.yaml deleted in e4ec928ffee55d1d6c85202a3e29bc700f645f2e and modified in 0335d82.  Version 0335d82 of docs/backlog.yaml left in tree.", "Auto-merging src/fms/cli.py"],
+ "merge_output": ["Auto-merging README.md", "CONFLICT (content): Merge conflict in README.md", "CONFLICT (modify/delete): docs/backlog.yaml deleted in HEAD and modified in 0335d82.  Version 0335d82 of docs/backlog.yaml left in tree.", "Auto-merging src/fms/cli.py", "Automatic merge failed; fix conflicts and then commit the result."],
+ "tree": "6c8164e3925647f98b1ca2aa2389031ee9bbf5ae",
+ "trial_commit": "dd0482d55e93adb8e30a6a36fcbe21377566cc09",
+ "readme_equals_main": true,
+ "backlog_yaml_present": false,
+ "resolution": {
+  "README.md": {"conflict": "content", "resolution": "main's version kept unchanged (git checkout --ours)", "reason": "P11-T11c/T11d rewrote README (LEGACY-FROZEN notes, \"Qu\u00e9 no es\" table); the G1 text reintroduces governance through `fms status`, links to docs/backlog.yaml (deleted), to artifacts/ (ignored, not versioned) and fms_agent_blueprint/ (not in the repo); no G1 block was added (see D-03 for the block-by-block decision)"},
+  "docs/backlog.yaml": {"conflict": "modify/delete", "resolution": "kept deleted (git rm)", "reason": "P11-T11c removed it as false; the canonical backlog is docs/BACKLOG.md"}
+ },
+ "merge_tree_conflicts": ["README.md", "docs/backlog.yaml"],
+ "merge_tree_conflicts_match": true
+}

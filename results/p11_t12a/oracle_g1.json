@@ -1,0 +1,13 @@
+{
+ "tree": "G1",
+ "ortools": "9.15.6755",
+ "entries": [
+  {"tree": "G1", "required_yaw": 5e-11, "instance_hash": "c005234540e208378684af925ffc3d20b13da245f1badee41db14bbb1e0179b9", "graph_sha256": "20770b37a64ce499f38ea4b1bbc59827a8f8ed828bd2948112bd6531d018b9ed", "method": "enum", "status": "OPTIMAL", "exhaustive": true, "objective": 13, "movement_objective": 5, "executable": null, "ref_851f0d1": [13, 5, null], "matches_851f0d1": true},
+  {"tree": "G1", "required_yaw": 5e-11, "instance_hash": "c005234540e208378684af925ffc3d20b13da245f1badee41db14bbb1e0179b9", "graph_sha256": "20770b37a64ce499f38ea4b1bbc59827a8f8ed828bd2948112bd6531d018b9ed", "method": "solve", "status": "OPTIMAL", "objective": 13, "movement_objective": 5, "executable": true, "replay_status": "SPATIOTEMPORAL_VALIDATED", "replay_violation_codes": [], "executable_source": "verify_bundle(instance, plan)[\"report\"][\"executable\"]", "ref_851f0d1": [13, 5, true], "matches_851f0d1": true},
+  {"tree": "G1", "required_yaw": 5e-10, "instance_hash": "0987e430fb0f9ed77f263431629408cf0bd95dbc704a0552ae8149e89ccb97f8", "graph_sha256": "8a45e07275978a2470dd0c15a59f6fd68d6a2962e8f9db86db72916765b9595d", "method": "enum", "status": "OPTIMAL", "exhaustive": true, "objective": 14, "movement_objective": 6, "executable": null, "ref_851f0d1": [14, 6, null], "matches_851f0d1": true},
+  {"tree": "G1", "required_yaw": 5e-10, "instance_hash": "0987e430fb0f9ed77f263431629408cf0bd95dbc704a0552ae8149e89ccb97f8", "graph_sha256": "8a45e07275978a2470dd0c15a59f6fd68d6a2962e8f9db86db72916765b9595d", "method": "solve", "status": "OPTIMAL", "objective": 14, "movement_objective": 6, "executable": true, "replay_status": "SPATIOTEMPORAL_VALIDATED", "replay_violation_codes": [], "executable_source": "verify_bundle(instance, plan)[\"report\"][\"executable\"]", "ref_851f0d1": [14, 6, true], "matches_851f0d1": true}
+ ],
+ "mismatches": [],
+ "expected": {"5e-11": [13, 5], "5e-10": [14, 6]},
+ "verdict": "MATCHES_851f0d1"
+}
