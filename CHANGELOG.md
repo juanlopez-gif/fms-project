@@ -5,6 +5,13 @@ integrado no aparece aquí. Detalle de cada tarea: `docs/BACKLOG.md` y `git log 
 
 ## P12 — Planificador canónico
 
+- **P12-T08** — (pendiente de integración, commit verificado `b42c7bb`): perfil por defecto de las demos = método de
+  producción de D-02 (P-05): `default_solver_profile` de `instances/demo/cell.yaml` y `expanded.yaml` pasa de
+  `spatial-decomposed` a `spatial-portfolio` (estrategia por defecto del CLI `portfolio`); solo cambia esa línea
+  de cada YAML. Oráculo RESULT PASS (34 PASS/0 FAIL): cell makespan 144 (≤165, cota 42), expanded 277 (≤285,
+  cota 50), ejecutables, `fms verify` 0, `plan_hash` idéntico en dos ejecuciones; test nuevo
+  `tests/integration/test_default_profile_d02.py` (falla en main, pasa en la rama); suite 1399 passed;
+  README, ARCHITECTURE y docs/parallel-planner.md actualizados; informe `docs/tasks/P12-T08_perfil_por_defecto.md`.
 - **P12-CI1** — (pendiente de integración, commit verificado `fa600b1`): CI de GitHub en verde: `fms.simulation.replay`
   importa `plan_digest` dentro de `replay()` (restaura el aislamiento motor/validador roto en P12-T04; mismo
   `plan_hash`), test de publicación alineado con P12-T05 (`unvalidated_plan.json`, sin `plan.json`) y nuevo

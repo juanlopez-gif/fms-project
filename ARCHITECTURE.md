@@ -61,9 +61,9 @@ de planificación. Dependencias de ejecución: pydantic, PyYAML, ortools, matplo
 
 ## Notas de estado
 
-- Las demos `instances/demo/cell.yaml` y `expanded.yaml` declaran `spatial-decomposed` (heurística
-  serial sin concurrencia); `alvik_bottleneck.yaml` declara `spatial-missions`. Elegir el método
-  canónico es objetivo de P12.
+- Las demos `instances/demo/cell.yaml` y `expanded.yaml` declaran `spatial-portfolio` (método de
+  producción de D-02, estrategia `portfolio`); `alvik_bottleneck.yaml` declara `spatial-missions`.
+  La línea base serial `spatial-decomposed` sigue disponible con `--profile`.
 - `simulate --replan` es un despachador voraz serial; la replanificación real es objetivo de P13.
 - `src/fms/orchestration/` y los subcomandos `fms status|orchestrate|acceptance` son **LEGACY-FROZEN**
   desde P11-T11d: se conservan sin cambios de comportamiento por compatibilidad

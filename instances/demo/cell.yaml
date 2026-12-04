@@ -418,4 +418,4 @@ spatial_config:
   max_nodes: 100000
   max_search_seconds: 10.0
   allow_wait: true
-default_solver_profile: spatial-decomposed
+default_solver_profile: spatial-portfolio

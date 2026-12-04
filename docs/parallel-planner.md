@@ -76,7 +76,8 @@ python -m fms.cli verify --instance instances/demo/cell.yaml \
 Use `--retiming-only` to disable the event, assignment and route neighborhoods
 for a paired measurement. The existing `spatial-decomposed` and
 `spatial-reference` profiles remain selectable. Selecting a profile in the CLI
-does not change the instance, and `auto` uses its declared default.
+does not change the instance, and `auto` uses its declared default (the demo
+instances `cell` and `expanded` declare `spatial-portfolio`, the D-02 method).
 
 The output includes the exported plan, a replay bundle, activity metrics and
 trace-derived views. The makespan certificate reports the lower bound scope and
