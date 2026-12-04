@@ -91,7 +91,7 @@ editable del clon G1 (comprobado `fms.__file__`); con `~/fms_venv` ejecutan el `
 | M13 | ACCEPTED / ACCEPTED | ACCEPTED / ACCEPTED (P11-T12-NF4, preexistente) |
 
 Veredicto **EQUIVALENT** (sin problemas). Búsqueda lineal (adversarial: M10 por `4677a25`/`1740471`): los
-seis commits de G1 que tocan `report.py`/`acceptance.py` rechazan M1–M12 en ambos modos y aceptan el
+seis commits medidos de G1 (de los siete que tocan `report.py`/`acceptance.py`; `6ebe208`, anterior, también toca `report.py`) rechazan M1–M12 en ambos modos y aceptan el
 control; no hay causante que señalar. `gate_check.py` no necesitó adaptación (diff vacío con
 `tools/audit/p11_t12/gate_check.py`; la API de G1 es la de `c56bc8b`, `code_snapshot_source` =
 `build_snapshot()`).
@@ -118,7 +118,7 @@ necesaria para que el replay de este oráculo sea ejecutable.
 | 7eec271 | CONFLICT | `validation/perturbations.py`, `tests/integration/test_audit_simulation.py` |
 | c790fa9 | CONFLICT | `domain/spatial.py`, `tests/integration/test_audit_simulation.py`, `tests/integration/test_physical_audit.py` |
 | 7143daa | CONFLICT | `validation/controller_history.py`, `validation/perturbations.py`, `tests/integration/test_audit_simulation.py` |
-| 851f0d1 | CONFLICT | `docs/math/p8-analysis.md`, `domain/schemas.py`, `experiments/scenarios.py`, `layout/candidates.py`, `validation/yaw.py` |
+| 851f0d1 | CONFLICT | `docs/math/p8-analysis.md`, `domain/schemas.py`, `experiments/scenarios.py`, `layout/candidates.py` |
 
 Cada commit comparte ficheros con `3ca5854` o con un commit de G3 ya descartado (`possibly_dependent:
 true` en los 8). No hay serie limpia: suite y puerta de G3 no se ejecutan (el contrato las pide solo para

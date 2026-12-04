@@ -29,7 +29,7 @@ Detalle:
   `git merge-tree` (`README.md`, `docs/backlog.yaml`); árbol fusionado `6c8164e3925647f98b1ca2aa2389031ee9bbf5ae`.
   Puerta: las 13 manipulaciones dan en G1 el mismo resultado que en `c56bc8b` en ambos modos (M1–M12
   REJECTED, M13 ACCEPTED en los dos árboles = P11-T12-NF4, preexistente; control ACCEPTED en ambos modos).
-  El caso adversarial (¿aceptaba ya G1 M10 por `4677a25`/`1740471`?) se comprobó: los seis commits de G1
+  El caso adversarial (¿aceptaba ya G1 M10 por `4677a25`/`1740471`?) se comprobó: los seis commits medidos de G1 (de siete que tocan `report.py`/`acceptance.py`; `6ebe208` también toca `report.py`)
   que tocan `report.py`/`acceptance.py` (`932e9fd 8e6b454 50682ab 4677a25 28e5d85 1740471`) rechazan M10
   en ambos modos. El oráculo de G1 coincide con `results/p11_t12/oracle.json` (851f0d1): la semántica de
   tolerancia declarada y el replay ejecutable ya están en G1 (commits de G1 que tocan el enumerador, el
