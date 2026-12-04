@@ -47,7 +47,7 @@ cada comando lee ficheros y escribe ficheros, sin estado entre invocaciones.
                            visualization/
                            spatial (animation.html, snapshot.png), gantt, timeline, metrics
 
-  ───────────────────── lateral: proceso de desarrollo heredado (P10) ─────────────────────
+  ───────────────────── lateral: proceso de desarrollo heredado (P10), LEGACY-FROZEN ─────────────────────
   orchestration/  supervisor (puertas + recibos), acceptance, snapshot, state, schemas,
                   solver_budget (libro persistente bajo <root>/state/), backend,
                   codex_backend + runtime_cycle (fixture), requirement_baseline,
@@ -65,8 +65,11 @@ de planificación. Dependencias de ejecución: pydantic, PyYAML, ortools, matplo
   serial sin concurrencia); `alvik_bottleneck.yaml` declara `spatial-missions`. Elegir el método
   canónico es objetivo de P12.
 - `simulate --replan` es un despachador voraz serial; la replanificación real es objetivo de P13.
-- `orchestration/` y los subcomandos `fms status|orchestrate|acceptance` **se congelarán como
-  LEGACY-FROZEN en P11-T11d** (aún no está hecho). Hoy siguen presentes y sin cambios.
+- `src/fms/orchestration/` y los subcomandos `fms status|orchestrate|acceptance` son **LEGACY-FROZEN**
+  desde P11-T11d: se conservan sin cambios de comportamiento por compatibilidad
+  (`docs/requirements.yaml`, `tests/orchestration/`), no se desarrollan, y el desarrollo se gobierna con
+  `AGENTS.md` + Git (controlador verified-agent-loop). Su `--help` lo indica. El journal (P-08) es
+  WONTFIX mientras sigan congelados (D-01 §3).
 
 ## Dependencia del framework
 
