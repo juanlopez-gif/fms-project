@@ -7,7 +7,7 @@ import hashlib
 import json
 from collections import defaultdict
 from copy import deepcopy
-from fms.validation.spacetime import digest
+from fms.validation.spacetime import digest, plan_digest
 
 
 def expected_delay(config,kind,action_id):
@@ -149,7 +149,7 @@ def _verify_checkpoint(instance, checkpoint, *, include_geometry=False, replay_e
             if (raw['timestamp'] != instance.horizon or raw['trace']['status'] != 'COMPLETED'
                     or e.state.active or any(p['stage'] != 'DONE' for p in e.state.pieces.values())
                     or terminal.instance_hash != raw['instance_hash'] or terminal.code_snapshot != raw['trace']['code_snapshot']
-                    or digest(raw['terminal_plan']) != raw['trace']['plan_hash']):
+                    or plan_digest(raw['terminal_plan']) != raw['trace']['plan_hash']):
                 raise ValueError('terminal plan differs from completed trace')
         check_adapter_history(raw['commands'],raw['acknowledgements'],raw['trace'])
         check_fault_lifecycle(raw,checkpoint=True)
@@ -226,7 +226,7 @@ def verify_execution(instance,bundle):
     identities=dict(plan_hash=None,trace_hash=None,config_hash=None,code_snapshot=None)
     try:
         _bundle_shape(bundle)
-        identities=dict(plan_hash=digest(bundle['plan']),trace_hash=digest(bundle['trace']),config_hash=digest(bundle['config']),code_snapshot=bundle['trace']['code_snapshot'])
+        identities=dict(plan_hash=plan_digest(bundle['plan']),trace_hash=digest(bundle['trace']),config_hash=digest(bundle['config']),code_snapshot=bundle['trace']['code_snapshot'])
         from fms.validation.fleet import verify as timing
         from fms.validation.spatial import verify as geometry
         plan=bundle['plan'];config=bundle['config'];trace=bundle['trace']
@@ -235,13 +235,13 @@ def verify_execution(instance,bundle):
             raise ValueError('trace and plan code snapshot differ')
         if bundle['config_hash']!=digest(config):raise ValueError('scenario identity differs')
         if instance_hash_mismatch(instance,bundle):raise ValueError('bundle instance differs')
-        if trace['plan_hash']!=digest(plan):raise ValueError('trace plan identity differs')
+        if trace['plan_hash']!=plan_digest(plan):raise ValueError('trace plan identity differs')
         trajectories=bundle['trajectories']
         if (trajectories['code_snapshot']!=plan['code_snapshot']
             or trajectories['instance_hash']!=instance.content_hash()
             or trajectories['horizon']!=instance.horizon):
             raise ValueError('trajectory snapshot, instance or horizon differs')
-        if trajectories.get('segments')!=plan['trajectories'] or trajectories.get('trace_hash')!=digest(trace) or trajectories.get('plan_hash')!=digest(plan):raise ValueError('trajectory evidence identity differs')
+        if trajectories.get('segments')!=plan['trajectories'] or trajectories.get('trace_hash')!=digest(trace) or trajectories.get('plan_hash')!=plan_digest(plan):raise ValueError('trajectory evidence identity differs')
         temporal=timing(instance,plan,spatial=True,perturbations=config)
         diagnostics.extend(temporal['violations'])
         e=replay_prefix(instance,trace,config)

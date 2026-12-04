@@ -184,11 +184,11 @@ def test_restored_controller_rejects_command_before_physical_clock(execution):
 
 
 def _refresh_bundle(bundle):
-    from fms.validation.spacetime import digest
+    from fms.validation.spacetime import digest, plan_digest
     for checkpoint in bundle['checkpoints']:
         _rehash(checkpoint)
-    bundle['trace']['plan_hash'] = digest(bundle['plan'])
-    bundle['trajectories']['plan_hash'] = digest(bundle['plan'])
+    bundle['trace']['plan_hash'] = plan_digest(bundle['plan'])
+    bundle['trajectories']['plan_hash'] = plan_digest(bundle['plan'])
     bundle['trajectories']['trace_hash'] = digest(bundle['trace'])
     return bundle
 

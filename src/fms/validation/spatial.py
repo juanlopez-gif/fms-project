@@ -304,10 +304,11 @@ def _links(instance,raw,groups,plan,trace,fail):
     actions=[]
     def digest(value):
         return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+    from fms.validation.spacetime import plan_digest
     if plan is not None:
         if plan.get('instance_hash')!=instance.content_hash():fail('PLAN_HASH','plan instance differs')
         if abs(raw['horizon']-instance.horizon)>TOL:fail('HORIZON','plan validation requires complete instance horizon')
-        if raw.get('plan_hash') is not None and raw['plan_hash']!=digest(plan):fail('PLAN_HASH','trajectory plan digest differs')
+        if raw.get('plan_hash') is not None and raw['plan_hash']!=plan_digest(plan):fail('PLAN_HASH','trajectory plan digest differs')
         actions=list(plan.get('actions',[]))+[dict(a,id='timeline/'+a['id'],resources=[dict(kind='vehicle',id=a['vehicle_id'])]) for a in plan.get('vehicle_timeline',[]) if a['type']=='EMPTY_MOVE']
     if trace is not None:
         if trace.get('instance_hash')!=instance.content_hash():fail('TRACE_HASH','trace instance differs')

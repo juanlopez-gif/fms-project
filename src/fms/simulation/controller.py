@@ -8,7 +8,7 @@ from fms.adapters import HardwareCommand, Observation, SimulatedHardware, Simula
 from fms.domain.observed_state import ControllerCheckpoint
 from fms.simulation.engine import Engine, Violation
 from fms.simulation.perturbations import PerturbationConfig, duration_delay, draw
-from fms.validation.spacetime import digest
+from fms.validation.spacetime import digest, plan_digest
 
 
 def pose_at(position,yaw,segments,t):
@@ -230,7 +230,7 @@ class Controller:
         if self.engine.state.timestamp<self.instance.horizon:self.engine.advance(self.instance.horizon,[])
         self.deliver()
         self.engine.trace.status='COMPLETED'
-        self.engine.trace.plan_hash=digest(plan)
+        self.engine.trace.plan_hash=plan_digest(plan)
         from fms.validation.spacetime import trajectory_export
         return dict(instance=self.instance.model_dump(mode='json'),plan=plan,trace=self.engine.trace.model_dump(mode='json'),trajectories=trajectory_export(self.instance,plan,trace=self.engine.trace),
             config=self.config.model_dump(mode='json'),config_hash=digest(self.config),commands=self.hardware.commands(),acknowledgements=self.hardware.history(),

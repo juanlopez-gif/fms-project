@@ -17,7 +17,7 @@ from fms.domain.units import ticks, travel_ticks
 from fms.orchestration.solver_budget import budgeted_solve
 from fms.scheduling.handling_model import HandlingModel, build_model
 from fms.validation.spatial import TOL as SPATIAL_POSE_TOLERANCE
-from fms.validation.spacetime import digest, raw
+from fms.validation.spacetime import plan_digest, raw
 
 SCOPE = "validated_spatial_makespan"
 PROOF_VERSION = "nominal-spatial-makespan-v1"
@@ -608,7 +608,7 @@ def exact_speed_witness(instance: Instance, plan) -> dict:
         result["violations"].append("plan is for a different instance")
         return result
     try:
-        result["plan_hash"] = digest(plan)
+        result["plan_hash"] = plan_digest(plan)
         docks = {dock.id: _position(dock.position) for dock in instance.docks}
         unit = _fraction(instance.time_unit.seconds_per_tick)
         vehicles = {vehicle.id: vehicle for vehicle in instance.vehicles}

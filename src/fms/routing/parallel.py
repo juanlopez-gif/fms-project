@@ -11,7 +11,7 @@ from fms.routing import decomposed, parallel_events, parallel_routes, parallel_t
 from fms.routing.spatial_export import assemble
 from fms.routing.work_budget import now, wall
 from fms.simulation.spacetime_replay import verify_bundle
-from fms.validation.spacetime import digest
+from fms.validation.spacetime import digest, plan_digest
 
 METHOD = 'parallel_reservation_search'
 _DIAGNOSTIC = 'Verified incumbent from restricted neighborhoods; no global optimality certificate.'
@@ -320,7 +320,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
             raise ValueError('warm start must be a feasible plan for the exact instance')
         search.evaluate(warm, 'explicit_warm_start', {
             'status': warm.status, 'source_code_snapshot': warm.code_snapshot,
-            'source_plan_hash': digest(warm),
+            'source_plan_hash': plan_digest(warm),
         })
         if search.incumbent is None:
             raise ValueError('warm start failed independent replay')

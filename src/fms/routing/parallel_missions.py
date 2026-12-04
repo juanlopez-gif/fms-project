@@ -10,7 +10,7 @@ from fms.routing.mission_patterns import MissionPatterns, duration, reference
 from fms.routing.reservations import ReservationTable, route, stationary
 from fms.routing.work_budget import now, wall
 from fms.scheduling.fleet_model import initial, loc
-from fms.validation.spacetime import digest
+from fms.validation.spacetime import plan_digest
 
 
 _LARGE_MISSION_COUNT = 12
@@ -344,7 +344,7 @@ def _continue_parallel(search, seed, max_iterations, graphs):
     def retain(plan):
         if parallel._score(plan) < parallel._score(search.incumbent):
             search.evaluate(plan, 'legacy_parallel_continuation', {
-                'source_profile': 'spatial-parallel', 'source_plan_hash': digest(seed),
+                'source_profile': 'spatial-parallel', 'source_plan_hash': plan_digest(seed),
             })
 
     result = parallel.solve(search.instance, code_snapshot=search.code, root=search.root,
@@ -354,7 +354,7 @@ def _continue_parallel(search, seed, max_iterations, graphs):
     search.build_seconds += result.build_runtime
     search.attempts.append({'stage': 'legacy_parallel_portfolio', 'status': result.status,
                             'retained': len(search.history) > offset, 'budget_seconds': saved,
-                            'seed_objective': seed.objective, 'seed_plan_hash': digest(seed),
+                            'seed_objective': seed.objective, 'seed_plan_hash': plan_digest(seed),
                             'wall_seconds': wall()-started, 'objective': result.objective,
                             'movement': result.movement_objective,
                             'build_seconds': result.build_runtime,
@@ -387,7 +387,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
         best_mission = candidate
         mission_evidence = {'stage': stage, 'objective': candidate.objective,
                             'movement': candidate.movement_objective, 'elapsed_seconds': search.elapsed(),
-                            'plan_hash': digest(candidate)}
+                            'plan_hash': plan_digest(candidate)}
         if on_mission_incumbent is not None:
             on_mission_incumbent(candidate)
 
@@ -409,7 +409,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
         warm = SpatialSolution.model_validate(warm_start)
         if warm.instance_hash != instance.content_hash() or warm.status not in {'FEASIBLE', 'OPTIMAL'}:
             raise ValueError('warm start must be feasible for the exact instance')
-        if not search.evaluate(warm, 'explicit_warm_start', {'source_plan_hash': digest(warm)}):
+        if not search.evaluate(warm, 'explicit_warm_start', {'source_plan_hash': plan_digest(warm)}):
             raise ValueError('warm start failed independent replay')
     elif search.available():
         previous = parallel.solve(instance, code_snapshot=code, root=root, max_seconds=search.available() * 0.25,
@@ -453,7 +453,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
         rank_started = wall()
         nearby = _nearby_orders(patterns, start, now() + min(1.0, mission_time()*0.15),
                                 min(6, max_iterations//2))
-        search.attempts.append({'stage': 'nearby_mission_pattern_ranking', 'seconds': wall()-rank_started,
+        search.attempts.append({'stage': 'nearby_mission_pattern_ranking', 'wall_seconds': wall()-rank_started,
                                 'patterns': len(nearby), 'purpose': 'heuristic order only, no global bound'})
         preserved = _IncumbentItineraries(incumbent, patterns)
         for index, (order, score, neighborhood) in enumerate(nearby):
@@ -471,7 +471,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
     remaining = mission_time()
     orders = (_candidate_patterns(patterns, start, now() + min(1.0, remaining * 0.18),
                                   max_iterations-attempted) if remaining else [])
-    search.attempts.append({'stage': 'mission_pattern_ranking', 'seconds': wall()-rank_started,
+    search.attempts.append({'stage': 'mission_pattern_ranking', 'wall_seconds': wall()-rank_started,
                             'patterns': len(orders),
                             'strategy': 'small_compatible_orders' if patterns.small_order_domain else 'insertion_neighborhoods',
                             'purpose': 'heuristic order only, no global bound'})
