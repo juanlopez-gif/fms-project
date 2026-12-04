@@ -67,17 +67,25 @@ informe `docs/tasks/P11-GATE_verificacion.md`). P12-T00 está aplazada por el us
 ## P12 en curso
 
 - **P12-T01** (PERFORMANCE, HIGH; medición de selección): verificada PASS (ciclo 1, commit verificado
-  `ca1bd68` en `task/P12-T01-selection`); **pendiente de integración** en `main`. Resultado científico:
+  `ca1bd68` en `task/P12-T01-selection`); integrada en `main` (merge `49c1ae5`). Resultado científico:
   POSITIVE. 48 ejecuciones (2 instancias × 4 perfiles × 5 semillas + repeat 2 de la semilla 0), todas
   FEASIBLE, ejecutables y con `fms verify` válido, sin timeouts. Presupuesto de pared común (no
   determinista: P12-T03). Mediana de makespan: cell parallel 148, missions 150, portfolio 144,
   decomposed 483; expanded parallel 277, missions 285, portfolio 270, decomposed 1163. Cota inferior
   51 (cell) / 74 (expanded). Datos: `results/p12_selection/manifest.json`; informe
   `docs/tasks/P12-T01_seleccion.md`. No elige método (D-02 / P12-T02).
+- **P12-T02** (DOCUMENTATION, HIGH; decisión D-02): verificada PASS (ciclo 1, commit verificado `b1a9d1f` en
+  `task/P12-T02-d02`); **pendiente de integración** en `main`; la suite completa la ejecuta el controlador.
+  Registra en `docs/decisions/D-02-metodo-produccion.md` y `.json`: PRODUCTION RESEARCH METHOD =
+  `spatial-portfolio` con `portfolio_strategy=portfolio`; umbrales de no regresión congelados
+  (guardrails, no objetivos; no se modifican): cell makespan ≤ 165 y expanded makespan ≤ 285 (máximos
+  medidos de spatial-portfolio: 144 y 275). Clasificación: spatial-reference REFERENCE, spatial-decomposed
+  BASELINE, spatial-parallel y spatial-missions ABLATION. Datos: `results/p12_selection/manifest.json`
+  (sha256 `40f4f960…707f`). Sin resultado científico propio (NOT_APPLICABLE).
 
 ## Siguiente
 
-- Integrar P12-T01; después P12-T02 (decisión D-02).
+- Integrar P12-T02; después P12-T03 (presupuestos deterministas).
 
 Hallazgos abiertos: `docs/BACKLOG.md`. Plan de fases: `ROADMAP.md`. Cambios integrados: `CHANGELOG.md`.
 

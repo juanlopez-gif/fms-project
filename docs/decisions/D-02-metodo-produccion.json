@@ -1,0 +1,99 @@
+{
+  "decision": "D-02",
+  "frozen": true,
+  "source_manifest": "results/p12_selection/manifest.json",
+  "source_manifest_sha256": "40f4f9601ea4f6d9cefdbd811248a6d23b1020d336c5ddf6b63e19f03545707f",
+  "measured_commit": "2c8280f2b9acc6318739176ae072861ca9b88a9f",
+  "ortools": "9.15.6755",
+  "budget": {
+    "bound_seconds": 10,
+    "max_iterations": 8,
+    "per_run_timeout_seconds": 900,
+    "routing_seconds": 60,
+    "type": "wall_clock"
+  },
+  "production_research_method": {
+    "profile": "spatial-portfolio",
+    "portfolio_strategy": "portfolio"
+  },
+  "thresholds": {
+    "cell": {
+      "makespan_max": 165,
+      "lower_bound_ticks": 51
+    },
+    "expanded": {
+      "makespan_max": 285,
+      "lower_bound_ticks": 74
+    }
+  },
+  "classification": {
+    "spatial-reference": "REFERENCE",
+    "spatial-decomposed": "BASELINE",
+    "spatial-portfolio": "PRODUCTION RESEARCH METHOD",
+    "spatial-parallel": "ABLATION",
+    "spatial-missions": "ABLATION"
+  },
+  "evidence": {
+    "cell": {
+      "spatial-parallel": {
+        "n": 5,
+        "min": 148,
+        "median": 148,
+        "max": 148,
+        "max_all_repeats": 148
+      },
+      "spatial-missions": {
+        "n": 5,
+        "min": 150,
+        "median": 150,
+        "max": 150,
+        "max_all_repeats": 150
+      },
+      "spatial-portfolio": {
+        "n": 5,
+        "min": 144,
+        "median": 144,
+        "max": 144,
+        "max_all_repeats": 144
+      },
+      "spatial-decomposed": {
+        "n": 5,
+        "min": 483,
+        "median": 483,
+        "max": 483,
+        "max_all_repeats": 483
+      }
+    },
+    "expanded": {
+      "spatial-parallel": {
+        "n": 5,
+        "min": 277,
+        "median": 277,
+        "max": 279,
+        "max_all_repeats": 279
+      },
+      "spatial-missions": {
+        "n": 5,
+        "min": 285,
+        "median": 285,
+        "max": 285,
+        "max_all_repeats": 285
+      },
+      "spatial-portfolio": {
+        "n": 5,
+        "min": 267,
+        "median": 270,
+        "max": 275,
+        "max_all_repeats": 275
+      },
+      "spatial-decomposed": {
+        "n": 5,
+        "min": 1163,
+        "median": 1163,
+        "max": 1163,
+        "max_all_repeats": 1163
+      }
+    }
+  },
+  "lower_bound_method": "cp_sat_free_assignment_timing_relaxation"
+}

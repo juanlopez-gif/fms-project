@@ -3,6 +3,11 @@
 Solo lo integrado en `main` (un merge `--no-ff` por tarea, hecho por el controlador). El trabajo no
 integrado no aparece aquí. Detalle de cada tarea: `docs/BACKLOG.md` y `git log --first-parent main`.
 
+## P12 — Planificador canónico
+
+- **P12-T01** — merge `49c1ae5`: medición de selección (48 ejecuciones, `results/p12_selection/manifest.json`)
+  e informe `docs/tasks/P12-T01_seleccion.md`.
+
 ## P11 — Saneamiento
 
 - **P11-GATE** — 2026-12-04 — merge `ce0beef`: cierre de P11 (clon limpio del remoto, 1300 passed, demos
