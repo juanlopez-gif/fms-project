@@ -40,8 +40,23 @@ RULE = ("Con las filas repeat=0: para cada instancia i en {cell, expanded} y bra
         "La regla no se ajusta tras medir.")
 WRAPPER = ('import sys; import fms.routing.decomposed as d; d.SEED_SEARCH = sys.argv[1]; '
            'from fms.cli import main; sys.exit(main(sys.argv[2:]))')
-DIGEST = ('import json, sys; from fms.validation.spacetime import plan_digest; '
-          'print(plan_digest(json.load(open(sys.argv[1]))))')
+# plan_hash = plan_digest (identidad completa; incluye code_snapshot = hash de todo el árbol).
+# plan_hash_nocode = digest(logical_plan) sin las claves code_snapshot/source_plan_hash
+# (recursivamente en dicts y listas): identidad del plan independiente del árbol de ficheros.
+DIGEST = '''
+import json, sys
+from fms.validation.spacetime import digest, logical_plan, plan_digest
+DROP = ('code_snapshot', 'source_plan_hash')
+def strip(node):
+    if isinstance(node, dict):
+        return {k: strip(v) for k, v in node.items() if k not in DROP}
+    if isinstance(node, list):
+        return [strip(v) for v in node]
+    return node
+plan = json.load(open(sys.argv[1]))
+print(plan_digest(plan))
+print(digest(strip(logical_plan(plan))))
+'''
 
 
 def sha256(path):
@@ -186,7 +201,7 @@ def main():
                    variant_yaml_sha256=v['yaml_sha256'], variant_instance_hash=v['instance_hash'],
                    solve_exit_code=code, timed_out=timed_out, status=None, makespan=None,
                    lower_bound_ticks=None, executable=False, verify_exit_code=None, verify_valid=None,
-                   plan_hash=None, seed_search=None, seed_status=None, seed_objective=None,
+                   plan_hash=None, plan_hash_nocode=None, seed_search=None, seed_status=None, seed_objective=None,
                    seed_limit_seconds=None, wall_seconds=round(wall_s, 3),
                    stderr_tail=stderr[-400:] if (timed_out or code != 0) else '')
         plan_path = dest / 'plan.json'
@@ -199,7 +214,9 @@ def main():
             row['seed_objective'] = seed_meta.get('objective')
             row['seed_limit_seconds'] = seed_meta.get('seed_limit_seconds')
             dig = subprocess.run([python, '-c', DIGEST, str(plan_path)], cwd=tree, env=env, capture_output=True, text=True)
-            row['plan_hash'] = dig.stdout.strip() or None
+            hashes = dig.stdout.split()
+            if dig.returncode == 0 and len(hashes) == 2:
+                row['plan_hash'], row['plan_hash_nocode'] = hashes
             vcode, vout, _, _, _ = run(cli + ['verify', '--instance', v['path'], '--plan', str(plan_path)], tree, env)
             row['verify_exit_code'] = vcode
             vdata = loads(vout)

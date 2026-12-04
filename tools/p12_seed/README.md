@@ -1,4 +1,4 @@
-# tools/p12_seed — ablación de la búsqueda de la semilla de producción (P12-T07)
+# tools/p12_seed — ablación de la búsqueda de la semilla de producción (P12-T07, P12-T07b)
 
 `run_seed_ablation.py` compara los dos brazos de `fms.routing.decomposed.production_seed`
 (`first_solution` y `to_limit`, este con límite determinista `min(límite actual, SEED_LIMIT_SECONDS=5.0)`)
@@ -19,3 +19,11 @@ cd <raíz del árbol de la rama, sin state/>
 - Escribe `results/p12_seed/manifest.json` (schema `p12-seed-v1`) con filas, presupuesto, procedencia,
   resumen (mediana/mín/máx) y la decisión de la regla congelada del contrato.
 - Solo stdlib + pyyaml.
+- Identidad del plan por fila (P12-T07b): `plan_hash` = `plan_digest(plan.json)` (definición sin cambios;
+  incluye `code_snapshot`, que es el hash de **todos** los ficheros del árbol —también `results/`, `docs/`
+  y ficheros no versionados—, así que no es comparable entre el árbol de la campaña y el árbol final que ya
+  contiene el manifiesto) y `plan_hash_nocode` = `digest(V)` con `V = logical_plan(plan.json)` tras
+  eliminar recursivamente (dicts anidados y listas) las claves `code_snapshot` y `source_plan_hash`. Ninguna
+  otra clave se elimina: acciones, trayectorias, asignaciones y metadata de búsqueda siguen dentro. Ambas se
+  calculan en el mismo subproceso (`PYTHONPATH=<árbol>/src`). `plan_hash_nocode` es la identidad que se
+  compara con una ejecución en otro árbol; `plan_hash` solo se compara entre ejecuciones del mismo árbol.
