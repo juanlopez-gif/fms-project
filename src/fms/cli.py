@@ -36,6 +36,18 @@ def _config_file(path, label):
     return read_document(path, label=label, fmt=fmt)
 
 
+ITERATIVE_SPATIAL_PROFILES = frozenset({'spatial-decomposed', 'spatial-parallel', 'spatial-missions',
+                                        'spatial-portfolio'})
+
+
+def _within_cap(flag, seconds, instance):
+    """P-25: a CP budget above the instance cap is rejected, never silently clipped downstream."""
+    cap = instance.solver_config.max_time_seconds
+    if seconds > cap:
+        raise ValueError(f'{flag} {seconds} exceeds the instance solver_config.max_time_seconds {cap}; '
+                         f'request at most {cap}')
+
+
 def main(argv=None):
     from fms.orchestration.solver_budget import denial_tracker
     with denial_tracker() as denied:
@@ -58,9 +70,13 @@ def _main(argv=None):
     solve_parser.add_argument("--out", type=Path, required=True)
     solve_parser.add_argument("--graphs", type=Path, help="JSON mapping vehicle ID to explicit P5 finite graph")
     solve_parser.add_argument("--routing-seconds", type=float, default=None)
-    solve_parser.add_argument("--max-iterations", type=int, default=3)
+    solve_parser.add_argument(
+        "--max-iterations", type=int, default=None,
+        help="iteration limit; by default the planner's own default is used; only for iterative spatial profiles")
     solve_parser.add_argument("--retiming-only", action="store_true", help="omit route and assignment neighborhoods in spatial-parallel")
-    solve_parser.add_argument("--bound-seconds", type=float, default=0.0, help="optional additional CP time for a makespan relaxation with a budgeted spatial planner")
+    solve_parser.add_argument(
+        "--bound-seconds", type=float, default=0.0, help="optional additional CP time for a makespan relaxation with "
+        "a budgeted spatial planner; at most solver_config.max_time_seconds (larger values are rejected)")
     solve_parser.add_argument("--warm-start", type=Path, help="validated spatial plan to retain and improve in spatial-missions or spatial-portfolio")
     solve_parser.add_argument("--portfolio-strategy", choices=("portfolio", "arm_repair", "missions_first"),
                               help="choose the spatial-portfolio search strategy")
@@ -70,7 +86,9 @@ def _main(argv=None):
     certificate = commands.add_parser("certify-missions", help="bound a validated plan in the exact-translation domain")
     certificate.add_argument("--instance", type=Path, required=True)
     certificate.add_argument("--plan", type=Path, required=True)
-    certificate.add_argument("--solver-seconds", type=float, default=0.0)
+    certificate.add_argument(
+        "--solver-seconds", type=float, default=0.0,
+        help="CP time for the mission bound; at most solver_config.max_time_seconds (larger values are rejected)")
     certificate.add_argument("--bound-profile", choices=["ordered", "closed-docks"], default="ordered",
                              help="closed-docks requires exact service poses and continuous disk separation")
     certificate.add_argument("--out", type=Path, required=True)
@@ -295,6 +313,7 @@ def _main(argv=None):
             from math import isfinite
             if not isfinite(args.bound_seconds) or args.bound_seconds < 0:
                 raise ValueError('bound-seconds must be finite and nonnegative')
+            _within_cap('bound-seconds', args.bound_seconds, instance)
             if args.profile != 'spatial-parallel' and args.retiming_only:
                 raise ValueError('retiming-only applies to spatial-parallel')
             from fms.layout.config import BUDGETED_SPATIAL_PROFILES
@@ -304,13 +323,18 @@ def _main(argv=None):
                 raise ValueError('warm-start applies to spatial-missions and spatial-portfolio')
             if args.portfolio_strategy and args.profile != 'spatial-portfolio':
                 raise ValueError('portfolio-strategy applies to spatial-portfolio')
+            if args.max_iterations is not None and args.profile not in ITERATIVE_SPATIAL_PROFILES:
+                raise ValueError(f'max-iterations applies to {", ".join(sorted(ITERATIVE_SPATIAL_PROFILES))}, '
+                                 f'not to {args.profile}')
+            iterations = {} if args.max_iterations is None else dict(max_iterations=args.max_iterations)
             if args.profile.startswith('spatial-'):
                 from fms.routing.spacetime_model import solve as solve_reference
                 from fms.routing.decomposed import solve as solve_decomposed
                 from fms.simulation.spacetime_replay import verify_bundle
                 if args.routing_seconds is not None and (not isfinite(args.routing_seconds) or args.routing_seconds < 0):
                     raise ValueError('routing-seconds must be finite and nonnegative')
-                if args.max_iterations < 1:raise ValueError('max-iterations must be positive')
+                if args.max_iterations is not None and args.max_iterations < 1:
+                    raise ValueError('max-iterations must be positive')
                 if args.graphs and args.profile != 'spatial-reference':
                     raise ValueError('--graphs applies to spatial-reference')
                 graphs = _read_object(args.graphs, 'graphs') if args.graphs else None
@@ -322,13 +346,13 @@ def _main(argv=None):
                     from fms.routing.parallel import solve as solve_parallel
                     plan = solve_parallel(
                         instance, root=args.root, max_seconds=args.routing_seconds,
-                        max_iterations=args.max_iterations, neighborhoods=not args.retiming_only,
+                        **iterations, neighborhoods=not args.retiming_only,
                     )
                 elif args.profile == 'spatial-missions':
                     from fms.routing.parallel_missions import solve as solve_missions
                     plan = solve_missions(
                         instance, root=args.root, max_seconds=args.routing_seconds,
-                        max_iterations=args.max_iterations, warm_start=warm_start,
+                        **iterations, warm_start=warm_start,
                         on_incumbent=lambda plan: atomic_json(args.out / 'incumbent.json', plan.model_dump(mode='json')),
                         on_mission_incumbent=lambda plan: atomic_json(
                             args.out / 'mission_incumbent.json', plan.model_dump(mode='json')),
@@ -337,12 +361,12 @@ def _main(argv=None):
                     from fms.routing.portfolio import solve as solve_portfolio
                     plan = solve_portfolio(
                         instance, root=args.root, max_seconds=args.routing_seconds,
-                        max_iterations=args.max_iterations, warm_start=warm_start,
+                        **iterations, warm_start=warm_start,
                         policy=args.portfolio_strategy or 'portfolio',
                         on_incumbent=lambda plan: atomic_json(args.out / 'incumbent.json', plan.model_dump(mode='json')),
                     )
                 else:
-                    plan=solve_decomposed(instance,root=args.root,max_seconds=args.routing_seconds,max_iterations=args.max_iterations)
+                    plan=solve_decomposed(instance,root=args.root,max_seconds=args.routing_seconds,**iterations)
                 executable=False
                 plan_path = args.out / 'unvalidated_plan.json'
                 published = plan.model_dump()
@@ -438,6 +462,7 @@ def _main(argv=None):
         elif args.command == "certify-missions":
             from fms.routing.mission_bounds import gap_against_exact_mission_plan, ordered_mission_bound
             instance = load_instance(args.instance)
+            _within_cap('solver-seconds', args.solver_seconds, instance)
             plan = _read_object(args.plan, 'plan')
             code_snapshot = build_snapshot()
             certify, compare = ordered_mission_bound, gap_against_exact_mission_plan
