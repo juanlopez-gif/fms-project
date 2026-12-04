@@ -1,0 +1,200 @@
+{
+ "task": "P11-T12b3",
+ "measured_commit": "8ec1ac0c6a7a6e02de67d227165591fce7978bd2",
+ "clone": "$D/t (git clone --no-local, checkout --detach 8ec1ac0, sin state/)",
+ "suite_fresh_venv": {
+  "env": "$D/venv: pip install --require-hashes -r requirements.lock; pip install --no-deps -e $D/t",
+  "command": "$D/venv/bin/python -m pytest -q -p no:cacheprovider -rs",
+  "cwd": "$D/t",
+  "ortools": "9.15.6755",
+  "pytest": "9.2.0",
+  "fms_file": "$D/t/src/fms/__init__.py",
+  "exit": 0,
+  "final_line": "1280 passed",
+  "egg_info_removed_after": "$D/t/src/fms_research.egg-info"
+ },
+ "suite_fms_venv": {
+  "command": "test -x \"$HOME/fms_venv/bin/python\" && \"$HOME/fms_venv/bin/python\" -m pytest -q -p no:cacheprovider",
+  "cwd": "$D/t",
+  "exit": 0,
+  "final_line": "1280 passed"
+ },
+ "ac8_audit_publication_no_pythonpath": "3 passed",
+ "ac10_oracle_regression_test": "2 passed, 44 deselected",
+ "gate": {
+  "tool": "tools/audit/p11_t12a/gate_check.py",
+  "python": "~/fms_venv/bin/python",
+  "verdict": "GATE EQUIVALENT 14",
+  "reference": "c56bc8b (results/p11_t12a/gate_g1.json)",
+  "campaign": {
+   "seeds": [
+    13
+   ],
+   "rows": 6,
+   "status": "SIMULATED_PORTABILITY_COMPLETED",
+   "row_outcomes": [
+    [
+     "compact_fast",
+     "instances/perturbations/portable_cell.json",
+     "FEASIBLE",
+     true
+    ],
+    [
+     "compact_fast",
+     "instances/perturbations/narrow_access.json",
+     "FEASIBLE",
+     true
+    ],
+    [
+     "compact_fast",
+     "instances/perturbations/blocked_access.json",
+     "SAFE_STOP_FAILED",
+     false
+    ],
+    [
+     "wide_slow",
+     "instances/perturbations/portable_cell.json",
+     "FEASIBLE",
+     true
+    ],
+    [
+     "wide_slow",
+     "instances/perturbations/narrow_access.json",
+     "SAFE_STOP_FAILED",
+     false
+    ],
+    [
+     "wide_slow",
+     "instances/perturbations/blocked_access.json",
+     "SAFE_STOP_FAILED",
+     false
+    ]
+   ]
+  },
+  "state_dir_created": false,
+  "table": [
+   {
+    "case": "control",
+    "contract": "ACCEPTED",
+    "receipt": "ACCEPTED"
+   },
+   {
+    "case": "M1",
+    "contract": "REJECTED",
+    "receipt": "REJECTED"
+   },
+   {
+    "case": "M2",
+    "contract": "REJECTED",
+    "receipt": "REJECTED"
+   },
+   {
+    "case": "M3",
+    "contract": "REJECTED",
+    "receipt": "REJECTED"
+   },
+   {
+    "case": "M4",
+    "contract": "REJECTED",
+    "receipt": "REJECTED"
+   },
+   {
+    "case": "M5",
+    "contract": "REJECTED",
+    "receipt": "REJECTED"
+   },
+   {
+    "case": "M6",
+    "contract": "REJECTED",
+    "receipt": "REJECTED"
+   },
+   {
+    "case": "M7",
+    "contract": "REJECTED",
+    "receipt": "REJECTED"
+   },
+   {
+    "case": "M8",
+    "contract": "REJECTED",
+    "receipt": "REJECTED"
+   },
+   {
+    "case": "M9",
+    "contract": "REJECTED",
+    "receipt": "REJECTED"
+   },
+   {
+    "case": "M10",
+    "contract": "REJECTED",
+    "receipt": "REJECTED"
+   },
+   {
+    "case": "M11",
+    "contract": "REJECTED",
+    "receipt": "REJECTED"
+   },
+   {
+    "case": "M12",
+    "contract": "REJECTED",
+    "receipt": "REJECTED"
+   },
+   {
+    "case": "M13",
+    "contract": "ACCEPTED",
+    "receipt": "ACCEPTED"
+   }
+  ]
+ },
+ "oracle": {
+  "tool": "tools/audit/p11_t12a/oracle_check.py",
+  "python": "~/fms_venv/bin/python",
+  "verdict": "ORACLE EQUAL 4",
+  "reference": "results/p11_t12a/oracle_g1.json",
+  "rows": [
+   {
+    "required_yaw": 5e-11,
+    "instance_hash": "c005234540e208378684af925ffc3d20b13da245f1badee41db14bbb1e0179b9",
+    "graph_sha256": "20770b37a64ce499f38ea4b1bbc59827a8f8ed828bd2948112bd6531d018b9ed",
+    "method": "enum",
+    "status": "OPTIMAL",
+    "objective": 13,
+    "movement_objective": 5,
+    "executable": null,
+    "replay_status": null
+   },
+   {
+    "required_yaw": 5e-11,
+    "instance_hash": "c005234540e208378684af925ffc3d20b13da245f1badee41db14bbb1e0179b9",
+    "graph_sha256": "20770b37a64ce499f38ea4b1bbc59827a8f8ed828bd2948112bd6531d018b9ed",
+    "method": "solve",
+    "status": "OPTIMAL",
+    "objective": 13,
+    "movement_objective": 5,
+    "executable": true,
+    "replay_status": "SPATIOTEMPORAL_VALIDATED"
+   },
+   {
+    "required_yaw": 5e-10,
+    "instance_hash": "0987e430fb0f9ed77f263431629408cf0bd95dbc704a0552ae8149e89ccb97f8",
+    "graph_sha256": "8a45e07275978a2470dd0c15a59f6fd68d6a2962e8f9db86db72916765b9595d",
+    "method": "enum",
+    "status": "OPTIMAL",
+    "objective": 14,
+    "movement_objective": 6,
+    "executable": null,
+    "replay_status": null
+   },
+   {
+    "required_yaw": 5e-10,
+    "instance_hash": "0987e430fb0f9ed77f263431629408cf0bd95dbc704a0552ae8149e89ccb97f8",
+    "graph_sha256": "8a45e07275978a2470dd0c15a59f6fd68d6a2962e8f9db86db72916765b9595d",
+    "method": "solve",
+    "status": "OPTIMAL",
+    "objective": 14,
+    "movement_objective": 6,
+    "executable": true,
+    "replay_status": "SPATIOTEMPORAL_VALIDATED"
+   }
+  ]
+ }
+}
