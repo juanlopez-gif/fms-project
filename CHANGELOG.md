@@ -9,6 +9,11 @@ integrado no aparece aquí. Detalle de cada tarea: `docs/BACKLOG.md` y `git log 
   `~/fms_project_legacy_2026-12-02` (2 276 066 B, 267 ficheros) tras ORACLE PASS, NOPROC PASS y copias NAS
   VERIFIED de salvage y archive; informe `docs/tasks/P12-T00_retirar_legacy.md`. Cierre de P11 (P11-GATE
   DONE, merge `ce0beef`): ver la entrada de P11 más abajo.
+- **P12-T07b** — (pendiente de integración, commit verificado `6208094`): ablación de la semilla de producción
+  (`production_seed(search=first_solution|to_limit)`, driver `tools/p12_seed/` con `plan_hash_nocode`): 24
+  ejecuciones, regla congelada; se mantiene `first_solution` (resultado científico NEGATIVE: cell mediana 154
+  con to_limit frente a 144); demos cell 144 / expanded 282 sin cambio; manifiesto
+  `results/p12_seed/manifest.json` e informe `docs/tasks/P12-T07_semilla.md`.
 - **P12-T06** — (pendiente de integración, commit verificado `1bca8e8`): topes silenciosos (P-25): la CLI
   rechaza con salida 2 `--bound-seconds` y `--solver-seconds` por encima de `max_time_seconds` y
   `--max-iterations` explícito con perfiles no iterativos; sin el flag cada planificador usa su valor por
