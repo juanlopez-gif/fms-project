@@ -1,5 +1,4 @@
 """P3 fleet provider over the shared physical handling core."""
-from pathlib import Path
 import time
 import ortools
 from ortools.sat.python import cp_model

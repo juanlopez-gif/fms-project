@@ -8,7 +8,7 @@ import pytest
 from fms.domain.schemas import load_instance
 from fms.experiments.analysis import analyze
 from fms.experiments.baselines import parking_control,parking_contrasts
-from fms.experiments.portfolio_campaign import observe, scheduled, summarize, process_leases, solver_time
+from fms.experiments.portfolio_campaign import observe, scheduled, summarize, solver_time
 from fms.layout.candidates import LayoutCandidate,apply_candidate
 from fms.simulation.controller import run
 from fms.simulation.portability import PortabilityConfig,apply_profile,assess_expectation,expected_matrix,portability_verdict

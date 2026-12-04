@@ -1,8 +1,6 @@
 from copy import deepcopy
 from pathlib import Path
-import json
 import pytest
-import yaml
 from fms.domain.schemas import Instance, load_instance
 from fms.domain.solution import Solution
 from fms.scheduling.model_builder import build_model, solve

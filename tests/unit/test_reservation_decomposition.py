@@ -1,9 +1,8 @@
 """Regression evidence for continuous reservations and serial refinement."""
-import json
 from pathlib import Path
 import random
 
-from fms.domain.schemas import Instance, load_instance
+from fms.domain.schemas import load_instance
 from fms.routing.reservations import swept_distance, stationary, ReservationTable, route
 
 ROOT = Path(__file__).resolve().parents[2]

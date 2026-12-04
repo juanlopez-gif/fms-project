@@ -1,39 +1,47 @@
 name: tests
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  ci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -r requirements.lock
-      - run: python -m pip install --no-build-isolation --no-deps .
-      - run: python -m pytest -q
-      - run: python -m fms.cli validate-instance --instance instances/tiny/p0.yaml
-
-  installed-wheel:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Fetch the pinned binary dependencies
-        run: python -m pip download --only-binary=:all: --require-hashes -r requirements.lock -d "$RUNNER_TEMP/wheelhouse"
-      - name: Build and install offline
+      - name: Install from the hashed lock
         run: |
-          python -m venv "$RUNNER_TEMP/fms-env"
-          py="$RUNNER_TEMP/fms-env/bin/python"
-          "$py" -m pip install --no-index --find-links "$RUNNER_TEMP/wheelhouse" --require-hashes -r requirements.lock
-          "$py" -m pip wheel --no-index --no-deps --no-build-isolation . -w "$RUNNER_TEMP/dist"
-          "$py" -m pip install --no-index --no-deps "$RUNNER_TEMP"/dist/*.whl
+          python -m pip install --require-hashes -r requirements.lock
+          python -m pip install --no-deps -e .
+      - name: Full test suite
+        run: python -m pytest -q -p no:cacheprovider
+      - name: Ruff (pyflakes rules)
+        run: |
+          python -m pip install ruff==0.14.0
+          ruff check --select F --no-cache --extend-exclude tools/campaigns/legacy src tests tools
+      - name: Build and install the wheel in a clean venv
+        run: |
+          python -m venv "$RUNNER_TEMP/wenv"
+          py="$RUNNER_TEMP/wenv/bin/python"
+          "$py" -m pip install --require-hashes -r requirements.lock
+          "$py" -m pip wheel --no-deps . -w "$RUNNER_TEMP/dist"
+          "$py" -m pip install --no-deps "$RUNNER_TEMP"/dist/*.whl
           "$py" -m pip check
-      - name: Exercise the installed distribution outside the checkout
+      - name: Solve and verify the demos outside the checkout
         working-directory: ${{ runner.temp }}
         run: |
           unset PYTHONPATH
-          py="$RUNNER_TEMP/fms-env/bin/python"
-          "$py" -I "$GITHUB_WORKSPACE/tools/check_installed.py" "$GITHUB_WORKSPACE" "$RUNNER_TEMP/probe"
-          "$py" -I -m pytest -o pythonpath= --import-mode=importlib "$GITHUB_WORKSPACE/tests" -q
+          py="$RUNNER_TEMP/wenv/bin/python"
+          for n in cell expanded; do
+            "$py" -I -m fms.cli solve --instance "$GITHUB_WORKSPACE/instances/demo/$n.yaml" --out "out/$n"
+            "$py" -I -m fms.cli verify --instance "$GITHUB_WORKSPACE/instances/demo/$n.yaml" --plan "out/$n/plan.json"
+            "$py" -I -c "import json,sys; r=json.load(open('out/$n/spatial_report.json')); sys.exit(0 if r['executable'] is True else 1)"
+          done

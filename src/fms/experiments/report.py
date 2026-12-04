@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from fms.domain.structured_input import load_mapping_document, read_document
-from fms.domain.schemas import Instance,load_instance
+from fms.domain.schemas import load_instance
 from fms.experiments.analysis import analyze
 from fms.orchestration.snapshot import build_snapshot
 from fms.orchestration.state import atomic_json

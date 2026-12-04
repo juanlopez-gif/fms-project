@@ -6,7 +6,6 @@ continuous verification is mandatory, and stalls never prove infeasibility.
 """
 from copy import deepcopy
 from math import dist, isfinite
-from pathlib import Path
 import time
 import ortools
 from fms.simulation.engine import Engine, Violation, ticks, loc, validate_event_budget

@@ -4,7 +4,6 @@ No real vehicle assignment, aggregate fleet capacity or collision claim is made.
 """
 from dataclasses import dataclass
 from math import dist
-from pathlib import Path
 import time
 import json
 import ortools

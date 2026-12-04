@@ -1,6 +1,5 @@
 from copy import deepcopy
 from pathlib import Path
-import json
 import pytest
 from ortools.sat.python import cp_model
 from fms.domain.schemas import Instance,load_instance

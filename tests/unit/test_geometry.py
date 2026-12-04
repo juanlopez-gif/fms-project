@@ -1,8 +1,7 @@
-import copy
 import math
 from pathlib import Path
 import pytest
-from fms.domain.schemas import load_instance, Instance, Obstacle
+from fms.domain.schemas import load_instance, Obstacle
 from fms.routing.geometry import segment_free, segment_rectangle_distance
 from fms.routing.graph import build_graph, cache_key
 from fms.routing.pathfinding import route

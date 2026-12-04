@@ -70,7 +70,6 @@ def test_uncertain_provider_is_not_repeated(tmp_path):
 
 
 def test_remaining_wall_is_passed_to_backend(tmp_path):
-    import time
     s=setup_supervisor(tmp_path)
     class Capture:
         kind='test'

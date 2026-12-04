@@ -5,7 +5,6 @@ have private transit states, so no other choice is possible before completion.
 """
 import math
 import time
-from pathlib import Path
 import ortools
 from ortools.sat.python import cp_model
 from fms.domain.schemas import Instance
