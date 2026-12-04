@@ -282,6 +282,8 @@ class Instance(StrictModel):
                     raise ValueError(f"{vehicle.id}: unknown initial_location_ref {ref.kind}:{ref.id}")
                 if resources[ref.kind, ref.id] != vehicle.initial_position:
                     raise ValueError(f"{vehicle.id}: initial location reference position mismatch at {ref.kind}:{ref.id}")
+            if len(set(vehicle.compatible_load_classes)) != len(vehicle.compatible_load_classes):
+                raise ValueError(f"{vehicle.id}: duplicate load class")
             parking = vehicle.terminal_parking_id
             if parking is not None and ('parking', parking) not in resources:
                 raise ValueError(f"{vehicle.id}: unknown terminal parking {parking}")
@@ -302,7 +304,6 @@ class Instance(StrictModel):
                 if locations[t.origin.kind,t.origin.id]==locations[t.destination.kind,t.destination.id] and t.duration!=0: raise ValueError('coincident fleet endpoints require zero travel')
                 if locations[t.origin.kind,t.origin.id]!=locations[t.destination.kind,t.destination.id] and t.duration==0: raise ValueError('distinct fleet positions require positive travel')
             for v in self.vehicles:
-                if len(set(v.compatible_load_classes))!=len(v.compatible_load_classes): raise ValueError('duplicate load class')
                 matches=[key for key,pos in locations.items() if key[0]!='initial' and pos==v.initial_position]
                 if matches and v.initial_location_ref is None: raise ValueError('initial_location_ref required at dock/parking')
                 if v.initial_location_ref is not None and len(matches)>1:
