@@ -1,9 +1,9 @@
 from itertools import permutations, product
 from pathlib import Path
-from time import monotonic
 
 import pytest
 
+from fms.routing.work_budget import now as work_now
 from fms.domain.schemas import load_instance
 from fms.routing.mission_patterns import MissionPatterns
 from fms.routing import parallel, parallel_missions
@@ -125,7 +125,7 @@ def test_nearby_mission_insertion_preserves_idle_trajectory_and_reuses_paths(pla
     patterns = MissionPatterns(instance, raw['actions'])
     start = patterns.from_plan(plan)
     old = _IncumbentItineraries(raw, patterns)
-    deadline = monotonic() + 3.0
+    deadline = work_now() + 3.0
     choices = _nearby_orders(patterns, start, deadline, 4)
     assert choices and all(choice[2] == 'insertion' for choice in choices)
     template = _itinerary(patterns, choices[0][0], raw['actions'], raw['assignments'],

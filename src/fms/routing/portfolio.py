@@ -4,14 +4,14 @@ from collections import Counter
 from itertools import combinations, product
 from math import isfinite
 from random import Random
-from time import monotonic
 
 from fms.domain.spatial_solution import PORTFOLIO_SEARCH_METHOD, SpatialSolution
 from fms.orchestration.snapshot import build_snapshot
 from fms.orchestration.solver_budget import RecoverableSolverError, recoverable_solver_errors
-from fms.routing import decomposed, parallel, parallel_events, parallel_missions, portfolio_pickups, portfolio_routes
+from fms.routing import decomposed, parallel, parallel_events, parallel_missions, portfolio_pickups, portfolio_routes, work_budget
 from fms.routing.mission_patterns import MissionPatterns
 from fms.routing.parallel_collision_cache import CollisionCache
+from fms.routing.work_budget import now, wall
 from fms.validation.spacetime import digest
 
 
@@ -27,13 +27,13 @@ def _late_jobs(plan):
 def _coordinated_advance(search, graph_cache, deadline, jobs, *, arm_repair=None):
     raw = search.incumbent.model_dump(mode='json')
     observations = Counter()
-    started = monotonic()
+    started = wall()
     for job in jobs:
         chain = sorted((row for row in raw['actions'] if row['job_id'] == job),
                        key=lambda row: (row['start'], row['end']))
         scopes = [right['start'] for left, right in zip(chain, chain[1:]) if right['start'] > left['end']]
         for offset, scope in product((1, 2, 4, 8, 3, 6), [0, *reversed(scopes[-2:])]):
-            if monotonic() >= deadline:
+            if now() >= deadline:
                 break
             proposal, moves = portfolio_routes.advance_job(search.instance, raw, job, offset, from_tick=scope)
             if proposal is None:
@@ -45,25 +45,25 @@ def _coordinated_advance(search, graph_cache, deadline, jobs, *, arm_repair=None
             if arm_repair is not None:
                 arm_repair(proposal, search.attempts[-1], deadline)
             for row in portfolio_routes.conflict_legs(search.instance, proposal, moves)[:3]:
-                until = min(deadline, monotonic()+0.55)
+                until = min(deadline, now()+0.55)
                 for repair in portfolio_routes.alternate_leg(search.instance, proposal, row, until,
                                                               graph_cache, observations):
                     search.evaluate(search.to_plan(repair), 'coordinated_route_and_schedule',
                                     {**evidence, 'routed_leg': row['id'], 'routed_vehicle': row['vehicle_id']})
     search.attempts.append(dict(stage='bilateral_neighborhood', status='SAMPLED', retained=False,
-                                wall_seconds=monotonic()-started, exploration=dict(observations)))
+                                wall_seconds=wall()-started, exploration=dict(observations)))
 
 
 def _compact_routes(search, graphs, deadline):
     raw = search.incumbent.model_dump(mode='json')
     observations = Counter()
-    started = monotonic()
+    started = wall()
     for excess, row in portfolio_routes.compressible_legs(search.instance, raw)[:16]:
-        if monotonic() >= deadline:
+        if now() >= deadline:
             break
         improved = False
         for delay in (0, int(excess)):
-            until = min(deadline, monotonic()+0.35)
+            until = min(deadline, now()+0.35)
             for data in portfolio_routes.alternate_leg(search.instance, raw, row, until, graphs, observations,
                                                       compact=True, delay=delay):
                 tested = search.to_plan(data)
@@ -75,14 +75,14 @@ def _compact_routes(search, graphs, deadline):
             if improved:
                 break
     search.attempts.append(dict(stage='route_envelope_neighborhood', status='SAMPLED', retained=False,
-                                wall_seconds=monotonic()-started, exploration=dict(observations)))
+                                wall_seconds=wall()-started, exploration=dict(observations)))
 
 
 def _connect_pickups(search, graphs, cache, deadline, *, repair_queue):
     observations = Counter()
-    began = monotonic()
+    began = wall()
     tested = set()
-    while monotonic() < deadline and len(tested) < 8:
+    while now() < deadline and len(tested) < 8:
         raw = search.incumbent.model_dump(mode='json')
         stop = next((s for s in portfolio_routes.intermediate_parking(raw) if s[1]['id'] not in tested), None)
         if stop is None:
@@ -95,10 +95,10 @@ def _connect_pickups(search, graphs, cache, deadline, *, repair_queue):
                        'routed_vehicle': left['vehicle_id']}
             search.evaluate(search.to_plan(candidate), 'direct_connection_to_pickup', context)
             if repair_queue:
-                local = min(deadline, monotonic()+1.4)
+                local = min(deadline, now()+1.4)
                 _repair(search, candidate, 'connection_and_queue_repair', local, cache, context, max_shift=6)
     search.attempts.append(dict(stage='parking_connection_neighborhood', status='SAMPLED', retained=False,
-                                wall_seconds=monotonic()-began, exploration=dict(observations)))
+                                wall_seconds=wall()-began, exploration=dict(observations)))
 
 
 def _prepare_pickup_headings(search, cache, deadline):
@@ -106,7 +106,7 @@ def _prepare_pickup_headings(search, cache, deadline):
     for data, evidence in proposals:
         if search.evaluate(search.to_plan(data), 'pickup_heading', evidence):
             break
-        _repair(search, data, 'pickup_heading_timing', min(deadline, monotonic()+1.0),
+        _repair(search, data, 'pickup_heading_timing', min(deadline, now()+1.0),
                 cache, evidence, max_shift=10)
         if search.attempts[-1].get('retained'):
             break
@@ -135,7 +135,7 @@ def _orders(patterns, base, jobs, deadline, rng):
     candidates = {}
 
     def add(order, family):
-        if monotonic() < deadline and order is not None and order not in candidates:
+        if now() < deadline and order is not None and order not in candidates:
             cost = patterns.estimate(order)
             if cost is not None:
                 candidates[order] = (family, cost)
@@ -149,7 +149,7 @@ def _orders(patterns, base, jobs, deadline, rng):
             add(patterns.greedy(policy), policy)
         for pair in combinations(jobs, 2):
             add(_swap_complete_jobs(patterns, base, pair), 'job_exchange')
-        alternatives = parallel_missions._nearby_orders(patterns, base, min(deadline, monotonic()+0.35), 6)
+        alternatives = parallel_missions._nearby_orders(patterns, base, min(deadline, now()+0.35), 6)
         for order, _, family in alternatives:
             add(order, family)
     ranked = sorted(candidates, key=lambda order: (candidates[order][1], rng.random(), order))
@@ -160,7 +160,7 @@ def _orders(patterns, base, jobs, deadline, rng):
 
 
 def _solver_stage(search, stage, solve, **evidence):
-    started = monotonic()
+    started = wall()
     try:
         with recoverable_solver_errors() as scope:
             return solve()
@@ -169,13 +169,13 @@ def _solver_stage(search, stage, solve, **evidence):
             raise
         search.attempts.append({**evidence, **exc.diagnostic(), 'stage': stage, 'retained': False,
                                 'incumbent_available': search.incumbent is not None,
-                                'wall_seconds': monotonic() - started})
+                                'wall_seconds': wall() - started})
         return None
 
 
 def _repair(search, template, stage, deadline, cache, evidence, *, jobs=None, trace_route=None, max_shift=None,
             max_objective=None):
-    if monotonic() >= deadline:
+    if now() >= deadline:
         return
     trace_route = trace_route or {}
     key = digest({field: template[field] for field in ('actions', 'vehicle_timeline', 'trajectories', 'assignments')})
@@ -227,12 +227,12 @@ def _repair_arm_conflict(search, proposal, rejected, deadline, cache, routes):
     if key in search.neighborhood_keys:
         return
     search.neighborhood_keys.add(key)
-    deadline = min(deadline, monotonic()+3.25)
+    deadline = min(deadline, now()+3.25)
     ceiling = search.incumbent.objective-1
     evidence = {'arm': arm, 'conflict_tick': tick, 'conflict_actions': [a['id'] for a in actions], 'jobs': jobs}
-    _repair(search, proposal, 'arm_queue_timing', min(deadline, monotonic()+0.85), cache, evidence,
+    _repair(search, proposal, 'arm_queue_timing', min(deadline, now()+0.85), cache, evidence,
             jobs=jobs, max_shift=10, max_objective=ceiling)
-    if search.incumbent.objective <= ceiling or monotonic() >= deadline:
+    if search.incumbent.objective <= ceiling or now() >= deadline:
         return
     raw = search.incumbent.model_dump(mode='json')
     patterns = MissionPatterns(search.instance, raw['actions'])
@@ -241,9 +241,9 @@ def _repair_arm_conflict(search, proposal, rejected, deadline, cache, routes):
     missions = {a['mission_id']: abs(a['end']-tick) for a in raw['actions']
                 if a['type'] == 'MOVE' and a['job_id'] in jobs}
     options = {}
-    rank_deadline = min(deadline, monotonic()+0.25)
+    rank_deadline = min(deadline, now()+0.25)
     for insertion in patterns.insertions(base):
-        if monotonic() >= rank_deadline:
+        if now() >= rank_deadline:
             break
         if insertion.mission_id not in missions or tuple(map(bool, insertion.pattern)) != tuple(map(bool, base)):
             continue
@@ -252,10 +252,10 @@ def _repair_arm_conflict(search, proposal, rejected, deadline, cache, routes):
             if score is not None:
                 options[insertion.pattern] = (missions[insertion.mission_id], score, insertion.mission_id)
     for order, (_, score, mission) in sorted(options.items(), key=lambda item: (item[1], item[0]))[:2]:
-        if monotonic() >= deadline:
+        if now() >= deadline:
             break
         detail = {**evidence, 'reordered_mission': mission, 'surrogate': list(score)}
-        local = min(deadline, monotonic()+1.25)
+        local = min(deadline, now()+1.25)
         try:
             template = parallel_missions._itinerary(patterns, order, raw['actions'], raw['assignments'], routes,
                                                     local, incumbent=preserved)
@@ -269,29 +269,29 @@ def _repair_arm_conflict(search, proposal, rejected, deadline, cache, routes):
 
 
 def _rebuild(search, routes, cache, rng, seed, budget, stage, mode=None):
-    started = monotonic()
+    started = now()
     deadline = min(search.deadline, started+budget)
     if started >= deadline:
         return
     actions = seed['actions']
     patterns = MissionPatterns(search.instance, actions)
     base = patterns.from_plan(search.incumbent)
-    orders = _orders(patterns, base, _late_jobs(search.incumbent), min(deadline, monotonic()+0.7), rng)
+    orders = _orders(patterns, base, _late_jobs(search.incumbent), min(deadline, now()+0.7), rng)
     for index, (order, family, score) in enumerate(orders[:4]):
-        if monotonic() >= deadline:
+        if now() >= deadline:
             break
-        local = min(deadline, monotonic()+max(0.2, budget/3))
+        local = min(deadline, now()+max(0.2, budget/3))
         evidence = {'selection': mode, 'proposal': family, 'surrogate': list(score), 'rank': index,
                     'sequences': {v.id: chain for v, chain in zip(patterns.vehicles, order)}}
-        now = monotonic()
+        began = wall()
         try:
             template = parallel_missions._itinerary(patterns, order, actions, seed['assignments'], routes, local)
         except parallel_missions._RouteUnavailable as exc:
             search.attempts.append({**evidence, 'status': exc.status, 'stage': stage,
-                                    'route_seconds': monotonic()-now, 'retained': False, 'reason': exc.evidence})
+                                    'route_seconds': wall()-began, 'retained': False, 'reason': exc.evidence})
             continue
         _repair(search, template, stage, local, cache, evidence, trace_route={
-            'route_seconds': monotonic()-now, 'route_cache_hits': routes.hits, 'route_cache_misses': routes.misses})
+            'route_seconds': wall()-began, 'route_cache_hits': routes.hits, 'route_cache_misses': routes.misses})
 
 
 def _mode_choices(search, routes, cache, rng, round_index, budget):
@@ -354,6 +354,7 @@ def _legacy(search, solver, stage, allowance, iterations, graphs, **solver_optio
         retain(result)
 
 
+@work_budget.metered
 def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iterations=8,
           warm_start=None, graphs=None, progress=None, on_incumbent=None, policy='portfolio',
           cold_seed_share=None):
@@ -409,21 +410,21 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
         late = _late_jobs(search.incumbent)
         if policy not in {'fixed_timing', 'no_routes'}:
             if differential and policy != 'no_anchor' and iteration == 0:
-                _prepare_pickup_headings(search, cache, monotonic()+min(search.available()*0.20, 4.0))
-            _compact_routes(search, route_templates.graphs, monotonic()+min(search.available()*0.15, 4.0))
+                _prepare_pickup_headings(search, cache, now()+min(search.available()*0.20, 4.0))
+            _compact_routes(search, route_templates.graphs, now()+min(search.available()*0.15, 4.0))
             observed = list(dict.fromkeys((late[0], late[iteration % len(late)])))
-            _coordinated_advance(search, route_templates.graphs, monotonic()+min(search.available()*0.25, 6.0), observed,
+            _coordinated_advance(search, route_templates.graphs, now()+min(search.available()*0.25, 6.0), observed,
                                  arm_repair=arm_repair if policy == 'arm_repair' else None)
             if iteration == 0 or len(search.history) > previous:
                 _connect_pickups(search, route_templates.graphs, cache,
-                                 monotonic()+min(search.available()*0.20, 5.0),
+                                 now()+min(search.available()*0.20, 5.0),
                                  repair_queue=policy != 'no_anchor')
         raw = search.incumbent.model_dump(mode='json')
         # A small timing window lets CP move a traffic queue jointly while
         # retaining the incumbent as a hint. These are local subproblems.
         if policy != 'no_anchor' and (iteration == 0 or len(search.history) > previous):
             for shift in (3, 10):
-                _repair(search, raw, 'anchored_event_repair', monotonic()+min(search.available()*0.25, 7.0),
+                _repair(search, raw, 'anchored_event_repair', now()+min(search.available()*0.25, 7.0),
                         cache, {'policy': policy}, max_shift=shift)
                 raw = search.incumbent.model_dump(mode='json')
         elif policy == 'fixed_timing':

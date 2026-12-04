@@ -6,8 +6,8 @@ No other vehicles are considered here; multi-vehicle coordination is P6.
 """
 import heapq
 import math
-import time
 from fms.routing.graph import build_graph
+from fms.routing.work_budget import now
 from fms.validation.yaw import within_yaw_tolerance, shortest_signed_arc
 from fms.domain.units import ticks, travel_ticks, turn_ticks
 
@@ -45,7 +45,7 @@ def route(instance,vehicle,origin,destination,*,start_yaw=None,end_yaw=_ENDPOINT
     if end_yaw_tolerance is None:
         end_yaw_tolerance = tolerance if end_yaw == target else 0.0
     allowance=instance.spatial_config.max_search_seconds if max_seconds is None else max_seconds
-    deadline=time.monotonic()+allowance
+    deadline=now()+allowance
     result=dict(status='NOT_FOUND_WITHIN_BUDGET',segments=[],duration=None,polyline=[],
                 executable=False,scope='individual route only; no fleet collision certificate',diagnostics=[])
     if allowance<=0:
@@ -61,7 +61,7 @@ def route(instance,vehicle,origin,destination,*,start_yaw=None,end_yaw=_ENDPOINT
     initial=(start,yaw);cost={initial:0};previous={};counter=0;queue=[(0,counter,initial)]
     best=None;best_cost=math.inf
     while queue:
-        if time.monotonic()>=deadline:
+        if now()>=deadline:
             result.update(status='BUDGET_EXHAUSTED',diagnostics=['route search deadline exhausted']);return result
         value,_,state=heapq.heappop(queue)
         if value!=cost[state]:continue

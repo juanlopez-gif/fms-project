@@ -3,7 +3,6 @@ from collections import defaultdict
 from dataclasses import dataclass
 from itertools import combinations
 from math import dist, isfinite
-from time import monotonic
 
 from ortools.sat.python import cp_model
 
@@ -23,6 +22,7 @@ from fms.routing.parallel_timing import (
     _same_pose,
     shifted,
 )
+from fms.routing import work_budget
 from fms.routing.reservations import stationary
 
 _TOL = 1e-8
@@ -368,7 +368,7 @@ def repair_mission_pattern(instance, pattern, deadline, *, root=None, max_object
 
 
 def _repair(instance, raw, deadline, root, ceiling, jobs, *, mission_pattern, collision_cache=None, max_shift=None):
-    started = monotonic()
+    started = work_budget.wall()
     telemetry = {
         'stage': 'fixed_mission_order_timing' if mission_pattern else _METHOD,
         'bound_scope': ('fixed routes, vehicle assignments and order; non-neighbor jobs may be frozen'
@@ -387,20 +387,21 @@ def _repair(instance, raw, deadline, root, ceiling, jobs, *, mission_pattern, co
         _deadline(deadline)
     except (UnsupportedTemplate, BuildTimeExceeded) as exc:
         telemetry.update(status='BUDGET_EXHAUSTED' if isinstance(exc, BuildTimeExceeded) else 'UNSUPPORTED_TEMPLATE',
-                         reason=str(exc), build_seconds=monotonic()-started, solver_seconds=0.0)
+                         reason=str(exc), build_seconds=work_budget.wall()-started, solver_seconds=0.0)
         return None, telemetry
     finally:
         if collision_cache is not None:
             telemetry['collision_cache'] = collision_cache.statistics()
-    telemetry.update(build_seconds=monotonic()-started, separations=model.separations,
+    telemetry.update(build_seconds=work_budget.wall()-started, separations=model.separations,
                      variables=len(model.model.proto.variables), constraints=len(model.model.proto.constraints))
     solver = cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds = min(
-        instance.solver_config.max_time_seconds, max(1e-6, deadline-monotonic()),
-    )
+    # The work clock sets the deterministic limit; wall time is a loose safety cap.
+    solver.parameters.max_deterministic_time, solver.parameters.max_time_in_seconds = work_budget.cp_limits(
+        deadline, instance.solver_config.max_time_seconds)
     solver.parameters.num_search_workers = instance.solver_config.workers
     solver.parameters.random_seed = instance.solver_config.random_seed
     outcome = budgeted_solve(solver, model.model, root=root)
+    work_budget.settle_cp(solver, outcome.invoked)
     status = solver.status_name(outcome.status)
     telemetry.update(status=status, solver_seconds=solver.wall_time if outcome.invoked else 0.0,
                      allowance_seconds=outcome.allowance_seconds,

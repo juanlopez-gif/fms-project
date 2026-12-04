@@ -1,12 +1,12 @@
 """Pickup proposals that use free approach time to prepare a loaded departure."""
 
 from collections import defaultdict
-from time import monotonic
 
 from fms.domain.units import ticks
 from fms.routing.parallel_routes import _link
 from fms.routing.parallel_timing import shifted
 from fms.routing.portfolio_routes import _with_waits
+from fms.routing.work_budget import now
 
 
 def _move_turn(instance, raw, approach, pickup, move, paths, earliest):
@@ -58,7 +58,7 @@ def advance_pickup_heading(instance, plan, deadline):
     must validate the complete result (including the earlier approach) before
     retaining it, or use the proposal as a template for queue repair.
     """
-    if monotonic() >= deadline:
+    if now() >= deadline:
         return
     raw = plan.model_dump(mode='json')
     free_heading = {dock.id for dock in instance.docks if dock.yaw is None}
@@ -75,7 +75,7 @@ def advance_pickup_heading(instance, plan, deadline):
     earliest = release.copy()
     events = sorted(raw['vehicle_timeline'], key=lambda row: (row['start'], row['end']))
     for pickup in events:
-        if monotonic() >= deadline:
+        if now() >= deadline:
             break
         vid = pickup['vehicle_id']
         if vid not in release or pickup['type'] == 'WAIT':

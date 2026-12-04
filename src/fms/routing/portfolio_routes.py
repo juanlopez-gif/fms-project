@@ -3,7 +3,6 @@
 from collections import Counter, defaultdict
 from itertools import product
 from math import ceil
-from time import monotonic
 
 from fms.domain.units import travel_ticks
 from fms.routing.geometry import segment_free
@@ -11,6 +10,7 @@ from fms.routing.graph import build_graph
 from fms.routing.parallel_routes import _link, _ref
 from fms.routing.parallel_timing import shifted
 from fms.routing.reservations import ReservationTable, route, stationary
+from fms.routing.work_budget import now
 from fms.scheduling.fleet_model import initial
 
 
@@ -147,27 +147,27 @@ def _via_points(instance, vehicle, first, last, start, limit, hold_until, table,
         samples.update(((center[0]+dx)*step, (center[1]+dy)*step) for dx, dy in product(offsets, repeat=2))
     options = []
     for waypoint in sorted(samples):
-        if monotonic() >= deadline:
+        if now() >= deadline:
             break
         points = [a, b] if list(waypoint) in (a, b) else [a, waypoint, b]
-        now = start
+        tick = start
         path = []
         for x, y in zip(points, points[1:]):
             if list(x) == list(y):
                 continue
             duration = travel_ticks(x, y, speed, unit)
-            path.append({**first, 'start': now, 'end': now+duration,
+            path.append({**first, 'start': tick, 'end': tick+duration,
                          'start_position': list(x), 'end_position': list(y), 'end_yaw': first['start_yaw']})
-            now += duration
-        if not path or now > limit:
+            tick += duration
+        if not path or tick > limit:
             continue
         observations['polylines_checked'] += 1
         if not all(segment_free(instance, vehicle, s['start_position'], s['end_position']) for s in path):
             continue
-        if not table.clear(path + [stationary(vehicle.id, b, last['end_yaw'], now, hold_until,
+        if not table.clear(path + [stationary(vehicle.id, b, last['end_yaw'], tick, hold_until,
                                               loaded=first['loaded'])]):
             continue
-        options.append((now, waypoint, path))
+        options.append((tick, waypoint, path))
     options.sort(key=lambda option: (option[0], option[1]))
     return [path for _, _, path in options[:3]]
 
@@ -193,7 +193,7 @@ def alternate_leg(instance, proposal, row, deadline, graphs, observations, *, co
             candidate = _replace(instance, proposal, row, variant)
             if candidate is not None:
                 yield candidate
-    if deadline <= monotonic():
+    if deadline <= now():
         return
     if vid not in graphs:
         graph = build_graph(instance, vehicle, deadline=deadline)
@@ -205,7 +205,7 @@ def alternate_leg(instance, proposal, row, deadline, graphs, observations, *, co
                    start_time=departure, start_yaw=first['start_yaw'], end_yaw=last['end_yaw'],
                    loaded=row['loaded'], action_id=link, job_id=first['job_id'], graph=graphs[vid],
                    latest_arrival=limit, hold_until=hold_until,
-                   max_seconds=min(0.35, max(0.0, deadline-monotonic())))
+                   max_seconds=min(0.35, max(0.0, deadline-now())))
     observations['route_' + result['status']] += 1
     if result['status'] == 'FOUND' and result['segments'] and result['segments'] != path:
         candidate = _replace(instance, proposal, row, result['segments'])
@@ -274,7 +274,7 @@ def bypass_parking(instance, raw, stop, graphs, deadline, observations):
     result = route(instance, vehicle, _ref(left['origin']), _ref(right['destination']), reservations=table,
                    start_time=left['start'], start_yaw=former[0]['start_yaw'], end_yaw=former[-1]['end_yaw'],
                    action_id=_link(right), graph=graphs[vid], latest_arrival=pickup['start'],
-                   hold_until=pickup['start'], max_seconds=min(0.65, max(0.0, deadline-monotonic())))
+                   hold_until=pickup['start'], max_seconds=min(0.65, max(0.0, deadline-now())))
     observations['parking_access_' + result['status']] += 1
     if result['status'] != 'FOUND':
         return None

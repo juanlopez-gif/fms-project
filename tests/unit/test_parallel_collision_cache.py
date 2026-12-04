@@ -1,9 +1,9 @@
 from random import Random
-from time import monotonic
 from types import SimpleNamespace
 
 import pytest
 
+from fms.routing.work_budget import now as work_now
 from fms.routing.parallel_collision_cache import CollisionCache
 from fms.routing.parallel_events import Gap, _Model
 from fms.routing.parallel_timing import BuildTimeExceeded, _contact_ticks, _forbidden_differences, shifted
@@ -14,7 +14,7 @@ def segment(start, end, a, b, kind='MOVE'):
 
 
 def check(cache, left, right, clearance, lower, upper):
-    deadline = monotonic() + 5
+    deadline = work_now() + 5
     a, b = SimpleNamespace(segments=left), SimpleNamespace(segments=right)
     legacy = _forbidden_differences(a, b, clearance, lower, upper, deadline)
     actual = cache.forbidden_differences(a, b, clearance, lower, upper, deadline)
@@ -48,15 +48,15 @@ def test_preserves_closed_boundary_waits_turns_and_rounded_contact():
         event = segment(start, start + 1, (0, 1), (2, 1))
         point = (1, 1)
         expected = _contact_ticks(event, point, 0.2)
-        assert cache.contact_ticks(event, point, 0.2, monotonic() + 5) == expected
-        assert cache.contact_ticks(event, point, 0.2, monotonic() + 5) == expected
+        assert cache.contact_ticks(event, point, 0.2, work_now() + 5) == expected
+        assert cache.contact_ticks(event, point, 0.2, work_now() + 5) == expected
     assert cache.statistics()['stationary_contacts']['hits'] == 2
     assert cache.statistics()['stationary_contacts']['misses'] == 2
     with pytest.raises(BuildTimeExceeded):
-        cache.contact_ticks(event, point, 0.2, monotonic() - 1)
+        cache.contact_ticks(event, point, 0.2, work_now() - 1)
     with pytest.raises(BuildTimeExceeded):
         cache.forbidden_differences(SimpleNamespace(segments=[reach]), SimpleNamespace(segments=[turn]),
-                                    0.1, 0, 1, monotonic() - 1)
+                                    0.1, 0, 1, work_now() - 1)
 
 
 def test_large_signed_epochs_fractional_times_and_long_waits_take_legacy_path():
@@ -85,7 +85,7 @@ def test_bounds_cache_storage_and_agrees_on_shifted_multisegment_paths():
              segment(start + first, start + second, (first, 0), (first, second))]
         check(cache, a, b, rng.choice((0.2, 1, 2)), -5, 4)
         for event in a:
-            cache.contact_ticks(event, (first, 0), 0.2, monotonic() + 5)
+            cache.contact_ticks(event, (first, 0), 0.2, work_now() + 5)
     statistics = cache.statistics()
     for row in (statistics['segment_pairs'], statistics['stationary_contacts']):
         assert row['currsize'] == row['maxsize'] == 2
@@ -99,7 +99,7 @@ def test_collision_constraints_identical_with_and_without_cache_before_solving()
     )
 
     def build(cache):
-        model = _Model(instance, {}, ['job'], 20, monotonic() + 5, collision_cache=cache)
+        model = _Model(instance, {}, ['job'], 20, work_now() + 5, collision_cache=cache)
         a = model.event({'id': 'a1', 'start': 0, 'end': 4, 'vehicle_id': 'a'}, 'job',
                         segments=[segment(0, 2, (0, 0), (2, 0)),
                                   segment(2, 4, (2, 0), (2, 0), 'TURN')])
