@@ -83,7 +83,7 @@ s.run_check([sys.executable,'-c','from pathlib import Path; Path("SIDE_EFFECT").
     child=None
     try:
         marker=tmp_path/'state/barrier_ready';deadline=time.monotonic()+5
-        while not marker.exists() and time.monotonic()<deadline:time.sleep(.02)
+        while not (marker.exists() and marker.read_text().strip()) and time.monotonic()<deadline:time.sleep(.02)
         assert marker.exists();child=int(marker.read_text())
         os.kill(owner.pid,signal.SIGKILL);owner.wait(timeout=3)
         deadline=time.monotonic()+3

@@ -116,9 +116,20 @@ informe `docs/tasks/P11-GATE_verificacion.md`). P12-T00 está aplazada por el us
   NOT_APPLICABLE. Hallazgos nuevos P12-T05-NF1…NF3 en `docs/BACKLOG.md`. Nota: el texto de INV-007 e INV-011
   en `INVARIANTS.md` sigue citando P-15 como hueco abierto (fichero prohibido para esta tarea).
 
+- **P12-T06** (BUGFIX, HIGH; topes silenciosos, P-25): verificada PASS (ciclo 2, commit verificado `1bca8e8`
+  en `task/P12-T06-topes`; el ciclo 1 falló la suite por una carrera propia de
+  `tests/orchestration/test_launch_barrier.py`, corregida sin quitar aserciones); **pendiente de
+  integración** en `main`. La CLI rechaza (salida 2, antes de crear salidas) `--bound-seconds` y
+  `--solver-seconds` > `solver_config.max_time_seconds` y `--max-iterations` explícito con perfiles no
+  iterativos; sin el flag no se impone un 3 y cada planificador usa su defecto. Oráculo `check_caps.py`:
+  `RESULT PASS` (en main: FAIL 7); guardrails D-02 cell 144 ≤ 165 / expanded 282 ≤ 285; 25 tests nuevos
+  (15 fallaban en main); suite 1381 passed; `check_tests_not_weakened.sh` PASS; ruff `--select F` limpio;
+  4 ficheros, net LOC 210/220, 0 desvío de alcance. INV-011 e INV-012 PASS. Resultado científico:
+  NOT_APPLICABLE. P-25 VERIFIED_FIXED y hallazgos P12-T06-NF1…NF4 en `docs/BACKLOG.md`.
+
 ## Siguiente
 
-- Integrar P12-T04 y P12-T05.
+- Integrar P12-T04, P12-T05 y P12-T06.
 
 Hallazgos abiertos: `docs/BACKLOG.md`. Plan de fases: `ROADMAP.md`. Cambios integrados: `CHANGELOG.md`.
 
