@@ -12,7 +12,7 @@ from fms.routing import decomposed, parallel, parallel_events, parallel_missions
 from fms.routing.mission_patterns import MissionPatterns
 from fms.routing.parallel_collision_cache import CollisionCache
 from fms.routing.work_budget import now, wall
-from fms.validation.spacetime import digest
+from fms.validation.spacetime import digest, plan_digest
 
 
 _POLICIES = {'portfolio', 'fixed_timing', 'no_routes', 'no_modes', 'no_cache', 'no_anchor',
@@ -376,7 +376,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
         warm = SpatialSolution.model_validate(warm_start)
         if warm.instance_hash != instance.content_hash() or warm.status not in {'FEASIBLE', 'OPTIMAL'}:
             raise ValueError('warm start must be a feasible plan for the exact instance')
-        if not search.evaluate(warm, 'explicit_warm_start', {'source_plan_hash': digest(warm)}):
+        if not search.evaluate(warm, 'explicit_warm_start', {'source_plan_hash': plan_digest(warm)}):
             raise ValueError('warm start failed independent replay')
     if allowance == 0:
         return search.finish('BUDGET_EXHAUSTED')

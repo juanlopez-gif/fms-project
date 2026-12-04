@@ -9,7 +9,7 @@ from fms.simulation.portability import apply_profile, export_run
 from fms.scheduling.replan import replan
 from fms.validation.perturbations import verify_execution,verify_checkpoint
 from fms.validation.fleet import verify as nominal_verify
-from fms.validation.spacetime import digest
+from fms.validation.spacetime import digest, plan_digest
 
 ROOT=Path(__file__).resolve().parents[2]
 
@@ -73,8 +73,8 @@ def test_export_corruptions_fail_independent_check(execution,target):
     elif target=='trajectory':b['plan']['trajectories'][0]['start_position']=[999,999]
     else:
         b['plan']['actions'][0]['end']+=1
-        b['trace']['plan_hash']=digest(b['plan'])
-        b['trajectories']['plan_hash']=digest(b['plan']);b['trajectories']['trace_hash']=digest(b['trace'])
+        b['trace']['plan_hash']=plan_digest(b['plan'])
+        b['trajectories']['plan_hash']=plan_digest(b['plan']);b['trajectories']['trace_hash']=digest(b['trace'])
     assert not verify_execution(i,b)['executable']
 
 

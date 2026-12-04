@@ -20,10 +20,57 @@ def digest(value):
     return hashlib.sha256(json.dumps(raw(value),sort_keys=True,separators=(',',':')).encode()).hexdigest()
 
 
+# Wall-clock, CPU and memory telemetry: published in plan.json, never part of
+# the plan identity. Budget units, stop reasons, limits and allowances stay
+# logical. Removed only as numeric/null leaves (never structured content).
+PLAN_TELEMETRY_KEYS = frozenset({
+    'runtime', 'build_runtime', 'cp_seconds', 'cpu_seconds', 'process_peak_rss_kib',
+    'first_validated_seconds', 'elapsed_seconds', 'wall_seconds', 'wall_runtime_seconds',
+    'build_seconds', 'route_seconds', 'router_seconds', 'routing_seconds', 'runtime_seconds',
+    'solver_seconds', 'validation_seconds',
+})
+
+
+def _telemetry(key, value):
+    return key in PLAN_TELEMETRY_KEYS and (value is None or (isinstance(value, (int, float)) and not isinstance(value, bool)))
+
+
+def _strip_telemetry(value):
+    if isinstance(value, dict):
+        return {k: _strip_telemetry(v) for k, v in value.items() if not _telemetry(k, v)}
+    if isinstance(value, list):
+        return [_strip_telemetry(v) for v in value]
+    return value
+
+
+def logical_plan(plan):
+    """Hashed view of a plan: a pure projection without wall/CPU/memory telemetry.
+
+    Drops top-level runtime/build_runtime, optimization_passes[*].runtime and,
+    recursively inside metadata, numeric leaves named in PLAN_TELEMETRY_KEYS.
+    Every kept value is unchanged and the input is not mutated.
+    """
+    plan = raw(plan)
+    if not isinstance(plan, dict):
+        return plan
+    view = {k: v for k, v in plan.items() if k not in ('runtime', 'build_runtime')}
+    if isinstance(view.get('optimization_passes'), list):
+        view['optimization_passes'] = [{k: v for k, v in p.items() if k != 'runtime'} if isinstance(p, dict) else p
+                                       for p in view['optimization_passes']]
+    if 'metadata' in view:
+        view['metadata'] = _strip_telemetry(view['metadata'])
+    return view
+
+
+def plan_digest(plan):
+    """Plan identity (plan_hash): digest of the logical view, stable across identical runs."""
+    return digest(logical_plan(plan))
+
+
 def trajectory_export(instance,plan,*,trace=None,code_snapshot=None):
     plan=raw(plan)
     result=dict(segments=plan.get('trajectories',[]),horizon=instance.horizon,
-        instance_hash=instance.content_hash(),code_snapshot=code_snapshot or plan.get('code_snapshot','unversioned'),plan_hash=digest(plan))
+        instance_hash=instance.content_hash(),code_snapshot=code_snapshot or plan.get('code_snapshot','unversioned'),plan_hash=plan_digest(plan))
     if trace is not None:result['trace_hash']=digest(trace)
     return result
 

@@ -1,6 +1,6 @@
 """Replay a supplied coordinated solution, never silently reroute or retime it."""
 from fms.simulation.replay import replay
-from fms.validation.spacetime import verify,raw,digest,trajectory_export
+from fms.validation.spacetime import verify,raw,digest,plan_digest,trajectory_export
 
 
 def verify_bundle(instance,plan,trajectories=None,*,code_snapshot=None,max_events=100000):
@@ -13,7 +13,7 @@ def verify_bundle(instance,plan,trajectories=None,*,code_snapshot=None,max_event
         # A partial replay cannot authenticate the linked full-horizon trace.
         report = dict(status='BUDGET_EXHAUSTED', executable=False, geometry_validated=False,
                       execution_profile='TEMPORAL_RELAXATION', trace_status=trace.status,
-                      instance_hash=instance.content_hash(), plan_hash=digest(plan),
+                      instance_hash=instance.content_hash(), plan_hash=plan_digest(plan),
                       trace_hash=digest(trace), code_snapshot=code,
                       stage='event_replay', retryable=True, budget=dict(max_events=max_events),
                       diagnostics=list(trace.diagnostics), scope='incomplete event replay')
@@ -27,7 +27,7 @@ def verify_bundle(instance,plan,trajectories=None,*,code_snapshot=None,max_event
     report=dict(status='SPATIOTEMPORAL_VALIDATED' if valid else 'SPATIAL_INVALID',
         executable=valid,execution_profile='SPATIOTEMPORAL_VALIDATED' if valid else 'TEMPORAL_RELAXATION',
         geometry_validated=valid,trace_status=trace.status,instance_hash=instance.content_hash(),
-        plan_hash=digest(plan),trace_hash=digest(trace),code_snapshot=code,
+        plan_hash=plan_digest(plan),trace_hash=digest(trace),code_snapshot=code,
         temporal_report=validation.get('temporal_report'),spatial_report=validation.get('spatial_report'),
         diagnostics=diagnostics,scope='simulated coordinated fleet with continuous conservative disks and circular clear-workspace arms; not hardware certification')
     return dict(plan=plan,trajectories=exported,trace=trace.model_dump(),report=report)
@@ -38,10 +38,10 @@ def _linked_instance(bundle):
     instance=Instance.model_validate(bundle['instance'])
     plan=bundle['plan'];trace=bundle['trace'];trajectories=bundle['trajectories'];report=bundle['report']
     if plan.get('model_profile')!='FLEET_SPATIAL':raise ValueError('coordinated bundle needs FLEET_SPATIAL')
-    for field,expected in [('instance_hash',instance.content_hash()),('plan_hash',digest(plan)),('trace_hash',digest(trace))]:
+    for field,expected in [('instance_hash',instance.content_hash()),('plan_hash',plan_digest(plan)),('trace_hash',digest(trace))]:
         if trajectories.get(field)!=expected or report.get(field)!=expected:
             raise ValueError('coordinated bundle evidence differs: '+field)
-    if trace.get('instance_hash')!=instance.content_hash() or trace.get('plan_hash')!=digest(plan):
+    if trace.get('instance_hash')!=instance.content_hash() or trace.get('plan_hash')!=plan_digest(plan):
         raise ValueError('coordinated bundle trace identities differ')
     if trace.get('code_snapshot')!=trajectories.get('code_snapshot') or report.get('code_snapshot')!=trajectories.get('code_snapshot'):
         raise ValueError('coordinated bundle code snapshots differ')

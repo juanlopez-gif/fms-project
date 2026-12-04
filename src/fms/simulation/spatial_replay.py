@@ -11,6 +11,7 @@ from fms.routing.pathfinding import route
 from fms.simulation.replay import replay
 from fms.validation.fleet import verify as verify_temporal
 from fms.validation.spatial import verify as verify_spatial
+from fms.validation.spacetime import plan_digest
 
 
 def digest(value):
@@ -24,10 +25,10 @@ def spatial_replay(instance,plan,*,code_snapshot='unversioned',max_events=100000
     trace=replay(instance,raw,code_snapshot=code_snapshot,max_events=max_events)
     trajectories=Trajectories(segments=[],horizon=instance.horizon,
         instance_hash=instance.content_hash(),code_snapshot=code_snapshot,
-        plan_hash=digest(raw),trace_hash=digest(trace))
+        plan_hash=plan_digest(raw),trace_hash=digest(trace))
     report=dict(status='TEMPORAL_INVALID',executable=False,execution_profile='TEMPORAL_RELAXATION',
         geometry_validated=False,temporal_report=temporal,trace_status=trace.status,
-        diagnostics=[],instance_hash=instance.content_hash(),plan_hash=digest(raw),
+        diagnostics=[],instance_hash=instance.content_hash(),plan_hash=plan_digest(raw),
         trace_hash=digest(trace),code_snapshot=code_snapshot,
         scope='simulated mobile disk geometry plus temporal handling; circular arm reach approximation; not hardware certification')
     if not temporal['valid'] or trace.status!='COMPLETED':
@@ -110,10 +111,10 @@ def validate_bundle(bundle):
     from fms.domain.schemas import Instance
     instance=Instance.model_validate(bundle['instance'])
     plan=bundle['plan'];trace=bundle['trace'];trajectories=bundle['trajectories'];report=bundle['report']
-    for field,expected in [('instance_hash',instance.content_hash()),('plan_hash',digest(plan)),('trace_hash',digest(trace))]:
+    for field,expected in [('instance_hash',instance.content_hash()),('plan_hash',plan_digest(plan)),('trace_hash',digest(trace))]:
         if trajectories.get(field)!=expected or report.get(field)!=expected:
             raise ValueError('spatial bundle evidence differs: '+field)
-    if trace.get('instance_hash')!=instance.content_hash() or trace.get('plan_hash')!=digest(plan):
+    if trace.get('instance_hash')!=instance.content_hash() or trace.get('plan_hash')!=plan_digest(plan):
         raise ValueError('spatial bundle trace identities differ')
     if trace.get('code_snapshot')!=trajectories.get('code_snapshot') or report.get('code_snapshot')!=trajectories.get('code_snapshot'):
         raise ValueError('spatial bundle code snapshots differ')

@@ -19,7 +19,7 @@ from fms.routing.geometry import segment_free
 from fms.routing.parallel_bounds import analytic_bound, gap_against_validated_makespan
 from fms.routing.portfolio import solve
 from fms.simulation.spacetime_replay import verify_bundle
-from fms.validation.spacetime import digest
+from fms.validation.spacetime import digest, plan_digest
 
 
 def read(path):
@@ -113,7 +113,7 @@ def observe(task,instance,folder,identity):
         raw=plan.model_dump(mode='json')
         name=f'incumbent-{len(curve):03}.json'
         atomic_json(folder/name,raw)
-        curve.append(dict(at_s=at,plan=name,sha256=sha(folder/name),plan_hash=digest(raw)))
+        curve.append(dict(at_s=at,plan=name,sha256=sha(folder/name),plan_hash=plan_digest(raw)))
     prior_leases=process_leases()
     cpu=time.process_time()
     start=time.monotonic()
