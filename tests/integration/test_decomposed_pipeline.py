@@ -1,16 +1,24 @@
-"""The required fleet sizes run through seed, routing, repair and replay."""
+"""The required fleet sizes run through seed, routing, repair and replay.
+
+test_required_demo_pipeline is the demo acceptance test for the D-02 production method (default path);
+test_baseline_decomposed_pipeline keeps the serial spatial-decomposed BASELINE assertions.
+"""
+import json
+from itertools import combinations
 from pathlib import Path
 import pytest
+from fms.cli import main as cli
 from fms.domain.schemas import load_instance
 from fms.routing.decomposed import solve
 from fms.simulation.replay import replay
 from fms.validation.spacetime import verify
 
 ROOT = Path(__file__).resolve().parents[2]
+D02_PATH = ROOT / 'docs/decisions/D-02-metodo-produccion.json'
 
 
 @pytest.mark.parametrize('name,vehicles,machines,jobs',[('cell',4,3,6),('expanded',8,6,12)])
-def test_required_demo_pipeline(name,vehicles,machines,jobs):
+def test_baseline_decomposed_pipeline(name,vehicles,machines,jobs):
     instance=load_instance(ROOT/f'instances/demo/{name}.yaml')
     assert (len(instance.vehicles),len(instance.machines),len(instance.jobs))==(vehicles,machines,jobs)
     if name=='expanded':assert all(len(j.operations)==3 for j in instance.jobs)
@@ -32,6 +40,37 @@ def test_required_demo_pipeline(name,vehicles,machines,jobs):
     moved=next(s for s in mutated['trajectories'] if s['type']=='MOVE')
     moved['end_position'][0]+=1
     assert not verify(instance,mutated)['valid']
+
+
+def _overlapping_process_pairs(plan):
+    process=[a for a in plan['actions'] if a['type']=='PROCESS' and a.get('presence',True) is True]
+    return sum(1 for a,b in combinations(process,2)
+               if a['job_id']!=b['job_id'] and a['start']<b['end'] and b['start']<a['end'])
+
+
+@pytest.mark.parametrize('name',['cell','expanded'])
+def test_required_demo_pipeline(name,tmp_path):
+    threshold=json.loads(D02_PATH.read_text())['thresholds'][name]['makespan_max']
+    instance_path=str(ROOT/f'instances/demo/{name}.yaml')
+    hashes=[]
+    for run in (1,2):
+        out=tmp_path/str(run)
+        assert cli(['solve','--instance',instance_path,'--out',str(out)])==0
+        plan=json.loads((out/'plan.json').read_text())
+        report=json.loads((out/'spatial_report.json').read_text())
+        metrics=json.loads((out/'metrics.json').read_text())
+        certificate=json.loads((out/'makespan_certificate.json').read_text())
+        assert plan['method']=='operational_portfolio_search'
+        assert report['executable'] is True and report['trace_status']=='COMPLETED'
+        assert metrics['makespan']<=threshold,(metrics['makespan'],threshold)
+        assert certificate['lower_bound']['lower_bound_ticks']>0
+        assert certificate['gap']['makespan_ticks']==metrics['makespan']
+        assert _overlapping_process_pairs(plan)>0
+        assert cli(['verify','--instance',instance_path,'--plan',str(out/'plan.json')])==0
+        hashes.append(report['plan_hash'])
+        print(name,run,'makespan',metrics['makespan'],'lb',certificate['lower_bound']['lower_bound_ticks'],
+              'overlaps',_overlapping_process_pairs(plan),'plan_hash',report['plan_hash'])
+    assert hashes[0]==hashes[1]
 
 
 def test_exhausted_decomposition_is_unknown_without_infeasibility_claim():
