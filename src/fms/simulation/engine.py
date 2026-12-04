@@ -16,6 +16,11 @@ def ticks(value, unit):
 
 def loc(kind, ident): return {'kind':kind,'id':ident}
 
+def validate_event_budget(max_events):
+    if type(max_events) is not int or max_events < 0:
+        raise ValueError('max_events must be a nonnegative integer')
+
+
 class Violation(ValueError):
     def __init__(self, code, detail, action, resource, timestamp):
         self.diagnostic=dict(code=code,detail=detail,action_id=action,resource_id=resource,timestamp=timestamp)
@@ -214,14 +219,16 @@ class Engine:
         except Violation:
             self.state=old;del self.trace.events[ne:];del self.intervals[ni:];raise
     def run(self,actions,*,max_events=100000):
+        validate_event_budget(max_events)
         try:
             if not self.spatial and (self.i.fleet_transport is None or self.i.obstacles):self.fail('UNSUPPORTED_PROFILE','temporal fleet without obstacles required',{'id':'input'})
             self.check_conservation({'id':'initial_state','job_id':'all'})
             ids=[a['id'] for a in actions]
             if len(ids)!=len(set(ids)):self.fail('ACTION_ID','duplicate action identifiers',{'id':next(x for x,n in Counter(ids).items() if n>1)})
             times=sorted({0,self.i.horizon,*[a[x] for a in actions for x in ['start','end']],*[w.start for m in self.i.machines for w in m.calendar]})
+            costs = Counter(a[key] for a in actions for key in ('start','end'))
             for t in times:
-                if len(self.trace.events)>=max_events:
+                if len(self.trace.events) + costs[t] > max_events:
                     self.trace.status='BUDGET_EXHAUSTED';self.trace.diagnostics.append(dict(code='EVENT_BUDGET',detail='event limit reached',action_id='engine',resource_id='event_queue',timestamp=t));break
                 self.advance(t,[a for a in actions if a['start']==t])
             else:

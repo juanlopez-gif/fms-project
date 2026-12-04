@@ -5,13 +5,16 @@ import hashlib
 import json
 from pathlib import Path
 
+from fms.domain.structured_input import load_mapping_document, read_document
 from fms.domain.schemas import Instance,load_instance
 from fms.experiments.analysis import analyze
-from fms.orchestration.snapshot import snapshot
+from fms.orchestration.snapshot import build_snapshot
 from fms.orchestration.state import atomic_json
 from fms.simulation.spacetime_replay import validate_bundle,verify_bundle
 from fms.simulation.portability import apply_profile
 from fms.validation.perturbations import verify_execution
+from fms.validation.spacetime import digest
+from fms.visualization.metrics import metrics as trace_metrics
 
 
 def _read(root,path,inputs,*,parse_json=True):
@@ -20,9 +23,7 @@ def _read(root,path,inputs,*,parse_json=True):
     except ValueError as exc:raise ValueError('report input must remain inside project') from exc
     content=file.read_bytes();inputs[relative]=hashlib.sha256(content).hexdigest()
     if not parse_json:return content
-    data=json.loads(content,parse_constant=lambda value:(_ for _ in ()).throw(ValueError('nonfinite report input')))
-    json.dumps(data,allow_nan=False)
-    return data
+    return load_mapping_document(content.decode('utf-8'), 'json')
 
 
 def _counts(stats):
@@ -52,46 +53,87 @@ def _demo(root,row,version,inputs):
 def _campaign(root,row,version,inputs):
     raw=_read(root,row['raw_rows'],inputs);saved=_read(root,row['analysis'],inputs)
     cfg=saved['configuration']
-    actual=analyze(raw,baseline=saved['baseline'],bootstrap_seed=cfg['bootstrap_seed'],bootstrap_samples=cfg['bootstrap_samples'])
+    actual=analyze(raw,baseline=saved['baseline'],bootstrap_seed=cfg['bootstrap_seed'],bootstrap_samples=cfg['bootstrap_samples'],analysis_version=saved['analysis_version'])
     if actual!=saved:raise ValueError('scientific analysis does not reproduce its recorded attempts')
     if actual['code_snapshot']!=version:raise ValueError('experiment belongs to another source snapshot')
     manifest=_read(root,row['manifest'],inputs)
-    if manifest.get('code_snapshot')!=version:raise ValueError('experiment manifest source differs')
-    return dict(name=row['name'],raw_rows=row['raw_rows'],analysis=row['analysis'],attempts=len(raw),status_counts=dict(Counter(r['status'] for r in raw)),methods=actual['methods'],comparisons=actual['comparisons'],interpretation=actual['interpretation'],configuration=actual['configuration'],source_rows_hash=actual['source_rows_hash'],design_policy='Layout selected only on designated design scenarios; paired comparisons use held-out scenarios and fixed resource signatures. Inspect resolved campaign configuration and per-factor artifacts.')
+    from fms.experiments.campaign import validate_campaign
+    identity = validate_campaign(root,row,manifest,raw,saved,version,inputs)
+    return dict(name=row['name'],raw_rows=row['raw_rows'],analysis=row['analysis'],campaign=identity,attempts=len(raw),status_counts=dict(Counter(r['status'] for r in raw)),methods=actual['methods'],comparisons=actual['comparisons'],interpretation=actual['interpretation'],configuration=actual['configuration'],source_rows_hash=actual['source_rows_hash'],design_policy='Layout selected only on designated design scenarios; paired comparisons use held-out scenarios and fixed resource signatures. Inspect resolved campaign configuration and per-factor artifacts.')
 
 
 def _portability(root,path,version,inputs):
     report=_read(root,path,inputs)
     if report.get('simulated') is not True or report.get('hardware_validated') is not False:
         raise ValueError('portability must explicitly remain simulated')
+    from fms.simulation.portability import PortabilityConfig, expected_matrix, assess_expectation, portability_verdict
+    config = PortabilityConfig.model_validate(report['config'])
+    matrix = expected_matrix(config)
+    graph_evidence = {}
+    declared_profiles = {p.name:p.profile.model_dump(mode='json') for p in config.profiles}
+    declared = {(name,path,seed) for name,paths in matrix.items() for path in paths for seed in config.seeds}
     profiles={};statuses=Counter();successes=Counter();identities=set()
     for row in report['rows']:
         identity=(row['profile'],row['scenario'],row['seed'])
+        if identity not in declared or row['profile_data'] != declared_profiles.get(row['profile']):
+            raise ValueError('portability row differs from declared profile, map or seed')
         if identity in identities:raise ValueError('duplicate portability attempt')
         identities.add(identity);profiles[row['profile']]=row['profile_data'];statuses[row['status']]+=1
         receipt=_read(root,row['evidence'],inputs)
         instance=apply_profile(load_instance(root/row['scenario']),row['profile_data'])
         # Bind the original scenario input as well as the profile-specific export.
         _read(root,row['scenario'],inputs,parse_json=False)
+        realization=instance.content_hash()
+        if realization not in graph_evidence:
+            from fms.routing.graph import build_graph
+            graphs={v.id:build_graph(instance,v,use_cache=False) for v in instance.vehicles}
+            graph_evidence[realization]=({v:g['cache_key'] for v,g in graphs.items()},
+                                         {v:g['status'] for v,g in graphs.items()})
+        if (row.get('graph_keys'),row.get('graph_statuses')) != graph_evidence[realization]:
+            raise ValueError('portability graph identity or outcome differs from its physical scenario')
+        if row.get('diagnostics') != receipt.get('diagnostics',[]):
+            raise ValueError('portability diagnostics differ from the executed receipt')
         if instance.content_hash()!=row['instance_hash'] or receipt['checkpoint']['instance_hash']!=row['instance_hash']:
             raise ValueError('portability instance identity differs')
         if receipt['checkpoint']['trace']['code_snapshot']!=version:
             raise ValueError('portability belongs to another source snapshot')
+        expected_config=config.perturbations.model_copy(update={'seed':row['seed']})
+        expected_data=expected_config.model_dump(mode='json')
+        if (row.get('config_hash')!=digest(expected_config) or receipt.get('config')!=expected_data
+                or receipt['checkpoint'].get('config')!=expected_data):
+            raise ValueError('portability seed or perturbation configuration differs from its receipt')
         if row['status']!=receipt['status'] or row['executable']!=receipt.get('executable',False):
             raise ValueError('portability row differs from its executed receipt')
         if row['executable']:
             if not verify_execution(instance,receipt['bundle'])['executable']:
                 raise ValueError('portability success cannot be independently reproduced')
+            bundle=receipt['bundle']
+            if bundle.get('config_hash')!=digest(expected_config) or bundle.get('config')!=expected_data:
+                raise ValueError('portability bundle configuration differs from its trial')
+            observed=trace_metrics(bundle['trace'],bundle['trajectories'])
+            supplied=row.get('metrics')
+            if (not isinstance(supplied,dict) or supplied!=receipt.get('metrics')
+                    or not {'completed','makespan'}.issubset(supplied)
+                    or any(supplied[k]!=v for k,v in observed.items() if k in supplied)):
+                raise ValueError('portability metrics differ from the verified execution')
             successes[row['profile']]+=1
         elif receipt['objective'] is not None or receipt['movement'] is not None or row['metrics'] is not None:
             raise ValueError('failed portability attempt cannot have numerical success costs')
-    if len(profiles)<2 or any(successes[name]==0 for name in profiles):
+        expectation=matrix[row['profile']][row['scenario']]
+        assessed=assess_expectation(instance,receipt,expectation)
+        if row.get('assessment')!=assessed or row.get('expected_compatible')!=(expectation=='executable'):
+            raise ValueError('portability row assessment differs from actual receipt')
+    if identities != declared or portability_verdict(report['rows']) != report.get('status'):
+        raise ValueError('portability coverage or campaign verdict differs')
+    if report['status']!='SIMULATED_PORTABILITY_COMPLETED':
+        raise ValueError('portability campaign has inconclusive or contradictory attempts')
+    if len(profiles)<2 or any('executable' in matrix[name].values() and successes[name]==0 for name in profiles):
         raise ValueError('both simulated profiles must have actual compatible successes')
     return dict(report=path,attempts=len(identities),profiles=profiles,successful_by_profile=dict(successes),status_counts=dict(statuses),simulated=True,hardware_validated=False,scope=report['scope'],negative_policy='SAFE_STOP_FAILED for invalid initial geometry is not a certified safe stop; failed attempts retain null costs.')
 
 
 def generate_report(root,config,out):
-    root=Path(root).resolve();out=Path(out);version=snapshot(root);inputs={}
+    root=Path(root).resolve();out=Path(out);version=build_snapshot();inputs={}
     if not isinstance(config,dict):raise ValueError('scientific report configuration must be an object')
     demos=[_demo(root,row,version,inputs) for row in config['demos']]
     if not demos or len({d['name'] for d in demos})!=len(demos):raise ValueError('distinct completed demos required')
@@ -157,10 +199,39 @@ def _markdown(r):
     return '\n'.join(lines)
 
 
+def reproduce_campaign(root,manifest_path,out):
+    """Reproduce an archived campaign under its recorded analysis version."""
+    from fms.experiments.baselines import parking_contrasts
+    root=Path(root).resolve()
+    path=(root/manifest_path).resolve()
+    inputs={}
+    manifest=_read(root,path,inputs)
+    descriptor=dict(name=path.parent.name,manifest=str(path),raw_rows=str(path.parent/'raw_runs.json'),
+                    analysis=str(path.parent/'analysis/summary.json'))
+    result=_campaign(root,descriptor,manifest['code_snapshot'],inputs)
+    result.update(code_snapshot=manifest['code_snapshot'],input_artifacts=inputs,
+        parking_contrasts=parking_contrasts(_read(root,descriptor['raw_rows'],inputs)))
+    out=Path(out)
+    if out.exists() and any(out.iterdir()):
+        raise ValueError('preserve existing campaign report; choose a fresh output')
+    atomic_json(out/'campaign_report.json',result)
+    return result
+
+
 def main(argv=None):
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--root',default='.');parser.add_argument('--config',required=True);parser.add_argument('--out',required=True);args=parser.parse_args(argv)
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--root',default='.')
+    mode=parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--config')
+    mode.add_argument('--campaign-manifest')
+    parser.add_argument('--out',required=True)
+    args=parser.parse_args(argv)
     try:
-        config=json.loads(Path(args.config).read_text());result=generate_report(Path(args.root),config,Path(args.out))
+        if args.campaign_manifest:
+            result=reproduce_campaign(args.root,args.campaign_manifest,args.out)
+        else:
+            config=read_document(args.config,label='scientific report configuration',fmt='json')
+            result=generate_report(Path(args.root),config,Path(args.out))
     except (ValueError,KeyError,TypeError,OSError) as exc:
         print(json.dumps(dict(error='SCIENTIFIC_REPORT_INPUT',detail=str(exc))));return 2
     print(json.dumps(dict(status='generated_not_acceptance',code_snapshot=result['code_snapshot'],out=args.out)));return 0

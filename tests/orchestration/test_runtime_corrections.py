@@ -50,6 +50,8 @@ def test_fixed_check_reproduces_unhashable_status_regression(tmp_path):
 class FakeSupervisor:
     """A synthetic unit-test boundary; cannot produce validate_cycle provenance."""
     def __init__(self,root,verdicts):self.root=root;self.verdicts=verdicts;self.prompts=[];self.calls=0
+    def prepare_runtime_task(self,task):
+        assert task == "t"
     def invoke(self,backend,role,task,context):
         stage=self.calls;self.calls+=1;self.prompts.append(context['prompt'])
         workspace=Path(context['workspace'])

@@ -7,7 +7,7 @@ from fms.domain.spatial_solution import MISSION_SEARCH_METHOD, PORTFOLIO_SEARCH_
 from fms.layout.config import BUDGETED_SPATIAL_PROFILES, EvaluatorConfig
 from fms.layout.geometry import validate_layout
 from fms.layout import cache
-from fms.orchestration.snapshot import snapshot
+from fms.orchestration.snapshot import build_snapshot
 from fms.orchestration.state import atomic_json
 from fms.simulation.spacetime_replay import verify_bundle
 from fms.visualization.metrics import bundle_metrics
@@ -33,7 +33,7 @@ def configured_instance(instance,config):
 def evaluate(instance,config,root,cache_dir,*,code_snapshot=None):
     config=EvaluatorConfig.model_validate(config) if isinstance(config,dict) else config
     original=Instance.model_validate(instance.model_dump());root=Path(root);cache_dir=Path(cache_dir)
-    code=code_snapshot or snapshot(root.resolve());key=cache.cache_key(original,config,code)
+    code=code_snapshot or build_snapshot();key=cache.cache_key(original,config,code)
     instance=configured_instance(original,config)
     started=time.perf_counter()
     cpu_started=time.process_time()

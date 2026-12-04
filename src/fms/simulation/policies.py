@@ -5,10 +5,11 @@ optimizer: resources can block it. All actions pass the independent engine.
 """
 from copy import deepcopy
 from math import dist
-from fms.simulation.engine import Engine,Violation,ticks,loc
-from fms.simulation.diagnostics import classify_block
+from fms.simulation.engine import Engine,Violation,ticks,loc,validate_event_budget
+from fms.simulation.diagnostics import classify_dispatch_wait
 
 def dispatch(instance,*,code_snapshot='unversioned',max_events=100000):
+    validate_event_budget(max_events)
     e=Engine(instance,mode='policy',code_snapshot=code_snapshot);counter=0
     def action(kind,jid,origin,dest,resources,duration,**kw):
         nonlocal counter
@@ -74,10 +75,12 @@ def dispatch(instance,*,code_snapshot='unversioned',max_events=100000):
         e.trace.status='INVALID_PLAN';e.trace.diagnostics.append(exc.diagnostic);return e.trace
     blockers=[]
     while not all(p['stage']=='DONE' for p in e.state.pieces.values()):
-        if len(e.trace.events)>=max_events:e.trace.status='BUDGET_EXHAUSTED';break
         progressed=False;blockers=[]
         for jid,p in sorted(e.state.pieces.items(),key=lambda item:(item[1]['ready'],item[0])):
             for a in candidates(jid):
+                if len(e.trace.events) + 2 > max_events:
+                    e.trace.status='BUDGET_EXHAUSTED'
+                    break
                 before=deepcopy(e.state); ne=len(e.trace.events); ns=len(e.trace.snapshots); ni=len(e.intervals)
                 try:
                     e.advance(e.state.timestamp,[a])
@@ -86,7 +89,8 @@ def dispatch(instance,*,code_snapshot='unversioned',max_events=100000):
                     e.state=before;del e.trace.events[ne:];del e.trace.snapshots[ns:];del e.intervals[ni:]
                     blockers.append(exc.diagnostic);continue
                 progressed=True;break
-            if progressed:break
+            if progressed or e.trace.status=='BUDGET_EXHAUSTED':break
+        if e.trace.status=='BUDGET_EXHAUSTED':break
         if progressed:continue
         t=e.state.timestamp
         future=sorted({p['ready'] for p in e.state.pieces.values() if p['ready']>t}|{v['ready'] for v in e.state.vehicles.values() if v['ready']>t}|{w.end for m in instance.machines for w in m.calendar if w.end>t})
@@ -96,14 +100,18 @@ def dispatch(instance,*,code_snapshot='unversioned',max_events=100000):
             except Violation as exc:
                 e.trace.status='STALLED_ENGINE';e.trace.diagnostics.append(exc.diagnostic);break
             continue
-        result=classify_block(blockers)
+        result=classify_dispatch_wait(e, blockers)
         e.trace.status=result['status']
         if not blockers:
             jid=next(j for j,p in e.state.pieces.items() if p['stage']!='DONE')
             stage=e.state.pieces[jid]['stage']
             blocked_resources=list(e.vs) if stage in {'C_source','C'} else list(e.rs)
             blockers=[dict(code='NO_ADMISSIBLE_INTENT',detail=f'piece {jid}, stage {stage}: no compatible available resource or admissible destination',action_id='dispatch/'+jid,resource_id=rid,timestamp=t,wait_for={},future_events=[],alternatives_exhausted=False) for rid in blocked_resources or [jid]]
-        e.trace.diagnostics.extend(blockers);break
+        e.trace.diagnostics.extend(dict(diagnostic, wait_for=result['wait_for'], cycle=result['cycle'],
+                                        alternatives=result['alternatives'], closed_jobs=result['closed_jobs'],
+                                        scope=result['scope'], alternatives_exhausted=result['alternatives_exhausted'],
+                                        future_events=[]) for diagnostic in blockers)
+        break
     else:
         # Required terminal parking remains physical movement after final unload.
         for vid,v in e.state.vehicles.items():
@@ -111,9 +119,19 @@ def dispatch(instance,*,code_snapshot='unversioned',max_events=100000):
             if parking and any(a.get('vehicle_id')==vid for a in e.intervals):
                 dest=loc('parking',parking);duration=e.duration(vid,'empty',v['location'],dest)
                 if duration is None:e.trace.status='STALLED_ENGINE';return e.trace
+                if len(e.trace.events) + 2 > max_events:
+                    e.trace.status='BUDGET_EXHAUSTED'
+                    break
                 a=make('EMPTY_MOVE',None,v['location'],dest,[('vehicle',vid)],duration,vehicle_id=vid)
                 try:e.advance(e.state.timestamp,[a]);e.advance(a['end'],[])
                 except Violation as exc:e.trace.status='STALLED_ENGINE';e.trace.diagnostics.append(exc.diagnostic);return e.trace
-        e.trace.status='COMPLETED'
+        else:
+            try:
+                if e.state.timestamp < instance.horizon:
+                    e.advance(instance.horizon, [])
+                e.trace.status='COMPLETED'
+            except Violation as exc:
+                e.trace.status='STALLED_ENGINE'
+                e.trace.diagnostics.append(exc.diagnostic)
     if e.trace.status=='BUDGET_EXHAUSTED':e.trace.diagnostics.append(dict(code='EVENT_BUDGET',detail='dispatch event budget reached',action_id='dispatch',resource_id='event_queue',timestamp=e.state.timestamp))
     return e.trace

@@ -5,7 +5,7 @@ from pathlib import Path
 from time import monotonic
 
 from fms.domain.spatial_solution import MISSION_SEARCH_METHOD, SpatialSolution
-from fms.orchestration.snapshot import snapshot
+from fms.orchestration.snapshot import build_snapshot
 from fms.routing import decomposed, parallel, parallel_events
 from fms.routing.graph import build_graph
 from fms.routing.mission_patterns import MissionPatterns, duration, reference
@@ -376,7 +376,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
         raise ValueError('max_seconds must be finite and nonnegative')
     if isinstance(legacy_reserve_seconds, bool) or not isfinite(legacy_reserve_seconds) or legacy_reserve_seconds <= 0:
         raise ValueError('legacy_reserve_seconds must be finite and positive')
-    code = code_snapshot or snapshot(Path(root or Path.cwd()).resolve())
+    code = code_snapshot or build_snapshot()
     search = parallel._Search(instance, code, allowance, progress, method=MISSION_SEARCH_METHOD,
                               on_incumbent=on_incumbent)
     search.root = root

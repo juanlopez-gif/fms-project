@@ -43,3 +43,40 @@ def select_distance(bases,candidates):
 def fixed_parking(candidates):
     """Same machine/arm domain with all parking held at base coordinates."""
     return [LayoutCandidate.model_validate(dict(c.model_dump(),parking_positions={})) for c in candidates]
+
+
+def parking_control(instance):
+    """Fingerprint all physical inputs other than park coordinates and their attached initial poses."""
+    from fms.experiments.scenarios import digest
+    data = instance.model_dump(mode='json')
+    positions = {p['id']: p.pop('position') for p in data['parking_slots']}
+    for vehicle in data['vehicles']:
+        ref = vehicle['initial_location_ref']
+        if ref and ref['kind']=='parking':
+            vehicle.pop('initial_position')
+    return dict(positions=positions,other_inputs_hash=digest(data))
+
+
+def parking_contrasts(rows):
+    index = {(r['scenario_id'],r['replicate_seed'],r['method']):r for r in rows}
+    comparisons=[]
+    for left in (r for r in rows if r['method']=='C'):
+        right=index.get((left['scenario_id'],left['replicate_seed'],'C_fixed_parking'))
+        if right is None:
+            continue
+        a, b = left.get('parking_control'), right.get('parking_control')
+        changes = {}
+        if a is not None and b is not None:
+            if a['other_inputs_hash'] != b['other_inputs_hash'] or set(a['positions'])!=set(b['positions']):
+                raise ValueError('parking contrast changed other physical inputs')
+            changes = {k:dict(selected=a['positions'][k],fixed=b['positions'][k]) for k in a['positions']
+                       if a['positions'][k] != b['positions'][k]}
+            kind='parking_changed' if changes else 'null_control'
+        elif left['instance_hash']==right['instance_hash']:
+            kind='null_control'
+        else:
+            kind='historical_uncontrolled'
+        comparisons.append(dict(scenario_id=left['scenario_id'],replicate_seed=left['replicate_seed'],
+            classification=kind,changes=changes,selected_instance_hash=left['instance_hash'],fixed_instance_hash=right['instance_hash'],
+            selected_status=left['status'],fixed_status=right['status']))
+    return comparisons

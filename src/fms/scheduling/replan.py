@@ -3,22 +3,31 @@ from copy import deepcopy
 from fms.validation.perturbations import verify_checkpoint,replay_prefix,check_adapter_history,check_observations
 
 
-def restore(instance,checkpoint,*,repair=False):
+def restore(instance,checkpoint,*,repair=False,max_events=None):
     from fms.simulation.controller import Controller
     report=verify_checkpoint(instance,checkpoint)
     if not report['valid']:raise ValueError('UNSUPPORTED_STATE: '+str(report['diagnostics']))
+    if max_events is not None:
+        from fms.simulation.engine import validate_event_budget
+        validate_event_budget(max_events)
+        if len(checkpoint['trace']['events']) > max_events:
+            raise ValueError('max_events is smaller than the immutable checkpoint event history')
     c=Controller(instance,checkpoint['config'],code_snapshot=checkpoint['trace']['code_snapshot'])
     c.engine=replay_prefix(instance,checkpoint['trace'],checkpoint['config'])
     c.hardware=check_adapter_history(checkpoint['commands'],checkpoint['acknowledgements'],checkpoint['trace'])
     c.vision=check_observations(checkpoint['observations'],checkpoint['pending_observations'],checkpoint['trace'],checkpoint['timestamp'])
     for field in ['paths','timelines','positions','yaws','pending_segments','pending_observations','replans','retries','safe_stops','failure_used','stopped']:
         setattr(c,field,deepcopy(checkpoint[field]))
+    c.dispatch_counter = checkpoint.get('dispatch_counter', 0)
+    c.terminal_plan = deepcopy(checkpoint.get('terminal_plan'))
     captures=[o['observation']['captured_at'] for o in checkpoint['observations']]+[o['captured_at'] for o in checkpoint['pending_observations']]
     c._last_capture=max(captures,default=-1)
     c.checkpoints=[deepcopy(checkpoint)]
-    c.reconcile(checkpoint)
+    c._record_reconciliation(checkpoint)
     if type(repair) is not bool:raise ValueError('repair must be boolean')
-    if repair:
+    if repair and c.stopped:
+        if max_events is not None and len(c.engine.trace.events)+len(c.engine.state.active) > max_events:
+            return c
         c.finish_active()
         if c.stopped:
             failed=next(ack for ack in reversed(c.hardware.history()) if ack['status']=='failed')

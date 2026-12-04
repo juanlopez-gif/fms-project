@@ -1,0 +1,42 @@
+{
+ "task": "P11-T12b",
+ "branch": "task/P11-T12b-integrar-g1",
+ "base_main": "6681d1888354587185382426f839fd72cba8354e",
+ "merged": "0335d82",
+ "g1_range": "c56bc8b..0335d82",
+ "commands": [
+  "git checkout -b task/P11-T12b-integrar-g1 main",
+  "git merge --no-ff --no-commit 0335d82",
+  "git checkout --ours -- README.md",
+  "git rm docs/backlog.yaml",
+  "git commit"
+ ],
+ "merge_tree_precheck": [
+  "README.md",
+  "docs/backlog.yaml"
+ ],
+ "conflicts": [
+  {
+   "path": "README.md",
+   "type": "content",
+   "resolution": "ours (main)"
+  },
+  {
+   "path": "docs/backlog.yaml",
+   "type": "modify/delete",
+   "resolution": "deleted (git rm)"
+  }
+ ],
+ "other_conflicts": [],
+ "auto_merged": [
+  "src/fms/cli.py"
+ ],
+ "cli_legacy_frozen_count": 3,
+ "no_merges_main_to_branch": 36,
+ "ancestor_3ca5854": false,
+ "files_from_merge_vs_main": 81,
+ "tested_merge_commit": "3cc59891b6f22fd2747966217b4e7a623d3a8ec4",
+ "tested_src_tree": "5ad3ac8bedbbb226f7f18441dfd7bf229e340ec7",
+ "tested_tests_tree": "dabc9c3ac94377a8d21a30acd301b81732ad9c7d",
+ "note": "El commit final de la rama es el mismo merge enmendado solo para añadir docs/tasks/P11-T12b_integracion_g1.md, results/p11_t12b/*.json y la línea de Estado de D-03; src/ y tests/ son idénticos al árbol probado (ver tested_src_tree/tested_tests_tree)."
+}

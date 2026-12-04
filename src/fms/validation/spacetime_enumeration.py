@@ -9,6 +9,7 @@ import itertools
 import math
 import time
 from fractions import Fraction
+from fms.validation.yaw import within_yaw_tolerance, shortest_signed_arc
 
 
 def _ceil(value, unit):
@@ -66,7 +67,8 @@ def _fixed_layout_issues(instance):
 
 
 def _delta(a,b):
-    return (b-a+math.pi)%(2*math.pi)-math.pi
+    # Both discrete models use the same represented headings and real angular period.
+    return shortest_signed_arc(a,b)
 
 
 def _distance_point(p,a,b):
@@ -122,14 +124,13 @@ def _automaton(instance,v,g,deadline,max_states):
             ref=kind+':'+location.id
             if ref not in endpoints or math.dist(nodes[endpoints[ref]]['position'],location.position)>1e-9:
                 raise ValueError('graph endpoint does not match physical location: '+ref)
-    if not differential and any(x.yaw is not None for x in locations):
-        raise ValueError('oracle holonomic endpoint yaw constraints unsupported')
-    # Rounding headings can push an exact quarter-turn above one tick.
-    def yaw(x):return _delta(0,x)
-    headings={yaw(v.initial_yaw)}
+    # Keep represented service headings unchanged, especially at zero tolerance.
+    headings={v.initial_yaw}
+    headings.update(location.yaw for location in locations if location.yaw is not None)
     if differential:
-        headings.update(yaw(math.atan2(nodes[b]['position'][1]-nodes[a]['position'][1],nodes[b]['position'][0]-nodes[a]['position'][0])) for a,bs in edges.items() for b in bs)
-        headings.update(yaw(x.yaw) for x in locations if x.yaw is not None)
+        headings.update(math.atan2(nodes[b]['position'][1]-nodes[a]['position'][1],
+                                   nodes[b]['position'][0]-nodes[a]['position'][0])
+                        for a,neighbors in edges.items() for b in neighbors)
     headings=sorted(headings)
     positions=[];angles=[];names=[];adj=[];base={}
     def state(position,heading,name):
@@ -138,7 +139,12 @@ def _automaton(instance,v,g,deadline,max_states):
     for n,row in nodes.items():
         if not _clear(instance,v,row['position'],row['position']):raise ValueError('graph contains blocked node')
         for h in headings:base[n,h]=state(row['position'],h,n)
+    pruned_by_horizon=False
     def chain(a,b,duration,motion):
+        nonlocal pruned_by_horizon
+        if duration > instance.horizon:
+            pruned_by_horizon=True
+            return
         previous=a
         for k in range(1,duration+1):
             u=k/duration
@@ -151,21 +157,21 @@ def _automaton(instance,v,g,deadline,max_states):
         for h in headings:
             a=base[n,h]
             if row.get('can_wait',False):adj[a].append((a,0))
-            if differential:
+            if v.profile.turn_seconds > 0:
                 for h2 in headings:
-                    if abs(_delta(h,h2))>1e-10:chain(a,base[n,h2],max(1,_rotation_ticks(abs(_delta(h,h2)),v.profile.turn_seconds,unit)),1)
+                    if h!=h2:chain(a,base[n,h2],max(1,_rotation_ticks(abs(_delta(h,h2)),v.profile.turn_seconds,unit)),1)
             for dest in edges.get(n,[]):
                 p,q=row['position'],nodes[dest]['position']
                 if math.dist(p,q)<=1e-10:raise ValueError('graph edge below supported resolution')
                 if not _clear(instance,v,p,q):raise ValueError('graph contains blocked edge')
-                direction=yaw(math.atan2(q[1]-p[1],q[0]-p[0]))
+                direction=math.atan2(q[1]-p[1],q[0]-p[0])
                 if differential and abs(_delta(h,direction))>1e-10:continue
                 duration=max(1,_motion_ticks(p,q,v.profile.speed,unit))
                 chain(a,base[dest,h],duration,1)
-    if not any(adj):raise ValueError('empty graph transition relation')
+    if not any(adj) and not pruned_by_horizon:raise ValueError('empty graph transition relation')
     initial=endpoints['initial:'+v.id]
     if math.dist(nodes[initial]['position'],v.initial_position)>1e-9:raise ValueError('initial graph position mismatch')
-    return dict(positions=positions,angles=angles,names=names,adj=adj,base=base,endpoints=endpoints,initial=base[initial,yaw(v.initial_yaw)])
+    return dict(positions=positions,angles=angles,names=names,adj=adj,base=base,endpoints=endpoints,initial=base[initial,v.initial_yaw])
 
 
 def enumerate_joint(instance,graphs,*,max_seconds=10.,max_states=300000,max_transitions=3000000):
@@ -207,7 +213,7 @@ def enumerate_joint(instance,graphs,*,max_seconds=10.,max_states=300000,max_tran
     initial=tuple(a['initial'] for a in autos)
     def at(vehicle,s,loc):
         a=autos[vehicle];node=a['endpoints'].get(('dock:' if loc.id in docks else 'parking:')+loc.id)
-        return a['names'][s]==node and (loc.yaw is None or abs(_delta(a['angles'][s],loc.yaw))<=loc.yaw_tolerance+1e-10)
+        return a['names'][s]==node and (loc.yaw is None or within_yaw_tolerance(a['angles'][s],loc.yaw,loc.yaw_tolerance))
     def collision(old,new):
         return len(vs)>1 and not _separated(autos[0]['positions'][old[0]],autos[0]['positions'][new[0]],autos[1]['positions'][old[1]],autos[1]['positions'][new[1]],threshold)
     if collision(initial,initial):

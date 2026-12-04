@@ -34,6 +34,11 @@ class Controller:
         self.yaws={v.id:v.initial_yaw for v in instance.vehicles}
         self.pending_segments=[];self.pending_observations=[];self.replans=[];self.safe_stops=[]
         self.checkpoints=[];self.retries=[];self.failure_used=False;self.stopped=False;self.final_bundle=None
+        self.dispatch_counter = 0
+        self.terminal_plan = None
+        self._verified_engine = None
+        self._verified_checkpoint = None
+        self.on_checkpoint = None
         self._last_capture=-1
     def prepare(self,a):
         a=deepcopy(a);a['end']+=duration_delay(self.config,a);return a
@@ -55,17 +60,42 @@ class Controller:
     def checkpoint(self):
         raw=dict(schema_version='1',instance_hash=self.instance.content_hash(),config=self.config.model_dump(mode='json'),
             timestamp=self.engine.state.timestamp,state=self.engine.state.export(),trace=self.engine.trace.model_dump(mode='json'),
-            poses=self.poses(),paths=deepcopy(self.paths),timelines=deepcopy(self.timelines),positions=deepcopy(self.positions),yaws=deepcopy(self.yaws),
-            pending_segments=deepcopy(self.pending_segments),commands=self.hardware.commands(),acknowledgements=self.hardware.history(),
-            observations=self.vision.history(),pending_observations=deepcopy(self.pending_observations),retries=deepcopy(self.retries),replans=deepcopy(self.replans),
-            safe_stops=deepcopy(self.safe_stops),failure_used=self.failure_used,stopped=self.stopped)
+            poses=self.poses(),paths=self.paths,timelines=self.timelines,positions=self.positions,yaws=self.yaws,
+            pending_segments=self.pending_segments,commands=self.hardware.commands(),acknowledgements=self.hardware.history(),
+            observations=self.vision.history(),pending_observations=self.pending_observations,retries=self.retries,replans=self.replans,
+            safe_stops=self.safe_stops,failure_used=self.failure_used,stopped=self.stopped)
+        raw['dispatch_counter'] = self.dispatch_counter
+        if self.final_bundle is not None and self.final_bundle['report']['executable']:
+            raw['terminal_plan'] = self.final_bundle['plan']
         raw['digest']=digest(raw)
-        return ControllerCheckpoint.model_validate(raw).model_dump(mode='json')
+        return ControllerCheckpoint.model_validate(raw).model_dump(mode='json', exclude_unset=True)
     def reconcile(self,checkpoint):
         """Authenticate observed prefix, then retain the newer actual world."""
         from fms.validation.perturbations import verify_checkpoint
         report=verify_checkpoint(self.instance,checkpoint)
         if not report['valid']:raise ValueError('UNSUPPORTED_STATE: '+str(report['diagnostics']))
+        return deepcopy(self._record_reconciliation(checkpoint))
+
+    def _verify_live_checkpoint(self, checkpoint):
+        from fms.validation.perturbations import _verify_checkpoint
+        if self._verified_engine is None:
+            self._verified_engine = Engine(self.instance, spatial=True, mode='policy',
+                                          code_snapshot=self.engine.trace.code_snapshot,
+                                          perturbations=self.config)
+        report = _verify_checkpoint(self.instance, checkpoint, replay_engine=self._verified_engine,
+                                    previous=self._verified_checkpoint)
+        if not report['valid']:
+            self._verified_engine = None
+            raise ValueError('UNSUPPORTED_STATE: '+str(report['diagnostics']))
+        self._verified_checkpoint = checkpoint
+
+    def persist_completion(self):
+        if self.on_checkpoint is not None:
+            checkpoint = self.checkpoint()
+            self._verify_live_checkpoint(checkpoint)
+            self.on_checkpoint(checkpoint)
+
+    def _record_reconciliation(self,checkpoint):
         if checkpoint['config']!=self.config.model_dump(mode='json'):raise ValueError('UNSUPPORTED_STATE: perturbation scenario differs')
         t=checkpoint['timestamp'];past=[x for x in self.engine.trace.events if x['timestamp']<=t]
         # At equal ticks a capture can precede subsequent starts: it must be an exact prefix.
@@ -84,7 +114,7 @@ class Controller:
             preserved_state=deepcopy(checkpoint['state']),poses=deepcopy(checkpoint['poses']),
             actual_state=self.engine.state.export(),status='RESIDUAL_DISPATCH',
             policy='complete begun actions, retain custody, re-enumerate future intents with actual-state interlock')
-        self.replans.append(record);return deepcopy(record)
+        self.replans.append(record);return record
     def execute(self,a,movement=None):
         """Preflight transaction, then exactly one physical start despite retries."""
         e=self.engine
@@ -143,7 +173,10 @@ class Controller:
             first.setdefault(kinds,previous)
         self.checkpoints=list(first.values())
         if self.checkpoints[-1]['digest']!=checkpoint['digest']:self.checkpoints.append(checkpoint)
-        self.reconcile(checkpoint)
+        self._verify_live_checkpoint(checkpoint)
+        self._record_reconciliation(checkpoint)
+        if self.on_checkpoint is not None:
+            self.on_checkpoint(checkpoint)
         self._settle_command(a)
         self.pending_segments=[]
         self.deliver()
@@ -213,20 +246,22 @@ class Controller:
         return result
 
 
-def run(instance,config=None,*,max_seconds=10.,max_events=100000,code_snapshot=None,checkpoint=None,repair=False):
+def run(instance,config=None,*,max_seconds=10.,max_events=100000,code_snapshot=None,checkpoint=None,repair=False,on_checkpoint=None):
     from fms.experiments.local import dispatch
     from fms.scheduling.replan import restore
     if checkpoint is not None:
-        from fms.validation.perturbations import verify_checkpoint
-        report=verify_checkpoint(instance,checkpoint)
-        if not report['valid']:raise ValueError('UNSUPPORTED_STATE: '+str(report['diagnostics']))
-        if code_snapshot is not None and code_snapshot!=checkpoint['trace']['code_snapshot']:raise ValueError('checkpoint code snapshot differs; explicit migration is unsupported')
-        code_snapshot=checkpoint['trace']['code_snapshot']
+        # restore authenticates the complete input before any field is trusted.
+        c = restore(instance, checkpoint, repair=repair, max_events=max_events)
+        recorded = c.engine.trace.code_snapshot
+        if code_snapshot is not None and code_snapshot != recorded:
+            raise ValueError('checkpoint code snapshot differs; explicit migration is unsupported')
+        code_snapshot = recorded
     if code_snapshot is None:
-        from pathlib import Path
-        from fms.orchestration.snapshot import snapshot
-        code_snapshot=snapshot(Path.cwd())
-    c=restore(instance,checkpoint,repair=repair) if checkpoint is not None else Controller(instance,config,code_snapshot=code_snapshot)
+        from fms.orchestration.snapshot import build_snapshot
+        code_snapshot=build_snapshot()
+    if checkpoint is None:
+        c = Controller(instance, config, code_snapshot=code_snapshot)
+    c.on_checkpoint = on_checkpoint
     receipt=dispatch(instance,controller=c,max_seconds=max_seconds,max_events=max_events,code_snapshot=code_snapshot)
     receipt.update(config=c.config.model_dump(mode='json'),actual_trace=c.engine.trace.model_dump(mode='json'),
         observations=c.vision.history(),pending_observations=c.pending_observations,commands=c.hardware.commands(),acknowledgements=c.hardware.history(),
@@ -236,11 +271,10 @@ def run(instance,config=None,*,max_seconds=10.,max_events=100000,code_snapshot=N
         if not receipt['safe_stops']:
             receipt['safe_stops'].append(dict(timestamp=c.engine.state.timestamp,reason=receipt['status'],state=c.engine.state.export(),poses=c.poses(),nonpreemptive=True))
     if receipt['status']!='FEASIBLE':
-        from fms.validation.perturbations import verify_checkpoint
-        receipt['safe_stop_report']=verify_checkpoint(instance,receipt['checkpoint'])
-        receipt['safe_stop_report']['nonpreemptive']=True
-        receipt['safe_stop_report']['scope']='retained custody and stationary footprints through H after begun work drains'
+        from fms.validation.perturbations import verify_hold
+        receipt['safe_stop_report'] = verify_hold(instance, receipt['checkpoint'])
         if not receipt['safe_stop_report']['valid']:
             receipt['status']='SAFE_STOP_FAILED'
+            receipt['actual_trace']['status']='SAFE_STOP_FAILED'
             receipt['diagnostics'].extend(receipt['safe_stop_report']['diagnostics'])
     return receipt

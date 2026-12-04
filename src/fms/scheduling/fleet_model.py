@@ -7,7 +7,7 @@ from fms.domain.schemas import Instance
 from fms.domain.units import ticks
 from fms.domain.fleet_solution import FleetSolution
 from fms.scheduling.handling_model import build_model as handling_core
-from fms.orchestration.snapshot import snapshot
+from fms.orchestration.snapshot import build_snapshot
 from fms.orchestration.solver_budget import budgeted_solve
 
 OMITTED=['vehicle_kinematics','spatial_collisions','full_arm_kinematics']
@@ -119,7 +119,7 @@ def build_model(instance):
 
 def solve(instance,code_snapshot=None,*,root=None):
     instance=Instance.model_validate(instance.model_dump());validate_profile(instance)
-    digest=code_snapshot or snapshot((root or Path.cwd()).resolve());start=time.perf_counter()
+    digest=code_snapshot or build_snapshot();start=time.perf_counter()
     try:built=build_model(instance)
     except (OverflowError,TypeError) as exc:
         return FleetSolution(instance_hash=instance.content_hash(),code_snapshot=digest,solver_version=ortools.__version__,omitted_constraints=OMITTED,time_unit=instance.time_unit,horizon=instance.horizon,status='MODEL_INVALID',objective=None,best_bound=None,gap=None,runtime=0.,build_runtime=time.perf_counter()-start,seeds=instance.seeds,workers=instance.solver_config.workers,solver_config=instance.solver_config,assignments=[],actions=[],resource_reservations=[],terminal_states=[],converted_data=[],model_statistics={},diagnostics=[f'model_construction_error: {type(exc).__name__}: {exc}'],solver_invoked=False,vehicle_sequences=[],vehicle_timeline=[],vehicle_terminal_states=[],vehicle_reservations=[],movement_objective=None,optimization_passes=[],lexicographic_optimal=False)
