@@ -343,12 +343,28 @@ def _main(argv=None):
                     )
                 else:
                     plan=solve_decomposed(instance,root=args.root,max_seconds=args.routing_seconds,max_iterations=args.max_iterations)
-                atomic_json(args.out / 'plan.json',plan.model_dump())
                 executable=False
+                plan_path = args.out / 'unvalidated_plan.json'
+                published = plan.model_dump()
                 if plan.status in {'OPTIMAL','FEASIBLE'}:
                     bundle=verify_bundle(instance,plan)
-                    publish_spatial(instance, plan.model_dump(), bundle, output)
                     executable=bundle['report']['executable']
+                    if executable:
+                        # plan.json is only the validated plan, carrying the validator's
+                        # attestation; the attestation lies outside plan_hash.
+                        from fms.validation.spacetime import plan_digest
+                        published = SpatialSolution.model_validate({
+                            **published, 'execution_profile': bundle['report']['execution_profile'],
+                            'validation_report': dict(valid=True, executable=True, scope='FLEET_SPATIAL', violations=[],
+                                                      piece_states=published['validation_report']['piece_states']),
+                        }).model_dump()
+                        if plan_digest(published) != bundle['report']['plan_hash']:
+                            raise RuntimeError('promoted plan identity differs from the validated plan')
+                        plan_path = args.out / 'plan.json'
+                    atomic_json(plan_path, published)
+                    publish_spatial(instance, published, bundle, output)
+                else:
+                    atomic_json(plan_path, published)
                 portfolio_profile = args.profile == 'spatial-portfolio'
                 solver_failures = [row for row in plan.metadata.get('search_attempts', [])
                                    if row.get('status') == 'SOLVER_FAILURE'] if portfolio_profile else []
@@ -376,9 +392,16 @@ def _main(argv=None):
                     if bound_failure is not None:
                         certificate['solver_failure'] = bound_failure
                     atomic_json(args.out / 'makespan_certificate.json', certificate)
-                result = dict(status=plan.status, objective=plan.objective, best_bound=plan.best_bound,
+                    bound_info = dict(best_bound=(bound or {}).get('lower_bound_ticks'), gap=(gap or {}).get('gap'),
+                                      bound_method=(bound or {}).get('method'), bound_source='makespan_certificate.json')
+                else:
+                    bound_info = dict(best_bound=plan.best_bound, gap=plan.gap,
+                                      bound_method=plan.metadata.get('bound_kind') or plan.method, bound_source='plan')
+                result = dict(status=plan.status, objective=plan.objective, **bound_info,
                               movement_objective=plan.movement_objective, profile=plan.model_profile,
-                              method=plan.method, executable=executable, plan=str(args.out / 'plan.json'))
+                              method=plan.method, winning_stage=plan.metadata.get('winning_stage'),
+                              cp_sat_invoked=plan.metadata.get('cp_sat_invoked'), solver_invoked=plan.solver_invoked,
+                              executable=executable, plan=str(plan_path))
                 if portfolio_profile and solver_failures:
                     result.update(stop_reason=plan.metadata['stop_reason'], solver_failures=solver_failures)
                 result['code_snapshot'] = plan.code_snapshot

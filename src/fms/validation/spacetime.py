@@ -43,17 +43,23 @@ def _strip_telemetry(value):
     return value
 
 
+# Validator attestation carried by a promoted plan.json; outside the identity.
+PLAN_ATTESTATION_KEYS = ('execution_profile', 'validation_report')
+
+
 def logical_plan(plan):
     """Hashed view of a plan: a pure projection without wall/CPU/memory telemetry.
 
-    Drops top-level runtime/build_runtime, optimization_passes[*].runtime and,
+    Drops top-level runtime/build_runtime, the top-level validator attestation
+    (execution_profile, validation_report: it cannot be inside the hash it
+    attests and validators never read it), optimization_passes[*].runtime and,
     recursively inside metadata, numeric leaves named in PLAN_TELEMETRY_KEYS.
     Every kept value is unchanged and the input is not mutated.
     """
     plan = raw(plan)
     if not isinstance(plan, dict):
         return plan
-    view = {k: v for k, v in plan.items() if k not in ('runtime', 'build_runtime')}
+    view = {k: v for k, v in plan.items() if k not in ('runtime', 'build_runtime') + PLAN_ATTESTATION_KEYS}
     if isinstance(view.get('optimization_passes'), list):
         view['optimization_passes'] = [{k: v for k, v in p.items() if k != 'runtime'} if isinstance(p, dict) else p
                                        for p in view['optimization_passes']]

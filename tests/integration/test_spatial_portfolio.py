@@ -125,7 +125,10 @@ def test_cli_without_incumbent_reports_native_solver_failure(tmp_path, monkeypat
     assert cli(['solve', '--profile', 'spatial-portfolio', '--instance', str(INSTANCE),
                 '--routing-seconds', '2', '--out', str(tmp_path)]) == 4
     result = json.loads(capsys.readouterr().out)
-    plan = json.loads((tmp_path / 'plan.json').read_text())
+    # P12-T05: without an incumbent there is no plan.json; the planner output is unvalidated_plan.json.
+    assert not (tmp_path / 'plan.json').exists()
+    plan = json.loads((tmp_path / 'unvalidated_plan.json').read_text())
+    assert result['plan'] == str(tmp_path / 'unvalidated_plan.json')
     assert result['status'] == 'UNKNOWN' and result['stop_reason'] == 'SOLVER_FAILURE'
     assert plan['diagnostics'] == ['SOLVER_FAILURE'] and not plan['actions']
     assert {row['stage'] for row in result['solver_failures']} == {'legacy_parallel', 'legacy_missions'}

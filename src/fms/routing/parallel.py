@@ -108,6 +108,9 @@ class _Search:
             'incumbent_history': self.history, 'search_attempts': self.attempts,
             'first_validated_seconds': self.history[0]['elapsed_seconds'] if self.history else None,
             'stop_reason': reason, 'cp_seconds': self.solver_seconds,
+            # Logical labels: every solver_seconds increment is the wall time of an invoked CP-SAT solve.
+            'winning_stage': self.history[-1]['stage'] if self.incumbent is not None else None,
+            'cp_sat_invoked': self.solver_seconds > 0,
             'graph_keys': self.graph_keys, 'cpu_seconds': work_budget.cpu()-self.cpu_started,
             'process_peak_rss_kib': resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
             'budget_scope': 'cooperative construction/search deadline, with full replay of each competitive candidate',
@@ -135,7 +138,8 @@ class _Search:
             metadata['trajectory_metrics'] = raw['metadata']['trajectory_metrics']
         objective = self.incumbent.objective
         raw.update(**common, status='FEASIBLE', best_bound=0.0, gap=objective/max(1, objective),
-                   validation_report={}, model_statistics={}, diagnostics=[_DIAGNOSTIC])
+                   execution_profile='TEMPORAL_RELAXATION', validation_report={},  # search output is never attested
+                   model_statistics={}, diagnostics=[_DIAGNOSTIC])
         return SpatialSolution.model_validate(raw)
 
     def to_plan(self, data, *, build_seconds=0.0, graphs=None):

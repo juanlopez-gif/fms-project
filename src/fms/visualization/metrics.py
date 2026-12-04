@@ -10,7 +10,7 @@ def bundle_metrics(bundle):
         return dict(schema_version='1',status=bundle['report']['status'],geometry_validated=False,
             movement_source='unavailable_invalid_spatial_plan',loaded_movement=None,empty_movement=None,
             diagnostics=bundle['report'].get('diagnostics',[]))
-    return metrics(bundle['trace'],bundle['trajectories'])
+    return {**metrics(bundle['trace'],bundle['trajectories']),'geometry_validated':bundle['report']['geometry_validated']}
 
 def metrics(trace,trajectories=None):
     tr=trace.model_dump() if hasattr(trace,'model_dump') else trace

@@ -103,7 +103,9 @@ def test_resource_limits_remain_inconclusive_in_the_cli(tmp_path):
     limited=tmp_path/'limited.json'; limited.write_text(json.dumps(raw))
     out=tmp_path/'limited'
     assert main(['--root',str(ROOT),'solve','--profile','spatial-reference','--instance',str(limited),'--out',str(out)])==4
-    plan=json.loads((out/'plan.json').read_text())
+    # P12-T05: no incumbent -> no plan.json; the planner output is unvalidated_plan.json.
+    assert not (out/'plan.json').exists()
+    plan=json.loads((out/'unvalidated_plan.json').read_text())
     assert plan['status']=='UNKNOWN' and not plan['solver_invoked']
     assert plan['metadata']['stage']=='graph' and plan['metadata']['budget']['max_nodes']==1
     instance=load_instance(TINY)
@@ -283,5 +285,7 @@ def test_explicit_empty_graph_never_becomes_a_default_graph(tmp_path):
     out=tmp_path/'run'
     case=Path(__file__).resolve().parents[2]/'instances/tiny/p6_joint.json'
     assert main(['solve','--profile','spatial-reference','--instance',str(case),'--graphs',str(graph),'--out',str(out)])==5
-    assert json.loads((out/'plan.json').read_bytes())['status']=='MODEL_INVALID'
+    # P12-T05: no incumbent -> no plan.json; the planner output is unvalidated_plan.json.
+    assert not (out/'plan.json').exists()
+    assert json.loads((out/'unvalidated_plan.json').read_bytes())['status']=='MODEL_INVALID'
     assert not (out/'spatial_bundle.json').exists()
