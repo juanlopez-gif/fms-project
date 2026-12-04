@@ -1,6 +1,6 @@
 # D-03 — Integración por grupos de la candidata 851f0d1
 
-- **Estado:** aprobado; G1 aplicado por P11-T12b3 (merge 4cce3b8 construido en P11-T12b, padres 6681d18 y 0335d82; evidencias de P11-T12b2 en 8ec1ac0; ~/fms_venv sincronizado con el lock fusionado); G2/G3 pendientes de P11-T12c/d.
+- **Estado:** aprobado; G1 aplicado por P11-T12b4 (merge 4cce3b8 construido en P11-T12b, padres 6681d18 y 0335d82; evidencias de P11-T12b2 en 8ec1ac0 y de P11-T12b3 en ce056b0; ~/fms_venv sincronizado con el lock fusionado); G2/G3 pendientes de P11-T12c/d.
 - **Contexto:** P11-T12 dio VEREDICTO GLOBAL FAIL para `851f0d1` (SUITE PASS, ORACLE JUSTIFIED, GATE
   NOT_EQUIVALENT por M10, hallazgo P11-T12-NF1). D-01 §1.3 obliga a fusionar por tareas separadas los
   grupos que no dependan del punto fallido y a dejar el resto en BACKLOG.
