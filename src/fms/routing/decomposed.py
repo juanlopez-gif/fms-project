@@ -24,8 +24,21 @@ def _hash(value):
     return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 
 
-def production_seed(instance, *, root=None, max_seconds=None, fixed_modes=None):
+# P12-T07: search mode of the production seed. 'first_solution' stops at the
+# first feasible solution of the relaxation; 'to_limit' searches until the
+# deterministic limit min(current limit, SEED_LIMIT_SECONDS). The default is the
+# arm adopted by the frozen rule over results/p12_seed/manifest.json.
+SEED_SEARCH='first_solution'
+SEED_LIMIT_SECONDS=5.0
+SEED_SEARCH_MODES=('first_solution','to_limit')
+
+
+def production_seed(instance, *, root=None, max_seconds=None, fixed_modes=None, search=None):
     """One budget-ledger CP call for mode selection and a temporal seed."""
+    if search is None:
+        search=SEED_SEARCH
+    if search not in SEED_SEARCH_MODES:
+        raise ValueError(f'invalid seed search mode: {search!r}')
     build_started=wall()
     built=build_model(instance,fleet=True,spatial=True)
     for operation, machine in (fixed_modes or {}).items():
@@ -34,10 +47,13 @@ def production_seed(instance, *, root=None, max_seconds=None, fixed_modes=None):
         built.model.add(built.choices[operation, machine] == 1)
     build_runtime=wall()-build_started
     solver=cp_model.CpSolver()
-    solver.parameters.max_deterministic_time,solver.parameters.max_time_in_seconds=work_budget.cp_limit(min(instance.solver_config.max_time_seconds,max_seconds) if max_seconds is not None else instance.solver_config.max_time_seconds)
+    limit=min(instance.solver_config.max_time_seconds,max_seconds) if max_seconds is not None else instance.solver_config.max_time_seconds
+    if search=='to_limit':
+        limit=min(limit,SEED_LIMIT_SECONDS)
+    solver.parameters.max_deterministic_time,solver.parameters.max_time_in_seconds=work_budget.cp_limit(limit)
     solver.parameters.num_search_workers=instance.solver_config.workers
     solver.parameters.random_seed=instance.solver_config.random_seed
-    solver.parameters.stop_after_first_solution=True
+    solver.parameters.stop_after_first_solution=search=='first_solution'
     outcome=budgeted_solve(solver,built.model,root=root)
     work_budget.settle_cp(solver,outcome.invoked)
     status=solver.status_name(outcome.status)
@@ -50,6 +66,7 @@ def production_seed(instance, *, root=None, max_seconds=None, fixed_modes=None):
                   best_bound=solver.best_objective_bound if status in {'FEASIBLE','OPTIMAL'} else None,
                   effective_solver_time_limit=outcome.allowance_seconds,
                   objective=solver.value(built.makespan) if status in {'OPTIMAL','FEASIBLE'} else None,
+                  seed_search=search,seed_limit_seconds=limit,
                   purpose='production relaxation seed only; no spatial bound')
     if status not in {'OPTIMAL','FEASIBLE'}:
         return dict(actions=[],assignments=[],metadata=metadata)
