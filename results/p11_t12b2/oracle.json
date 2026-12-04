@@ -1,0 +1,103 @@
+{
+ "tool": "tools/audit/p11_t12a/oracle_check.py",
+ "command": "cd $D/t && PYTHONPATH=$D/t/src ~/fms_venv/bin/python ~/fms_canonical/tools/audit/p11_t12a/oracle_check.py --tree $D/t --label P11-T12b2 --out $D/oracle.json",
+ "exit": 0,
+ "references": [
+  "results/p11_t12a/oracle_g1.json",
+  "results/p11_t12b/oracle.json"
+ ],
+ "expected": {
+  "5e-11": [
+   13,
+   5
+  ],
+  "5e-10": [
+   14,
+   6
+  ]
+ },
+ "ortools": "9.15.6755",
+ "python": "3.12.3",
+ "rows": [
+  {
+   "tree": "P11-T12b2",
+   "required_yaw": 5e-11,
+   "instance_hash": "c005234540e208378684af925ffc3d20b13da245f1badee41db14bbb1e0179b9",
+   "graph_sha256": "20770b37a64ce499f38ea4b1bbc59827a8f8ed828bd2948112bd6531d018b9ed",
+   "method": "enum",
+   "status": "OPTIMAL",
+   "exhaustive": true,
+   "objective": 13,
+   "movement_objective": 5,
+   "executable": null
+  },
+  {
+   "tree": "P11-T12b2",
+   "required_yaw": 5e-11,
+   "instance_hash": "c005234540e208378684af925ffc3d20b13da245f1badee41db14bbb1e0179b9",
+   "graph_sha256": "20770b37a64ce499f38ea4b1bbc59827a8f8ed828bd2948112bd6531d018b9ed",
+   "method": "solve",
+   "status": "OPTIMAL",
+   "objective": 13,
+   "movement_objective": 5,
+   "executable": true,
+   "replay_status": "SPATIOTEMPORAL_VALIDATED",
+   "replay_violation_codes": [],
+   "executable_source": "verify_bundle(instance, plan)[\"report\"][\"executable\"]"
+  },
+  {
+   "tree": "P11-T12b2",
+   "required_yaw": 5e-10,
+   "instance_hash": "0987e430fb0f9ed77f263431629408cf0bd95dbc704a0552ae8149e89ccb97f8",
+   "graph_sha256": "8a45e07275978a2470dd0c15a59f6fd68d6a2962e8f9db86db72916765b9595d",
+   "method": "enum",
+   "status": "OPTIMAL",
+   "exhaustive": true,
+   "objective": 14,
+   "movement_objective": 6,
+   "executable": null
+  },
+  {
+   "tree": "P11-T12b2",
+   "required_yaw": 5e-10,
+   "instance_hash": "0987e430fb0f9ed77f263431629408cf0bd95dbc704a0552ae8149e89ccb97f8",
+   "graph_sha256": "8a45e07275978a2470dd0c15a59f6fd68d6a2962e8f9db86db72916765b9595d",
+   "method": "solve",
+   "status": "OPTIMAL",
+   "objective": 14,
+   "movement_objective": 6,
+   "executable": true,
+   "replay_status": "SPATIOTEMPORAL_VALIDATED",
+   "replay_violation_codes": [],
+   "executable_source": "verify_bundle(instance, plan)[\"report\"][\"executable\"]"
+  }
+ ],
+ "compared_fields": [
+  "required_yaw",
+  "instance_hash",
+  "graph_sha256",
+  "method",
+  "status",
+  "objective",
+  "movement_objective",
+  "executable",
+  "replay_status",
+  "replay_violation_codes",
+  "exhaustive"
+ ],
+ "row_equal_to_oracle_g1": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "row_equal_to_P11-T12b": [
+  true,
+  true,
+  true,
+  true
+ ],
+ "mismatches": [],
+ "verdict": "MATCHES_oracle_g1_and_P11-T12b",
+ "oracle_justification": "P11-T12 ORACLE JUSTIFIED (results/p11_t12/oracle.json; tools/audit/p11_t12/standalone_enum.py sin importar fms; derivación a mano; replay del árbol antiguo); AGENTS.md §8, commit 8daad86 (12,4)->(13,5)."
+}

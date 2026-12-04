@@ -1,0 +1,133 @@
+{
+ "task": "P11-T12b2",
+ "tree": "4cce3b852341756cda83cd93ba56e01c6292b6f6",
+ "venv": "~/fms_venv",
+ "pgrep": {
+  "command": "pgrep -af 'fms_venv|fms\\.cli' (excluyendo la propia sesión y el propio pgrep)",
+  "other_sessions": []
+ },
+ "freeze_before": {
+  "sha256": "72ca15f9caae2cd5e5e99aa4d211461dd5c2f30b8341855a9813b332f6b603bf",
+  "lines": [
+   "absl-py==2.5.1",
+   "annotated-types==0.8.0",
+   "contourpy==1.4.0",
+   "cycler==0.12.1",
+   "fms-research @ file:///tmp/tmp.fBybKrNIy3/c",
+   "fonttools==4.69.1",
+   "immutabledict==4.3.1",
+   "iniconfig==2.3.1",
+   "kiwisolver==1.5.1",
+   "matplotlib==3.11.2",
+   "numpy==2.5.5",
+   "ortools==9.14.6206",
+   "packaging==26.4",
+   "pandas==3.1.1",
+   "pillow==13.0.0",
+   "pip==24.0",
+   "pluggy==1.7.0",
+   "protobuf==6.31.1",
+   "pydantic==2.11.7",
+   "pydantic_core==2.33.2",
+   "pyparsing==3.3.3",
+   "pytest==8.3.5",
+   "python-dateutil==4.0.0",
+   "PyYAML==6.0.2",
+   "setuptools==70.2.0",
+   "typing-inspection==0.4.5",
+   "typing_extensions==4.16.0",
+   "tzdata==2026.6",
+   "wheel==0.46.3"
+  ]
+ },
+ "pip_commands": [
+  {
+   "step": "4a",
+   "command": "~/fms_venv/bin/pip install --require-hashes -r $D/t/requirements.lock",
+   "exit": 0,
+   "summary": "Successfully installed ortools-9.15.6755 protobuf-6.33.6 pygments-2.21.0 pytest-9.2.0 setuptools-84.2.1",
+   "transient_warning": "fms-research 0.1.0 requires ortools==9.14.6206 (fms anterior a G1); desaparece tras 4b"
+  },
+  {
+   "step": "4b",
+   "command": "~/fms_venv/bin/pip install --no-deps --force-reinstall --no-build-isolation $D/inst (clon aparte de 4cce3b8, no editable)",
+   "exit": 0,
+   "summary": "Successfully installed fms-research-0.1.0",
+   "no_build_isolation_fallback_used": false
+  },
+  {
+   "step": "4c",
+   "command": "~/fms_venv/bin/pip check",
+   "exit": 0,
+   "output": "No broken requirements found."
+  },
+  {
+   "step": "4d",
+   "command": "pip uninstall de paquetes fuera del lock",
+   "exit": null,
+   "output": "no aplica: ningún paquete fuera del lock aparte de pip y fms-research"
+  }
+ ],
+ "freeze_after": {
+  "sha256": "37e29f56e8f2d1c10c893d08755ce704a5105c91449b2564f87afacfc8b2687e",
+  "lines": [
+   "absl-py==2.5.1",
+   "annotated-types==0.8.0",
+   "contourpy==1.4.0",
+   "cycler==0.12.1",
+   "fms-research @ file://$D/inst",
+   "fonttools==4.69.1",
+   "immutabledict==4.3.1",
+   "iniconfig==2.3.1",
+   "kiwisolver==1.5.1",
+   "matplotlib==3.11.2",
+   "numpy==2.5.5",
+   "ortools==9.15.6755",
+   "packaging==26.4",
+   "pandas==3.1.1",
+   "pillow==13.0.0",
+   "pip==24.0",
+   "pluggy==1.7.0",
+   "protobuf==6.33.6",
+   "pydantic==2.11.7",
+   "pydantic_core==2.33.2",
+   "Pygments==2.21.0",
+   "pyparsing==3.3.3",
+   "pytest==9.2.0",
+   "python-dateutil==4.0.0",
+   "PyYAML==6.0.2",
+   "setuptools==84.2.1",
+   "typing-inspection==0.4.5",
+   "typing_extensions==4.16.0",
+   "tzdata==2026.6",
+   "wheel==0.46.3"
+  ],
+  "note": "sha256 calculado sobre la salida literal de pip freeze --all; en \"lines\" la ruta del temporal se sustituye por la etiqueta $D"
+ },
+ "ac6": {
+  "lock_checker": {
+   "exit": 0,
+   "differences": {},
+   "lock_pins": 28
+  },
+  "installed_fms_path": "~/fms_venv/lib/python3.12/site-packages/fms/__init__.py",
+  "editable": false,
+  "pip_check_exit": 0,
+  "diff_rq_x___pycache__": {
+   "exit": 1,
+   "output": "Only in ~/fms_venv/lib/python3.12/site-packages/fms: _build_manifest.json"
+  },
+  "diff_rq_x___pycache___x__build_manifest_json": {
+   "exit": 0,
+   "output": ""
+  },
+  "build_manifest_note": "setup.py (BuildWithIdentity.build_py) escribe fms/_build_manifest.json en toda instalación no editable (identidad de build exigida por fms.orchestration.snapshot.build_snapshot y registrada en RECORD); no existe en src/fms.",
+  "build_identity": {
+   "build_snapshot()": "3e7900a4909dd8a9a016385d90cf13873736ba7392f17dba55f4159b2213e3ae",
+   "snapshot($D/t)": "3e7900a4909dd8a9a016385d90cf13873736ba7392f17dba55f4159b2213e3ae",
+   "equal": true,
+   "manifest_files": 105
+  },
+  "verdict": "AC6 literal FALLA (exit 1) solo por _build_manifest.json; todos los demás términos pasan"
+ }
+}
