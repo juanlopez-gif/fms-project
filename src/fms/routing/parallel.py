@@ -1,15 +1,15 @@
 """Anytime parallel improvement with a complete replay gate for each incumbent."""
 from math import isfinite
 import resource
-from time import monotonic, process_time
 
 import ortools
 
 from fms.domain.schemas import Instance
 from fms.domain.spatial_solution import SpatialSolution
 from fms.orchestration.snapshot import build_snapshot
-from fms.routing import decomposed, parallel_events, parallel_routes, parallel_timing
+from fms.routing import decomposed, parallel_events, parallel_routes, parallel_timing, work_budget
 from fms.routing.spatial_export import assemble
+from fms.routing.work_budget import now, wall
 from fms.simulation.spacetime_replay import verify_bundle
 from fms.validation.spacetime import digest
 
@@ -25,9 +25,10 @@ class _Search:
     def __init__(self, instance, code, allowance, progress, *, method=METHOD, on_incumbent=None):
         self.instance = instance
         self.code = code
-        self.started = monotonic()
-        self.cpu_started = process_time()
-        self.deadline = self.started + allowance
+        self.allowance = allowance
+        self.started = wall()
+        self.cpu_started = work_budget.cpu()
+        self.deadline = now() + allowance
         self.progress = progress
         self.method = method
         self.on_incumbent = on_incumbent
@@ -40,10 +41,10 @@ class _Search:
         self.neighborhood_keys = set()
 
     def available(self):
-        return max(0.0, self.deadline-monotonic())
+        return max(0.0, self.deadline-now())
 
     def elapsed(self):
-        return monotonic()-self.started
+        return wall()-self.started
 
     def evaluate(self, plan, stage, evidence, *, validate_for_repair=False):
         """Replay once, retain any strict improvement, and return replay validity."""
@@ -58,19 +59,21 @@ class _Search:
                 'retained': False,
             })
             return False
-        start = monotonic()
+        start = wall()
+        # A complete replay is counted work proportional to the plan size.
+        work_budget.charge(len(plan.actions) + len(plan.trajectories))
         try:
             checked = verify_bundle(self.instance, plan, code_snapshot=self.code)['report']
         except (TypeError, ValueError) as exc:
             observation.setdefault('status', 'INVALID')
             self.attempts.append({
                 **observation, 'validation': 'invalid',
-                'validation_seconds': monotonic()-start, 'diagnostics': [str(exc)],
+                'validation_seconds': wall()-start, 'diagnostics': [str(exc)],
                 'retained': False, 'candidate': plan.model_dump(mode='json'),
             })
             return False
         observation.setdefault('status', checked['status'])
-        observation.update(validation_seconds=monotonic()-start,
+        observation.update(validation_seconds=wall()-start,
                            validation=checked['status'], retained=improves and checked['executable'])
         if not checked['executable']:
             self.attempts.append({
@@ -105,9 +108,10 @@ class _Search:
             'incumbent_history': self.history, 'search_attempts': self.attempts,
             'first_validated_seconds': self.history[0]['elapsed_seconds'] if self.history else None,
             'stop_reason': reason, 'cp_seconds': self.solver_seconds,
-            'graph_keys': self.graph_keys, 'cpu_seconds': process_time()-self.cpu_started,
+            'graph_keys': self.graph_keys, 'cpu_seconds': work_budget.cpu()-self.cpu_started,
             'process_peak_rss_kib': resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
             'budget_scope': 'cooperative construction/search deadline, with full replay of each competitive candidate',
+            **work_budget.metadata(self.allowance),
         }
         common = {
             'method': self.method, 'code_snapshot': self.code, 'runtime': self.elapsed(),
@@ -150,7 +154,7 @@ class _Search:
             if key in self.neighborhood_keys:
                 return
             self.neighborhood_keys.add(key)
-        deadline = self.deadline if limit is None else min(self.deadline, monotonic()+limit)
+        deadline = self.deadline if limit is None else min(self.deadline, now()+limit)
         repair = parallel_timing.repair if jobs is None else parallel_events.repair
         args = {} if jobs is None else {'jobs': jobs}
         data, telemetry = repair(
@@ -226,19 +230,19 @@ class _Search:
             self.try_template(root, strategy, {'actions': actions, 'assignments': assignments}, rotation)
 
     def try_template(self, root, strategy, seed, rotation):
-        deadline = min(self.deadline, monotonic()+max(0.5, self.available()*0.25))
-        started = monotonic()
+        deadline = min(self.deadline, now()+max(0.5, self.available()*0.25))
+        started = wall()
         try:
             data = decomposed._serial_refinement(self.instance, seed, deadline, priority_offset=rotation)
         except decomposed.RoutingFailure as exc:
             self.attempts.append({
                 'stage': 'alternate_vehicle_assignment', 'strategy': strategy,
                 'rotation': rotation, 'status': exc.status, 'retained': False,
-                'routing_seconds': monotonic()-started, 'details': exc.details,
+                'routing_seconds': wall()-started, 'details': exc.details,
             })
             return
         graph_keys = data.pop('graph_keys')
-        route_seconds = monotonic()-started
+        route_seconds = wall()-started
         plan = self.to_plan(data, graphs=graph_keys)
         valid = self.evaluate(plan, 'alternate_vehicle_assignment', {
             'strategy': strategy, 'routing_seconds': route_seconds, 'rotation': rotation,
@@ -252,7 +256,7 @@ class _Search:
         if key in self.neighborhood_keys:
             return
         self.neighborhood_keys.add(key)
-        deadline = min(self.deadline, monotonic()+limit)
+        deadline = min(self.deadline, now()+limit)
         data, telemetry = parallel_routes.repair(self.instance, self.incumbent, deadline, graphs=graphs)
         self.attempts.append({**telemetry, 'retained': False})
         for alternative in data:
@@ -288,6 +292,7 @@ def _neighbor_jobs(plan, alternate=0):
     return [a.job_id for a in finishes if a.job_id in late]
 
 
+@work_budget.metered
 def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iterations=4,
           warm_start=None, graphs=None, progress=None, neighborhoods=True, on_incumbent=None):
     """Find the best validated plan encountered under explicit finite limits.

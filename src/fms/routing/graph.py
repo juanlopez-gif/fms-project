@@ -3,8 +3,9 @@ import copy
 import hashlib
 import json
 import math
-import time
+from fms.routing import work_budget
 from fms.routing.geometry import segment_free, geometry_issues
+from fms.routing.work_budget import now
 
 _CACHE={}
 _GRAPH_CACHE_VERSION = 'disk-lattice-v2'
@@ -51,11 +52,11 @@ def build_graph(instance,vehicle,*,use_cache=True,deadline=None):
     An explicit budget failure may be retried with a finer/larger budget.
     """
     key=cache_key(instance,vehicle)
-    deadline=time.monotonic()+instance.spatial_config.max_search_seconds if deadline is None else deadline
+    deadline=now()+instance.spatial_config.max_search_seconds if deadline is None else deadline
     result=dict(status='OK',cache_key=key,nodes={},edges={},endpoints={},blocked_endpoints=[],
                 resolution=instance.spatial_config.resolution,connectivity=instance.spatial_config.connectivity,
                 scope='finite free-space discretization; disk footprint',diagnostics=[])
-    if time.monotonic()>=deadline:
+    if now()>=deadline:
         result.update(status='BUDGET_EXHAUSTED',diagnostics=['graph deadline exhausted']);return result
     if use_cache and key in _CACHE:return copy.deepcopy(_CACHE[key])
     issues=geometry_issues(instance,vehicle)
@@ -73,7 +74,7 @@ def build_graph(instance,vehicle,*,use_cache=True,deadline=None):
         result['edges'][name]=[]
         return name
     for ix in range(nx+1):
-        if time.monotonic()>=deadline:
+        if now()>=deadline:
             result.update(status='BUDGET_EXHAUSTED',diagnostics=['graph deadline exhausted']);return result
         for iy in range(ny+1):
             pos=(ix*r,iy*r)
@@ -85,7 +86,7 @@ def build_graph(instance,vehicle,*,use_cache=True,deadline=None):
             result['edges'][a].append(b);result['edges'][b].append(a)
     offsets=[(1,0),(0,1)]+([(1,1),(1,-1)] if cfg.connectivity==8 else [])
     for (ix,iy),name in lattice.items():
-        if time.monotonic()>=deadline:
+        if now()>=deadline:
             result.update(status='BUDGET_EXHAUSTED',diagnostics=['edge deadline exhausted']);return result
         for dx,dy in offsets:
             if (ix+dx,iy+dy) in lattice:edge(name,lattice[ix+dx,iy+dy])
@@ -103,7 +104,7 @@ def build_graph(instance,vehicle,*,use_cache=True,deadline=None):
     endpoint_nodes=list(dict.fromkeys(result['endpoints'].values()))
     for i,a in enumerate(endpoint_nodes):
         for b in endpoint_nodes[i+1:]:
-            if time.monotonic()>=deadline:
+            if now()>=deadline:
                 result.update(status='BUDGET_EXHAUSTED',diagnostics=['connector deadline exhausted']);return result
             edge(a,b)
     if use_cache:
@@ -113,3 +114,8 @@ def build_graph(instance,vehicle,*,use_cache=True,deadline=None):
 
 def clear_cache():
     _CACHE.clear()
+
+
+# A top-level solve starts with an empty cache, so cached graphs cannot make
+# the work clock of one solve depend on an earlier solve in the process.
+work_budget.on_reset(clear_cache)

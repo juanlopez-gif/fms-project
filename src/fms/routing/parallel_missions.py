@@ -1,14 +1,14 @@
 """Anytime mission assignment, routing and continuous replay qualification."""
 from collections import defaultdict
 from math import isfinite
-from time import monotonic
 
 from fms.domain.spatial_solution import MISSION_SEARCH_METHOD, SpatialSolution
 from fms.orchestration.snapshot import build_snapshot
-from fms.routing import decomposed, parallel, parallel_events
+from fms.routing import decomposed, parallel, parallel_events, work_budget
 from fms.routing.graph import build_graph
 from fms.routing.mission_patterns import MissionPatterns, duration, reference
 from fms.routing.reservations import ReservationTable, route, stationary
+from fms.routing.work_budget import now, wall
 from fms.scheduling.fleet_model import initial, loc
 from fms.validation.spacetime import digest
 
@@ -72,7 +72,7 @@ class _RouteTemplates:
         result = route(
             self.instance, vehicle, origin, destination, graph=graph, reservations=table,
             start_yaw=start_yaw, end_yaw=self.end_yaws.get(destination), loaded=loaded,
-            max_seconds=max(0, min(self.instance.spatial_config.max_search_seconds, deadline-monotonic())),
+            max_seconds=max(0, min(self.instance.spatial_config.max_search_seconds, deadline-now())),
         )
         if result['status'] != 'FOUND':
             raise _RouteUnavailable(result['status'], {
@@ -246,7 +246,7 @@ def _candidate_patterns(patterns, start, deadline, max_iterations):
         if score is not None:
             scores[pattern] = score
     for pattern in alternatives:
-        if monotonic() >= deadline:
+        if now() >= deadline:
             break
         if pattern not in scores:
             score = patterns.estimate(pattern)
@@ -262,7 +262,7 @@ def _nearby_orders(patterns, start, deadline, limit):
     used = tuple(map(bool, start))
     seen = set()
     for insertion in patterns.insertions(start):
-        if monotonic() >= deadline:
+        if now() >= deadline:
             break
         if tuple(map(bool, insertion.pattern)) != used:
             # All preserved routes were validated for the incumbent's idle fleet.
@@ -301,9 +301,9 @@ def _attempt_order(search, patterns, order, score, actions, assignments, templat
         evidence['preserved_vehicle_itineraries'] = sorted(unchanged)
     detour = None
     for attempt in range(2):
-        if monotonic() >= deadline or (attempt and detour is None):
+        if now() >= deadline or (attempt and detour is None):
             break
-        route_start = monotonic()
+        route_start = wall()
         before_hits = incumbent.hits if incumbent is not None else 0
         observation = {**evidence, 'omitted_graph_edge': detour}
         try:
@@ -312,9 +312,9 @@ def _attempt_order(search, patterns, order, score, actions, assignments, templat
         except _RouteUnavailable as exc:
             search.attempts.append({**observation, 'stage': 'mission_routes', 'status': exc.status,
                                     'reason': exc.evidence, 'retained': False,
-                                    'route_seconds': monotonic()-route_start})
+                                    'route_seconds': wall()-route_start})
             break
-        route_seconds = monotonic() - route_start
+        route_seconds = wall() - route_start
         ceiling = search.incumbent.objective if search.incumbent is not None else search.instance.horizon
         data, retiming = parallel_events.repair_mission_pattern(search.instance, template, deadline,
                                                                root=search.root, max_objective=ceiling,
@@ -337,7 +337,7 @@ def _attempt_order(search, patterns, order, score, actions, assignments, templat
 
 def _continue_parallel(search, seed, max_iterations, graphs):
     """Use remaining time for whole-excursion neighborhoods from a compatible seed."""
-    started = monotonic()
+    started = wall()
     saved = search.available()
     offset = len(search.history)
 
@@ -355,7 +355,7 @@ def _continue_parallel(search, seed, max_iterations, graphs):
     search.attempts.append({'stage': 'legacy_parallel_portfolio', 'status': result.status,
                             'retained': len(search.history) > offset, 'budget_seconds': saved,
                             'seed_objective': seed.objective, 'seed_plan_hash': digest(seed),
-                            'wall_seconds': monotonic()-started, 'objective': result.objective,
+                            'wall_seconds': wall()-started, 'objective': result.objective,
                             'movement': result.movement_objective,
                             'build_seconds': result.build_runtime,
                             'solver_seconds': result.metadata.get('cp_seconds', 0.0),
@@ -363,6 +363,7 @@ def _continue_parallel(search, seed, max_iterations, graphs):
                             'search_attempts': result.metadata.get('search_attempts', [])})
 
 
+@work_budget.metered
 def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iterations=8,
           warm_start=None, progress=None, on_incumbent=None, on_mission_incumbent=None, graphs=None,
           legacy_reserve_seconds=_LEGACY_RESERVE_SECONDS):
@@ -449,10 +450,10 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
 
     attempted = 0
     if large and start is not None and max_iterations > 1 and mission_time():
-        rank_started = monotonic()
-        nearby = _nearby_orders(patterns, start, rank_started + min(1.0, mission_time()*0.15),
+        rank_started = wall()
+        nearby = _nearby_orders(patterns, start, now() + min(1.0, mission_time()*0.15),
                                 min(6, max_iterations//2))
-        search.attempts.append({'stage': 'nearby_mission_pattern_ranking', 'seconds': monotonic()-rank_started,
+        search.attempts.append({'stage': 'nearby_mission_pattern_ranking', 'seconds': wall()-rank_started,
                                 'patterns': len(nearby), 'purpose': 'heuristic order only, no global bound'})
         preserved = _IncumbentItineraries(incumbent, patterns)
         for index, (order, score, neighborhood) in enumerate(nearby):
@@ -460,17 +461,17 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
             if remaining <= 0:
                 break
             # Leave a portion of the mission window for rebuilding more distant orders.
-            deadline = monotonic() + min(4.0, remaining, max(0.10, remaining / (len(nearby)-index+2)))
+            deadline = now() + min(4.0, remaining, max(0.10, remaining / (len(nearby)-index+2)))
             _attempt_order(search, patterns, order, score, actions, assignments, templates, deadline, evaluate_mission,
                            incumbent=preserved, neighborhood=neighborhood)
             attempted += 1
 
     start = patterns.from_plan(search.incumbent) if search.incumbent is not None else None
-    rank_started = monotonic()
+    rank_started = wall()
     remaining = mission_time()
-    orders = (_candidate_patterns(patterns, start, rank_started + min(1.0, remaining * 0.18),
+    orders = (_candidate_patterns(patterns, start, now() + min(1.0, remaining * 0.18),
                                   max_iterations-attempted) if remaining else [])
-    search.attempts.append({'stage': 'mission_pattern_ranking', 'seconds': monotonic()-rank_started,
+    search.attempts.append({'stage': 'mission_pattern_ranking', 'seconds': wall()-rank_started,
                             'patterns': len(orders),
                             'strategy': 'small_compatible_orders' if patterns.small_order_domain else 'insertion_neighborhoods',
                             'purpose': 'heuristic order only, no global bound'})
@@ -479,7 +480,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
         if remaining <= 0:
             break
         remaining_patterns = len(orders) - index
-        deadline = monotonic() + min(remaining, max(0.10, 2 * remaining / remaining_patterns))
+        deadline = now() + min(remaining, max(0.10, 2 * remaining / remaining_patterns))
         _attempt_order(search, patterns, order, score, actions, assignments, templates, deadline, evaluate_mission)
     if needs_legacy_continuation() and search.available() >= legacy_reserve_seconds-5.0:
         _continue_parallel(search, seed, max_iterations, graphs)

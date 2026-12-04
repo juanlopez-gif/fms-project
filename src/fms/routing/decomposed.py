@@ -7,14 +7,15 @@ jobs and retains every idle vehicle as a physical obstacle through the horizon.
 import copy
 import hashlib
 import json
-import time
 
 import ortools
 from ortools.sat.python import cp_model
 from fms.domain.units import ticks
 from fms.orchestration.snapshot import build_snapshot
 from fms.orchestration.solver_budget import budgeted_solve
+from fms.routing import work_budget
 from fms.routing.graph import build_graph, endpoint_positions
+from fms.routing.work_budget import now, wall
 from fms.routing.reservations import ReservationTable, route, stationary
 from fms.scheduling.handling_model import build_model
 
@@ -25,19 +26,20 @@ def _hash(value):
 
 def production_seed(instance, *, root=None, max_seconds=None, fixed_modes=None):
     """One budget-ledger CP call for mode selection and a temporal seed."""
-    build_started=time.perf_counter()
+    build_started=wall()
     built=build_model(instance,fleet=True,spatial=True)
     for operation, machine in (fixed_modes or {}).items():
         if (operation, machine) not in built.choices:
             raise ValueError(f'invalid operation mode: {operation}/{machine}')
         built.model.add(built.choices[operation, machine] == 1)
-    build_runtime=time.perf_counter()-build_started
+    build_runtime=wall()-build_started
     solver=cp_model.CpSolver()
-    solver.parameters.max_time_in_seconds=min(instance.solver_config.max_time_seconds,max_seconds) if max_seconds is not None else instance.solver_config.max_time_seconds
+    solver.parameters.max_deterministic_time,solver.parameters.max_time_in_seconds=work_budget.cp_limit(min(instance.solver_config.max_time_seconds,max_seconds) if max_seconds is not None else instance.solver_config.max_time_seconds)
     solver.parameters.num_search_workers=instance.solver_config.workers
     solver.parameters.random_seed=instance.solver_config.random_seed
     solver.parameters.stop_after_first_solution=True
     outcome=budgeted_solve(solver,built.model,root=root)
+    work_budget.settle_cp(solver,outcome.invoked)
     status=solver.status_name(outcome.status)
     metadata=dict(status=status,solver_invoked=outcome.invoked,
                   runtime=solver.wall_time if outcome.invoked else 0.,
@@ -105,7 +107,7 @@ def _serial_refinement(instance,seed,deadline,*,priority_offset=0):
         trajectories.append(piece);cursors[v.id]=end
     def travel(v,destination,*,loaded=False,action=None,mission=None,job=None,hold=0):
         nonlocal clock
-        if time.monotonic()>=deadline:raise failed('BUDGET_EXHAUSTED',{'reason':'decomposition wall budget'})
+        if now()>=deadline:raise failed('BUDGET_EXHAUSTED',{'reason':'decomposition wall budget'})
         origin=locations[v.id];start=cursors[v.id]
         if v.id not in graphs:
             graphs[v.id]=build_graph(instance,v,deadline=deadline)
@@ -114,7 +116,7 @@ def _serial_refinement(instance,seed,deadline,*,priority_offset=0):
         link=action['id'] if action else 'timeline/'+row['id']
         found=route(instance,v,ref(origin),ref(destination),reservations=table_for(v),
                     start_time=start,start_yaw=yaws[v.id],loaded=loaded,action_id=link,
-                    job_id=job if loaded else None,graph=graphs[v.id],max_seconds=max(0,min(instance.spatial_config.max_search_seconds,deadline-time.monotonic())),goal_hold=hold)
+                    job_id=job if loaded else None,graph=graphs[v.id],max_seconds=max(0,min(instance.spatial_config.max_search_seconds,deadline-now())),goal_hold=hold)
         if found['status']!='FOUND':
             timeline.pop()
             raise failed(found['status'],dict(origin=origin,destination=destination,vehicle_id=v.id,start=start,route=found))
@@ -189,6 +191,7 @@ def _serial_refinement(instance,seed,deadline,*,priority_offset=0):
     return dict(actions=actions,assignments=seed['assignments'],vehicle_sequences=[dict(vehicle_id=v.id,mission_ids=sequences[v.id]) for v in instance.vehicles],vehicle_timeline=timeline,trajectories=trajectories,graph_keys={vid:g['cache_key'] for vid,g in graphs.items()})
 
 
+@work_budget.metered
 def solve(instance,code_snapshot=None,*,root=None,max_seconds=None,max_iterations=3):
     """Return an honest FEASIBLE heuristic or UNKNOWN with retained attempts.
 
@@ -197,9 +200,9 @@ def solve(instance,code_snapshot=None,*,root=None,max_seconds=None,max_iteration
     """
     from fms.domain.spatial_solution import SpatialSolution
     from fms.routing.spatial_export import assemble
-    started=time.monotonic()
+    started=wall()
     allowance=max_seconds if max_seconds is not None else instance.spatial_config.max_search_seconds*max(1,len(instance.jobs))+instance.solver_config.max_time_seconds
-    deadline=started+max(0,allowance)
+    deadline=now()+max(0,allowance)
     digest=code_snapshot or build_snapshot()
     history=[]
     metadata=dict(bound_kind='trivial_nonnegative',optimality_certified=False,
@@ -207,15 +210,16 @@ def solve(instance,code_snapshot=None,*,root=None,max_seconds=None,max_iteration
                   assignment_cuts=[],iterations=history,max_seconds=allowance,max_iterations=max_iterations)
     def failure(reason):
         metadata['routing_status']=reason
+        metadata.update(work_budget.metadata(allowance))
         return SpatialSolution(instance_hash=instance.content_hash(),code_snapshot=digest,
             solver_version=ortools.__version__,method='reservation_decomposition',metadata=metadata,
             omitted_constraints=['full_arm_kinematics'],time_unit=instance.time_unit,horizon=instance.horizon,
-            status='UNKNOWN',objective=None,best_bound=None,gap=None,runtime=time.monotonic()-started,
+            status='UNKNOWN',objective=None,best_bound=None,gap=None,runtime=wall()-started,
             build_runtime=0.,seeds=instance.seeds,workers=instance.solver_config.workers,
             solver_config=instance.solver_config,assignments=[],actions=[],resource_reservations=[],
             terminal_states=[],converted_data=[],model_statistics={},diagnostics=[reason],solver_invoked=False)
     if allowance<=0 or max_iterations<=0:return failure('BUDGET_EXHAUSTED')
-    seed=production_seed(instance,root=root,max_seconds=max(1e-6,deadline-time.monotonic()))
+    seed=production_seed(instance,root=root,max_seconds=max(1e-6,deadline-now()))
     metadata['production_seed']=seed['metadata']
     metadata['production_seed_hash']=_hash(seed)
     if not seed['actions']:return failure('BUDGET_EXHAUSTED' if seed['metadata']['status']=='UNKNOWN' else 'PRODUCTION_SEED_NOT_FOUND')
@@ -231,12 +235,12 @@ def solve(instance,code_snapshot=None,*,root=None,max_seconds=None,max_iteration
     found=route(instance,v,'dock:'+probe['origin_dock_id'],'dock:'+probe['destination_dock_id'],
                 start_time=probe['start'],loaded=True,action_id=probe['id'],job_id=job.id,
                 reservations=ReservationTable(instance,holds),latest_arrival=probe['end'],
-                max_seconds=max(0,min(instance.spatial_config.max_search_seconds,deadline-time.monotonic())))
+                max_seconds=max(0,min(instance.spatial_config.max_search_seconds,deadline-now())))
     history.append(dict(iteration=0,stage='seed_fixed_window_probe',candidate_hash=_hash(seed['actions']),
                         candidate_actions=seed['actions'],status=found['status'],route=found,
                         executable=False,reason='production seed requires full route/reschedule validation'))
     for iteration in range(max_iterations):
-        if time.monotonic()>=deadline:return failure('BUDGET_EXHAUSTED')
+        if now()>=deadline:return failure('BUDGET_EXHAUSTED')
         try:
             candidate=_serial_refinement(instance,seed,deadline,priority_offset=iteration%len(instance.vehicles))
         except RoutingFailure as exc:
@@ -252,10 +256,11 @@ def solve(instance,code_snapshot=None,*,root=None,max_seconds=None,max_iteration
         history[-1]['candidate_hash']=_hash(candidate)
         metadata['routing_status']='FOUND'
         metadata['seed_solver_usage']=seed['metadata']
+        metadata.update(work_budget.metadata(allowance))
         result=assemble(instance,**candidate,code_snapshot=digest,solver_version=ortools.__version__,
                         method='reservation_decomposition',metadata=metadata,status='FEASIBLE',
                         objective=objective,best_bound=0.,gap=objective/max(1,objective),
-                        runtime=time.monotonic()-started,build_runtime=0.,solver_invoked=False,
+                        runtime=wall()-started,build_runtime=0.,solver_invoked=False,
                         diagnostics=['Constructive rescheduling; zero bound is trivial, not a CP certificate.'])
         from fms.validation.spacetime import verify
         checked=verify(instance,result.model_dump(mode='json'))

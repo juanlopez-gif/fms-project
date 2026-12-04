@@ -1,9 +1,9 @@
 """Window-preserving rerouting against the current complete fleet trajectories."""
 from collections import deque
-from time import monotonic
 
 from fms.routing.graph import build_graph
 from fms.routing.reservations import ReservationTable, route, stationary
+from fms.routing.work_budget import now, wall
 
 
 def _ref(location):
@@ -35,7 +35,7 @@ def _route_window(instance, raw, ident, graphs, deadline):
         loaded=row['loaded'], job_id=path[0]['job_id'], action_id=link,
         graph=graphs[vid], latest_arrival=row['end'], hold_until=row['end'],
         max_seconds=max(0, min(0.25, instance.spatial_config.max_search_seconds,
-                               deadline-monotonic())),
+                               deadline-now())),
     )
     summary = {
         'status': result['status'], 'vehicle_id': vid, 'action_id': link,
@@ -93,7 +93,7 @@ def repair(instance, plan, deadline, *, graphs=None, max_attempts=12):
     retry the original leg against the new path. Every result remains a
     candidate until the caller completes independent replay.
     """
-    started = monotonic()
+    started = wall()
     raw = plan.model_dump(mode='json')
     legs = {
         _link(row): row for row in raw['vehicle_timeline']
@@ -115,7 +115,7 @@ def repair(instance, plan, deadline, *, graphs=None, max_attempts=12):
         return result, receipt
 
     def allows_trial():
-        return attempts < max_attempts and monotonic() < deadline
+        return attempts < max_attempts and now() < deadline
 
     candidates = []
     while queue and allows_trial():
@@ -144,8 +144,8 @@ def repair(instance, plan, deadline, *, graphs=None, max_attempts=12):
 
     keyset = ('actions', 'assignments', 'vehicle_sequences', 'vehicle_timeline', 'trajectories')
     return [{key: candidate[key] for key in keyset} for candidate in candidates], {
-        'stage': 'reservation_reroutes', 'router_seconds': monotonic()-started,
+        'stage': 'reservation_reroutes', 'router_seconds': wall()-started,
         'route_attempts': observations, 'candidates': len(candidates),
         'graph_keys': {vid: graph['cache_key'] for vid, graph in graph_cache.items()},
-        'status': 'BUDGET_EXHAUSTED' if monotonic() >= deadline else 'NEIGHBORHOOD_COMPLETE',
+        'status': 'BUDGET_EXHAUSTED' if now() >= deadline else 'NEIGHBORHOOD_COMPLETE',
     }

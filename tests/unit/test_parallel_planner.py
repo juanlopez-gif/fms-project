@@ -1,10 +1,10 @@
 from copy import deepcopy
 from pathlib import Path
-from time import monotonic
 from types import SimpleNamespace
 
 import pytest
 
+from fms.routing.work_budget import now as work_now
 from fms.domain.schemas import Instance, load_instance
 from fms.routing import decomposed, parallel
 from fms.routing.parallel import solve
@@ -59,10 +59,10 @@ def test_block_collision_filter_keeps_between_tick_and_closed_boundary():
     contact = {'start': 0, 'end': 1, 'start_position': (2, 1), 'end_position': (3, 2)}
     block = SimpleNamespace(segments=[first])
     assert _forbidden_differences(
-        block, SimpleNamespace(segments=[crossing]), 0.2, -1, 1, monotonic()+2,
+        block, SimpleNamespace(segments=[crossing]), 0.2, -1, 1, work_now()+2,
     ) == {0}
     assert 1 in _forbidden_differences(
-        block, SimpleNamespace(segments=[contact]), 0.2, -1, 1, monotonic()+2,
+        block, SimpleNamespace(segments=[contact]), 0.2, -1, 1, work_now()+2,
     )
     assert _contact_ticks(first, (1, 1), 0.2) == (1, 0)
 
@@ -96,8 +96,8 @@ def _score_from_operations(plan):
 def test_alternate_is_retained_when_deadline_expires_during_replay(cell_serial_seed, monkeypatch):
     instance, serial, seed = cell_serial_seed
     events = []
-    now = [monotonic()]
-    monkeypatch.setattr(parallel, 'monotonic', lambda: now[0])
+    now = [work_now()]
+    monkeypatch.setattr(parallel, 'now', lambda: now[0])
     search = parallel._Search(instance, serial.code_snapshot, 100, events.append)
     assert search.evaluate(serial, 'cold_serial_seed', {})
     replayed = []
@@ -130,7 +130,7 @@ def test_alternate_is_retained_when_deadline_expires_during_replay(cell_serial_s
 
 def test_only_valid_alternates_seed_repair_without_replacing_better_incumbent(cell_serial_seed, monkeypatch):
     instance, serial, seed = cell_serial_seed
-    data = decomposed._serial_refinement(instance, seed, monotonic()+30, priority_offset=3)
+    data = decomposed._serial_refinement(instance, seed, work_now()+30, priority_offset=3)
     search = parallel._Search(instance, serial.code_snapshot, 100, None)
     best = search.to_plan({key: value for key, value in data.items() if key != 'graph_keys'})
     assert search.evaluate(best, 'initial', {})

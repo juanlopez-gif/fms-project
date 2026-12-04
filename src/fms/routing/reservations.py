@@ -6,9 +6,9 @@ interval contact is rejected, including contact at shared temporal boundaries.
 from bisect import bisect_left, bisect_right
 import heapq
 import math
-import time
 
 from fms.routing.graph import build_graph
+from fms.routing.work_budget import now
 from fms.routing.pathfinding import angle_delta
 from fms.domain.units import travel_ticks, turn_ticks
 
@@ -115,7 +115,7 @@ def route(instance, vehicle, origin, destination, *, reservations=None,
     if start_time < 0 or int(start_time) != start_time:
         raise ValueError('space-time search requires a nonnegative integer start tick')
     allowance = instance.spatial_config.max_search_seconds if max_seconds is None else max_seconds
-    deadline = time.monotonic()+allowance
+    deadline = now()+allowance
     result = dict(status='ROUTING_NOT_FOUND',segments=[],duration=None,
                   executable=False,diagnostics=[],expanded_states=0,reservation_conflicts=0)
     if allowance <= 0:
@@ -149,7 +149,7 @@ def route(instance, vehicle, origin, destination, *, reservations=None,
     queue = [(start_time+heuristic(start),0,initial)]
     seen={initial};previous={};counter=0;best=None;finish=[]
     while queue:
-        if time.monotonic() >= deadline or len(seen)>max_states:
+        if now() >= deadline or len(seen)>max_states:
             result.update(status='BUDGET_EXHAUSTED',diagnostics=['space-time search budget exhausted']);return result
         _,_,state=heapq.heappop(queue);node,heading,t=state
         result['expanded_states'] += 1
