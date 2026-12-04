@@ -45,5 +45,5 @@ Fecha: 2026-12-04. Fuente: `phase_metrics.json` del controlador, `verify_c2.md` 
 - Los oráculos del Decisor se fijaron por hash (AC0) y no se modificaron.
 - Entorno: P11-T11e-NF1 y P11-T12a-NF2 siguen abiertos (los tests de subproceso usan el `fms` instalado, no el
   `src/` del worktree); la puerta lo evitó con venv nuevo desde el lock.
-- `CHANGELOG.md` quedó desfasado (solo hasta P11-T11b2) hasta esta documentación (P11-GATE-NF1).
+- `CHANGELOG.md` sigue desfasado (solo hasta P11-T11b2): el contrato lo prohíbe (forbidden_paths) y no se actualizó en esta puerta; queda como hallazgo P11-GATE-NF1 para una tarea posterior.
 - Pendiente tras la puerta: P12-T00 retira `~/fms_project_legacy_2026-12-02`.
