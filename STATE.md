@@ -59,7 +59,7 @@ En verificación: **P11-GATE** (S7 VERIFICAR, T21: clon limpio del remoto en ven
 
 ## Resultados clave
 
-- P11-T12: la candidata `851f0d1` no pasa (FAIL) → D-01 §1.3: `main` sigue en `c56bc8b` y solo se
+- P11-T12: la candidata `851f0d1` no pasa (FAIL) → D-01 §1.3: `main` parte de `c56bc8b` (hoy en `c950f9b`) y solo se
   integra por grupos; el grupo G1 lo integró P11-T12b4.
 - Línea base de demos (`results/p11_t12/demo_baseline.json`, OR-Tools 9.15.6755): `cell` makespan 483,
   `expanded` makespan 1163, ambos FEASIBLE y ejecutables.
