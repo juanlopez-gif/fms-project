@@ -65,4 +65,12 @@ def metrics(trace,trajectories=None):
             loaded_translation=sum(s['end']-s['start'] for s in segments if s['type']=='MOVE'),
             empty_translation=sum(s['end']-s['start'] for s in segments if s['type']=='EMPTY_MOVE'),
             vehicle_wait_ticks=sum(s['end']-s['start'] for s in segments if s['type']=='WAIT'))
-    return dict(schema_version='1',status=tr['status'],denominator_ticks=end,makespan=makespan if len(final)==len(tr['initial_state']['pieces']) else None,completed=len(final),throughput_per_tick=len(final)/den,loaded_movement=loaded,empty_movement=empty,waiting_by_location=dict(sorted(waiting.items())),machine_occupation=dict(sorted(occupied.items())),machine_processing=dict(sorted(process.items())),machine_blocking=dict(sorted(blocked.items())),vehicle_mission_occupation=dict(sorted(vehicle_occupied.items())),active_resource_ticks=dict(sorted(used.items())),active_resource_utilization={k:v/den for k,v in sorted(used.items())},geometry_validated=False,**extra)
+    unit = tr['time_unit']['seconds_per_tick']
+    production = makespan if len(final) == len(tr['initial_state']['pieces']) else None
+    def window(ticks):
+        return dict(ticks=ticks, seconds=ticks*unit if ticks is not None else None,
+                    pieces_per_tick=len(final)/ticks if ticks else None,
+                    pieces_per_second=len(final)/(ticks*unit) if ticks else None)
+    return dict(schema_version='1',status=tr['status'],denominator_ticks=end,
+                productivity=dict(production=window(production), observation=window(end), seconds_per_tick=unit),
+                makespan=makespan if len(final)==len(tr['initial_state']['pieces']) else None,completed=len(final),throughput_per_tick=len(final)/den,loaded_movement=loaded,empty_movement=empty,waiting_by_location=dict(sorted(waiting.items())),machine_occupation=dict(sorted(occupied.items())),machine_processing=dict(sorted(process.items())),machine_blocking=dict(sorted(blocked.items())),vehicle_mission_occupation=dict(sorted(vehicle_occupied.items())),active_resource_ticks=dict(sorted(used.items())),active_resource_utilization={k:v/den for k,v in sorted(used.items())},geometry_validated=False,**extra)

@@ -15,7 +15,8 @@ from fms.orchestration.state import atomic_json
 
 SUCCESS = {'FEASIBLE', 'OPTIMAL'}
 FAILURE = {'INFEASIBLE', 'UNKNOWN', 'TIMEOUT', 'INVALID', 'ERROR', 'MODEL_INVALID'}
-VERSION = 'paired-scenario-analysis-v1'
+LEGACY_VERSION = 'paired-scenario-analysis-v1'
+VERSION = 'paired-realization-analysis-v2'
 
 
 def _digest(value):
@@ -112,13 +113,38 @@ def _interval(values, seed, samples):
                 reason=None, clusters=len(values))
 
 
-def analyze(rows, *, baseline, bootstrap_seed=0, bootstrap_samples=2000):
+def _groups_by_realization(rows):
+    """Seeds of one case and aliases sharing physical input belong to one cluster."""
+    representatives = {r['scenario_id']: r['scenario_id'] for r in rows}
+    def root(sid):
+        while representatives[sid] != sid:
+            representatives[sid] = representatives[representatives[sid]]
+            sid = representatives[sid]
+        return sid
+    seen = {}
+    for row in rows:
+        sid = row['scenario_id']
+        identity = row.get('physical_scenario_hash') or _digest(
+            [row['resource_signature'], row['realization_hash'], row['time_unit_seconds']])
+        if identity in seen:
+            a, b = sorted((root(sid), root(seen[identity])))
+            representatives[b] = a
+        else:
+            seen[identity] = sid
+    return {sid: root(sid) for sid in sorted(representatives)}
+
+
+def analyze(rows, *, baseline, bootstrap_seed=0, bootstrap_samples=2000, analysis_version=VERSION):
     """Equal-weight scenario means of paired replicate differences, in seconds."""
     if type(bootstrap_seed) is not int or bootstrap_seed < 0:
         raise ValueError('bootstrap_seed must be a nonnegative integer')
     if type(bootstrap_samples) is not int or not 2 <= bootstrap_samples <= 100000:
         raise ValueError('bootstrap_samples must be an integer in [2,100000]')
     rows = _rows(rows, baseline)
+    if analysis_version not in (VERSION, LEGACY_VERSION):
+        raise ValueError('unknown analysis version')
+    groups_by_id = ({r['scenario_id']: r['scenario_id'] for r in rows} if analysis_version == LEGACY_VERSION
+                    else _groups_by_realization(rows))
     methods = sorted({r['method'] for r in rows})
     lookup = {(r['scenario_id'], r['replicate_seed'], r['method']): r for r in rows}
     coverage = []
@@ -127,7 +153,7 @@ def analyze(rows, *, baseline, bootstrap_seed=0, bootstrap_samples=2000):
         successful = [r for r in own if r['status'] in SUCCESS]
         grouped = defaultdict(list)
         for r in successful:
-            grouped[r['scenario_id']].append(r)
+            grouped[groups_by_id[r['scenario_id']]].append(r)
         conditional = {}
         for field in ('objective', 'movement'):
             conditional[f'mean_{field}_seconds_conditional'] = _mean([
@@ -163,6 +189,8 @@ def analyze(rows, *, baseline, bootstrap_seed=0, bootstrap_samples=2000):
             if left is None or right is None:
                 row['pair_status'] = 'MISSING_BASELINE' if left is None else 'MISSING_METHOD'
             else:
+                if left.get('physical_scenario_hash') != right.get('physical_scenario_hash'):
+                    raise ValueError('paired physical scenario mismatch')
                 for field in ('resource_signature', 'realization_hash', 'time_unit_seconds'):
                     if left[field] != right[field]:
                         raise ValueError(f'paired {field} mismatch: {scenario}/{seed}/{method}')
@@ -173,7 +201,7 @@ def analyze(rows, *, baseline, bootstrap_seed=0, bootstrap_samples=2000):
                 if row['pair_status'] == 'COMPLETE':
                     for field in ('objective', 'movement'):
                         row[field+'_delta_seconds'] = (right[field]-left[field])*left['time_unit_seconds']
-                    groups[scenario].append(row)
+                    groups[groups_by_id[scenario]].append(row)
             counts[row['pair_status']] += 1
             paired.append(row)
         values = {'objective': [], 'movement': []}
@@ -191,7 +219,7 @@ def analyze(rows, *, baseline, bootstrap_seed=0, bootstrap_samples=2000):
                                 budget_comparability='verified_presets' if budgets_verified and (baseline_keys & method_keys) else 'not_supplied',
                                 **{field+'_delta_seconds': _interval(value, bootstrap_seed, bootstrap_samples)
                                    for field, value in values.items()}))
-    return dict(schema_version='1', analysis_version=VERSION, baseline=baseline,
+    report = dict(schema_version='1', analysis_version=analysis_version, baseline=baseline,
                 code_snapshot=rows[0]['code_snapshot'], source_rows_hash=_digest(rows),
                 units='seconds; raw input objective/movement remain ticks',
                 configuration=dict(bootstrap_seed=bootstrap_seed, bootstrap_samples=bootstrap_samples,
@@ -204,6 +232,12 @@ def analyze(rows, *, baseline, bootstrap_seed=0, bootstrap_samples=2000):
                                     limitations='conditional-on-joint-success comparisons can have selection bias when feasibility differs; read coverage with estimates'),
                 rows=rows, methods=coverage, comparisons=comparisons,
                 paired_results=paired, scenario_results=scenarios)
+    if analysis_version == VERSION:
+        report['realization_groups'] = groups_by_id
+        report['interpretation'].update(
+            aggregation='equal-weight means over physical scenario groups',
+            resampling_unit='connected groups of scenario labels and identical physical inputs; repeats remain within one group')
+    return report
 
 
 def _csv(path, rows, *, fields=None):

@@ -6,6 +6,8 @@ import random
 from fms.domain.schemas import Instance, load_instance
 from fms.routing.reservations import swept_distance, stationary, ReservationTable, route
 
+ROOT = Path(__file__).resolve().parents[2]
+
 
 def test_closed_boundary_and_interior_crossing():
     a=dict(start=0,end=2,start_position=[0,0],end_position=[2,0])
@@ -18,14 +20,14 @@ def test_closed_boundary_and_interior_crossing():
 
 
 def test_budget_status_is_not_infeasibility():
-    instance=load_instance('instances/demo/cell.yaml')
+    instance=load_instance(ROOT/'instances/demo/cell.yaml')
     result=route(instance,instance.vehicles[0],'parking:P0','dock:source',max_seconds=0)
     assert result['status']=='BUDGET_EXHAUSTED'
 
 
 def test_production_seed_records_observed_cp_complexity_without_spatial_claim():
     from fms.routing.decomposed import production_seed
-    instance=load_instance('instances/tiny/p6_joint.json')
+    instance=load_instance(ROOT/'instances/tiny/p6_joint.json')
     result=production_seed(instance,root=Path.cwd(),max_seconds=2)
     metadata=result['metadata']
     assert metadata['status'] in {'FEASIBLE','OPTIMAL'}
@@ -38,7 +40,7 @@ def test_production_seed_records_observed_cp_complexity_without_spatial_claim():
 
 
 def test_reservation_blocks_stationary_wait_and_turn():
-    instance=load_instance('instances/demo/cell.yaml')
+    instance=load_instance(ROOT/'instances/demo/cell.yaml')
     a,b=instance.vehicles[:2]
     parked=stationary(b.id,[3,3],0,0,instance.horizon)
     table=ReservationTable(instance,[parked])
@@ -47,7 +49,7 @@ def test_reservation_blocks_stationary_wait_and_turn():
 
 
 def test_reservation_index_matches_linear_sweep_in_order_after_append():
-    instance = load_instance('instances/demo/cell.yaml')
+    instance = load_instance(ROOT/'instances/demo/cell.yaml')
     active, other, extra = instance.vehicles[:3]
     rng = random.Random(713)
     # A long dwell interleaved with short moving segments exercises the
@@ -94,7 +96,7 @@ def test_reservation_index_matches_linear_sweep_in_order_after_append():
 
 
 def test_space_time_search_waits_for_moving_obstruction():
-    instance=load_instance('instances/demo/cell.yaml')
+    instance=load_instance(ROOT/'instances/demo/cell.yaml')
     a,b=instance.vehicles[:2]
     a.profile.speed=1
     a.profile.motion='holonomic'

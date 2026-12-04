@@ -10,7 +10,7 @@ from time import perf_counter
 
 from fms.domain.schemas import Instance
 from fms.domain.units import ticks, travel_ticks
-from fms.orchestration.snapshot import snapshot
+from fms.orchestration.snapshot import build_snapshot
 from fms.routing import parallel_bounds as base
 from fms.routing.mission_work import matching_floor
 from fms.simulation.spacetime_replay import verify_bundle
@@ -169,7 +169,7 @@ def ordered_mission_bound(
 def _ordered_mission_bound(instance, *, root, max_seconds, baseline_seconds, code_snapshot,
                            warm_start, add_constraints=None):
     started = perf_counter()
-    code = code_snapshot if code_snapshot is not None else snapshot(root or Path.cwd())
+    code = code_snapshot if code_snapshot is not None else build_snapshot()
     limit = instance.solver_config.max_time_seconds
     if max_seconds is not None:
         _validate_seconds(max_seconds)

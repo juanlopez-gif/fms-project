@@ -51,3 +51,10 @@ mean makespans and explicitly labels ineligible candidates.
 Tests include independent tiny CP versus exhaustive enumeration for nine fixture
 pairs, centre selection, actual local improvement, attached offsets, cache reuse
 and corruption, graph exhaustion, no eligible layouts and CLI exports.
+
+
+A layout campaign requires a common positive `time_unit.seconds_per_tick` in
+all declared design and held-out instances. The search checks this metadata
+before evaluating a candidate. Every score and primary bound is expressed in
+that common tick. Multiplying by the published seconds per tick converts
+either to physical seconds and preserves both ordering and strict domination.

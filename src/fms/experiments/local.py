@@ -9,7 +9,7 @@ from math import dist, isfinite
 from pathlib import Path
 import time
 import ortools
-from fms.simulation.engine import Engine, Violation, ticks, loc
+from fms.simulation.engine import Engine, Violation, ticks, loc, validate_event_budget
 from fms.routing.graph import build_graph, endpoint_positions
 from fms.routing.reservations import ReservationTable, route, stationary
 from fms.routing.spatial_export import assemble
@@ -46,25 +46,27 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
              max_events=100000, admission='local', arms='local', controller=None):
     if isinstance(max_seconds,bool) or not isfinite(max_seconds) or max_seconds<0:
         raise ValueError('max_seconds must be finite and nonnegative')
-    if isinstance(max_events,bool) or not isinstance(max_events,int) or max_events<0:
-        raise ValueError('max_events must be a nonnegative integer')
+    validate_event_budget(max_events)
     if admission not in {'local','advance'} or arms not in {'local','coordinated'}:
         raise ValueError('unknown admission/arm policy')
     if code_snapshot is None:
-        from fms.orchestration.snapshot import snapshot
-        code_snapshot=snapshot(Path(root or Path.cwd()).resolve())
+        from fms.orchestration.snapshot import build_snapshot
+        code_snapshot=build_snapshot()
     started=time.monotonic();deadline=started+max(0,max_seconds)
     e=controller.engine if controller is not None else Engine(instance,mode='policy',code_snapshot=code_snapshot,spatial=True)
     used_ids=[a['id'] for a in e.intervals+list(e.state.active.values())]
     if controller is not None:used_ids += [c['action_id'] for c in controller.hardware.commands()]
     counter=max([int(aid.split('/')[-1]) for aid in used_ids if aid.startswith('policy/')]+[0])
+    if controller is not None:
+        counter = max(counter, controller.dispatch_counter)
+        controller.dispatch_counter = counter
     decisions=[];routes={};graphs={};paths=[];timelines=[]
     yaws={v.id:v.initial_yaw for v in instance.vehicles}
     positions={v.id:list(v.initial_position) for v in instance.vehicles}
     if controller is not None:
         paths=controller.paths;timelines=controller.timelines
         positions=controller.positions;yaws=controller.yaws
-        controller.finish_active()
+
     m_capacity={b.id:b.capacity for b in instance.buffers}
     seed=None;rank={};selected_arms={};advance_slots={};intent_targets={}
     receipt=dict(status='UNKNOWN',objective=None,movement=None,executable=False,
@@ -167,7 +169,10 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
         return out
     def commit(a):
         """Commit only an engine-admissible intent and its already reserved route."""
+        if len(e.trace.events) + 2 > max_events:
+            raise TimeoutError('START/END pair exceeds event budget')
         if controller is not None:
+            controller.dispatch_counter = counter
             a=controller.prepare(a)
         old=deepcopy(e.state);ne=len(e.trace.events);ns=len(e.trace.snapshots);ni=len(e.intervals)
         vid=a.get('vehicle_id');kind=a['type'];origin=deepcopy(old.vehicles[vid]['location']) if vid else None
@@ -200,6 +205,8 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
                 paths.append(stationary(vid,positions[vid],yaws[vid],a['start'],a['end'],loaded=kind in {'D','D_sink'},action_id=a['id'],job_id=a['job_id'],kind='SERVICE'))
             timelines.append(dict(id=a['id'],type=kind,vehicle_id=vid,mission_id=a.get('mission_id'),
                 action_id=a['id'] if kind!='EMPTY_MOVE' else None,start=a['start'],end=a['end'],origin=origin,destination=destination,loaded=kind in {'MOVE','D','D_sink'}))
+        if controller is not None:
+            controller.persist_completion()
         if admission=='advance':
             if kind in {'C','C_source'} and a['job_id'] in intent_targets:
                 advance_slots[a['job_id']]=intent_targets.pop(a['job_id'])
@@ -209,10 +216,14 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
             arm_ids=[r['id'] for r in a['resources'] if r['kind']=='arm'],ready=old.pieces[a['job_id']]['ready'] if a.get('job_id') else None))
     status='COMPLETED';blockers=[]
     try:
+        if controller is not None:
+            if len(e.trace.events) + len(e.state.active) > max_events:
+                raise TimeoutError('resumed prefix and its pending completions exceed event budget')
+            controller.finish_active()
         e.check_conservation({'id':'initial_state','job_id':'all'})
         while not all(p['stage']=='DONE' for p in e.state.pieces.values()):
             if controller is not None and controller.stopped:status='SAFE_STOP';break
-            if time.monotonic()>=deadline or len(e.trace.events)>=max_events:status='TIMEOUT';break
+            if time.monotonic()>=deadline:status='TIMEOUT';break
             progressed=False;blockers=[]
             pending=sorted(e.state.pieces.items(),key=lambda item:(item[1]['ready'],item[0]))
             intents=[]
@@ -237,6 +248,9 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
                     continue
                 progressed=True;break
             if progressed:continue
+            if controller is not None and controller.stopped:
+                status='SAFE_STOP'
+                break
             t=e.state.timestamp
             future=sorted({p['ready'] for p in e.state.pieces.values() if p['ready']>t}|{v['ready'] for v in e.state.vehicles.values() if v['ready']>t}|{w.end for m in instance.machines for w in m.calendar if w.end>t})
             if future and future[0]<=instance.horizon:
@@ -246,7 +260,13 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
             for vid,v in list(e.state.vehicles.items()):
                 parking=e.vs[vid].terminal_parking_id
                 if parking and any(a.get('vehicle_id')==vid for a in e.intervals):
-                    dest=loc('parking',parking);duration=route_duration(vid,'empty',v['location'],dest)
+                    from fms.validation.yaw import within_yaw_tolerance
+                    dest = loc('parking', parking)
+                    slot = next(p for p in instance.parking_slots if p.id == parking)
+                    if (v['location'] == dest and dist(positions[vid], slot.position) <= instance.spatial_config.tolerance
+                            and (slot.yaw is None or within_yaw_tolerance(yaws[vid], slot.yaw, slot.yaw_tolerance))):
+                        continue
+                    duration=route_duration(vid,'empty',v['location'],dest)
                     if duration is None:status='UNKNOWN';break
                     commit(make('EMPTY_MOVE',None,v['location'],dest,[('vehicle',vid)],duration,vehicle_id=vid))
     except Violation as exc:
@@ -260,6 +280,10 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
         receipt.update(status=status,diagnostics=blockers or ['finite wall/event/route budget exhausted' if status=='TIMEOUT' else 'no admissible local intent; not an infeasibility proof'],elapsed=time.monotonic()-started)
         return receipt
     # Fill all stationary gaps, including unused vehicles and terminal dwell.
+    # Synthetic dwell is derived output. Older terminal checkpoints already
+    # contain these rows; regenerate them without changing the execution history.
+    timelines = [row for row in timelines if row['type'] != 'WAIT']
+    paths = [row for row in paths if row['type'] != 'WAIT' or row.get('action_id') is not None]
     for v in instance.vehicles:
         entries=sorted([x for x in timelines if x['vehicle_id']==v.id],key=lambda x:(x['start'],x['end']))
         cursor=0;where=v.initial_location_ref.model_dump() if v.initial_location_ref else loc('initial',v.id)
@@ -288,6 +312,15 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
         bundle=verify_bundle(instance,plan,code_snapshot=code_snapshot)
     else:
         from fms.validation.perturbations import verify_execution
+        if controller.terminal_plan is not None:
+            # Retain provenance and measured runtime only when the complete
+            # independently regenerated physical plan is identical.
+            from fms.domain.spatial_solution import SpatialSolution
+            saved = SpatialSolution.model_validate(controller.terminal_plan)
+            derived = {'metadata', 'runtime'}
+            if saved.model_dump(exclude=derived) != plan.model_dump(exclude=derived):
+                raise ValueError('terminal checkpoint plan differs from reconstructed execution')
+            plan = saved
         bundle=controller.bundle(plan.model_dump(mode='json'))
         bundle['report']=verify_execution(instance,bundle)
         controller.final_bundle=bundle

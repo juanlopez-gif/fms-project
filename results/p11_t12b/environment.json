@@ -1,0 +1,25 @@
+{
+ "python": "3.12.3",
+ "venv": "$D/venv (python3 -m venv, nuevo)",
+ "pip_install": [
+  "$D/venv/bin/pip install --require-hashes -r $D/t/requirements.lock (exit 0)",
+  "$D/venv/bin/pip install --no-deps -e $D/t (exit 0, Successfully installed fms-research-0.1.0)"
+ ],
+ "requirements_lock_sha256": "52d1a2ba4fd7dd590623a3055dd1b6f0c2e285fdf38f455cdc789efc4d5e4efb",
+ "fresh_venv_pip_freeze_sha256": "1dba8e95a6c84e4f4e07bb3b6d18ad80f067bcf5425c51833e63bd7fbb9cb659",
+ "ortools": "9.15.6755",
+ "pytest": "9.2.0",
+ "fms_file": "$D/t/src/fms/__init__.py",
+ "fms_venv": {
+  "ortools": "9.14.6206",
+  "fms_file": "~/fms_venv/lib/python3.12/site-packages/fms/__init__.py",
+  "pip_freeze_sha256_before": "14cdee4388081bf21a409b64e5782c4ae10feeae4319c1727b6a7bcc723ffeff",
+  "pip_freeze_sha256_after": "14cdee4388081bf21a409b64e5782c4ae10feeae4319c1727b6a7bcc723ffeff",
+  "modified": false
+ },
+ "temp_dir": "$D = mktemp -d /tmp/p11t12b.XXXX (borrado al terminar)",
+ "state_dir_created": {
+  "$D/t": false,
+  "$D/m": false
+ }
+}

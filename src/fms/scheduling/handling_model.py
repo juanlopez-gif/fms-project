@@ -12,7 +12,7 @@ from ortools.sat.python import cp_model
 from fms.domain.schemas import Instance
 from fms.domain.units import ticks
 from fms.domain.handling_solution import HandlingSolution
-from fms.orchestration.snapshot import snapshot
+from fms.orchestration.snapshot import build_snapshot
 from fms.orchestration.solver_budget import budgeted_solve
 
 OMITTED = ['vehicle_assignment','aggregate_fleet_capacity','empty_travel','vehicle_position_continuity','vehicle_kinematics','spatial_collisions','full_arm_kinematics']
@@ -167,7 +167,7 @@ def build_model(instance:Instance, *, fleet=False, spatial=False)->HandlingModel
 
 def solve(instance:Instance,code_snapshot=None,*,root=None):
     instance=Instance.model_validate(instance.model_dump());validate_profile(instance)
-    digest=code_snapshot or snapshot((root or Path.cwd()).resolve());t0=time.perf_counter()
+    digest=code_snapshot or build_snapshot();t0=time.perf_counter()
     try:
         built=build_model(instance);build_runtime=time.perf_counter()-t0
         solver=cp_model.CpSolver();solver.parameters.max_time_in_seconds=instance.solver_config.max_time_seconds;solver.parameters.num_search_workers=instance.solver_config.workers;solver.parameters.random_seed=instance.solver_config.random_seed

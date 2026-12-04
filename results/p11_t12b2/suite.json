@@ -1,0 +1,54 @@
+{
+ "task": "P11-T12b2",
+ "tree": "4cce3b852341756cda83cd93ba56e01c6292b6f6",
+ "cwd": "$D/t (clon sin state/)",
+ "state_dir_created": false,
+ "fresh_venv": {
+  "command": "cd $D/t && $D/venv/bin/python -m pytest -q -p no:cacheprovider -rs",
+  "install": [
+   "$D/venv/bin/pip install --require-hashes -r $D/t/requirements.lock (exit 0)",
+   "$D/venv/bin/pip install --no-deps -e $D/t (exit 0)"
+  ],
+  "exit": 0,
+  "final_line": "1280 passed in 286.40s (0:04:46)",
+  "passed": 1280,
+  "failed": 0,
+  "errors": 0,
+  "skipped": 0,
+  "ortools": "9.15.6755",
+  "pytest": "9.2.0",
+  "fms_file": "$D/t/src/fms/__init__.py"
+ },
+ "fms_venv": {
+  "command": "cd $D/t && test -x \"$HOME/fms_venv/bin/python\" && \"$HOME/fms_venv/bin/python\" -m pytest -q -p no:cacheprovider",
+  "pythonpath": "unset",
+  "exit": 0,
+  "final_line": "1280 passed in 288.45s (0:04:48)",
+  "passed": 1280,
+  "failed": 0,
+  "errors": 0,
+  "skipped": 0
+ },
+ "regression_test_publication": {
+  "command": "cd $D/t && env -u PYTHONPATH ~/fms_venv/bin/python -m pytest -q -p no:cacheprovider tests/integration/test_audit_publication.py",
+  "before": {
+   "exit": 1,
+   "final_line": "3 failed in 32.65s",
+   "failed": [
+    "tests/integration/test_audit_publication.py::test_interrupt_four_job_actual_and_nominal_then_resume",
+    "tests/integration/test_audit_publication.py::test_output_isolated_for_failure_timeout_and_competing_writers[replan]",
+    "tests/integration/test_audit_publication.py::test_output_isolated_for_failure_timeout_and_competing_writers[solve]"
+   ],
+   "freeze_sha256": "72ca15f9caae2cd5e5e99aa4d211461dd5c2f30b8341855a9813b332f6b603bf"
+  },
+  "after": {
+   "exit": 0,
+   "final_line": "3 passed in 36.87s",
+   "freeze_sha256": "37e29f56e8f2d1c10c893d08755ce704a5105c91449b2564f87afacfc8b2687e"
+  }
+ },
+ "regression_test_oracle": {
+  "command": "~/fms_venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_spacetime_enumeration.py -k test_service_yaw_uses_declared_orientation_tolerance",
+  "final_line": "2 passed, 44 deselected in 6.14s"
+ }
+}

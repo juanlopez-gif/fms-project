@@ -73,10 +73,13 @@ input ratio exceeds7; converting the rounded intermediate .07 would lose that
 information. Home service/process/release conversion retains exact decimal ceil.
 
 Turn conversion likewise evaluates the complete rational ratio of the represented
-normalized angle, represented π/2, seconds per quarter-turn and Δ. The finite
-orientation model retains its declared1e-10 angular comparison tolerance and
-rejects edges of length≤1e-10; these are model-domain conventions, not epsilon
-rounding of travel durations. Shared unit helpers serve CP and both routers.
+shortest angle, represented π/2, seconds per quarter-turn and Δ. Dock and
+parking service use the declared angular tolerance, including exact zero.
+The constructor and exported trajectories preserve the represented input
+headings at each endpoint. A differential translation may follow an edge
+within the model's 1e-10 rad directional tolerance. Edges of length at most
+1e-10 remain outside the graph domain. A complete transition whose duration
+exceeds H cannot start and finish in this model and produces no transit states. Shared unit helpers serve CP and both routers.
 The independent enumerator uses a separate rational binary search over squared
 distance and an independent rational turn quotient; it does not call these
 helpers or the CP constructor. Crosschecks include exact integer boundaries,

@@ -1,0 +1,60 @@
+{
+ "tree": "merge 3cc5989",
+ "cwd": "$D/t (clon sin state/)",
+ "fresh_venv": {
+  "interpreter": "$D/venv/bin/python",
+  "command": "$D/venv/bin/python -m pytest -q -p no:cacheprovider -rs",
+  "ortools": "9.15.6755",
+  "pytest": "9.2.0",
+  "fms_file": "$D/t/src/fms/__init__.py",
+  "exit_code": 0,
+  "state_created": false,
+  "summary_line": "1280 passed in 283.36s (0:04:43)",
+  "passed": 1280,
+  "failed": 0,
+  "errors": 0,
+  "skipped": 0,
+  "failures": []
+ },
+ "fms_venv": {
+  "interpreter": "~/fms_venv/bin/python",
+  "command": "~/fms_venv/bin/python -m pytest -q -p no:cacheprovider",
+  "ortools": "9.14.6206",
+  "fms_file_import_in_interpreter": "~/fms_venv/lib/python3.12/site-packages/fms/__init__.py",
+  "exit_code": 1,
+  "state_created": false,
+  "summary_line": "3 failed, 1277 passed in 289.13s (0:04:49)",
+  "passed": 1277,
+  "failed": 3,
+  "errors": 0,
+  "skipped": 0,
+  "failures": [
+   "tests/integration/test_audit_publication.py::test_interrupt_four_job_actual_and_nominal_then_resume",
+   "tests/integration/test_audit_publication.py::test_output_isolated_for_failure_timeout_and_competing_writers[replan]",
+   "tests/integration/test_audit_publication.py::test_output_isolated_for_failure_timeout_and_competing_writers[solve]"
+  ],
+  "cause": "Los 3 tests lanzan subprocesos `sys.executable -m fms.cli`; sin PYTHONPATH importan el fms INSTALADO en ~/fms_venv (anterior a G1), no $D/t/src (P11-T11e-NF1). Determinista: repetido aislado da 3 failed; con PYTHONPATH=$D/t/src el mismo fichero da 3 passed.",
+  "rerun_isolated": {
+   "without_pythonpath": "3 failed",
+   "with_pythonpath_src": "3 passed"
+  }
+ },
+ "ac5_fresh_venv_ok": true,
+ "ac6_fms_venv_ok": false,
+ "regression_test": {
+  "id": "tests/unit/test_spacetime_enumeration.py::test_service_yaw_uses_declared_orientation_tolerance",
+  "before": {
+   "tree": "clon de main 6681d18 + fichero de test del merge",
+   "interpreter": "$D/venv/bin/python con PYTHONPATH=$D/m/src",
+   "fms_file": "$D/m/src/fms/__init__.py",
+   "exit_code": 1,
+   "summary_line": "2 failed, 44 deselected",
+   "assertion": "(12, 4) == (13, 5) -> At index 0 diff: 12 != 13"
+  },
+  "after": {
+   "tree": "merge",
+   "exit_code": 0,
+   "summary_line": "2 passed, 44 deselected"
+  }
+ }
+}

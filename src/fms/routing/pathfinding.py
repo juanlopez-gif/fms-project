@@ -8,20 +8,42 @@ import heapq
 import math
 import time
 from fms.routing.graph import build_graph
+from fms.validation.yaw import within_yaw_tolerance, shortest_signed_arc
 from fms.domain.units import ticks, travel_ticks, turn_ticks
 
 
+_ENDPOINT_HEADING = object()
+
+
 def angle_delta(a,b):
-    return (b-a+math.pi)%(2*math.pi)-math.pi
+    return shortest_signed_arc(a,b)
+
+
+def endpoint_pose(instance, vehicle, reference):
+    """Return the required heading and its own tolerance at an exact endpoint."""
+    if reference == 'initial:' + vehicle.id:
+        return vehicle.initial_yaw, 0.0
+    for prefix, locations in (('dock:', instance.docks), ('parking:', instance.parking_slots)):
+        for location in locations:
+            if reference == prefix + location.id:
+                return location.yaw, location.yaw_tolerance
+    return None, 0.0
 
 
 def _ticks(seconds,delta):
     return ticks(seconds,delta)
 
 
-def route(instance,vehicle,origin,destination,*,start_yaw=None,end_yaw=None,
+def route(instance,vehicle,origin,destination,*,start_yaw=None,end_yaw=_ENDPOINT_HEADING,end_yaw_tolerance=None,
           start_time=0,loaded=False,action_id=None,job_id=None,graph=None,max_seconds=None):
     """origin/destination are 'kind:id' exact endpoint references."""
+    if start_yaw is None:
+        start_yaw, _ = endpoint_pose(instance, vehicle, origin)
+    target, tolerance = endpoint_pose(instance, vehicle, destination)
+    if end_yaw is _ENDPOINT_HEADING:
+        end_yaw = target
+    if end_yaw_tolerance is None:
+        end_yaw_tolerance = tolerance if end_yaw == target else 0.0
     allowance=instance.spatial_config.max_search_seconds if max_seconds is None else max_seconds
     deadline=time.monotonic()+allowance
     result=dict(status='NOT_FOUND_WITHIN_BUDGET',segments=[],duration=None,polyline=[],
@@ -46,11 +68,10 @@ def route(instance,vehicle,origin,destination,*,start_yaw=None,end_yaw=None,
         if value>=best_cost:break
         node,heading=state
         if node==goal:
-            final_turn=0 if end_yaw is None else turn_ticks(abs(angle_delta(heading,end_yaw)),profile.turn_seconds,delta)
-            # Holonomic orientation requirements are still explicit turns, with
-            # turn_seconds as the declared rate; zero permits no nonzero turn.
-            if end_yaw is not None and abs(angle_delta(heading,end_yaw))>instance.spatial_config.tolerance and profile.turn_seconds<=0:
+            aligned = end_yaw is None or within_yaw_tolerance(heading, end_yaw, end_yaw_tolerance)
+            if not aligned and profile.turn_seconds <= 0:
                 continue
+            final_turn = 0 if aligned else turn_ticks(abs(shortest_signed_arc(heading, end_yaw)), profile.turn_seconds, delta)
             if value+final_turn<best_cost:best=state;best_cost=value+final_turn
         a=graph['nodes'][node]['position']
         for neighbour in graph['edges'][node]:
@@ -77,14 +98,14 @@ def route(instance,vehicle,origin,destination,*,start_yaw=None,end_yaw=None,
             loaded=loaded,action_id=action_id,job_id=job_id));clock+=duration
     for parent,child,turn,move in steps:
         a=graph['nodes'][parent[0]]['position'];b=graph['nodes'][child[0]]['position']
-        turned=parent[1]+angle_delta(parent[1],child[1])
+        turned=child[1]
         if turn:emit('TURN',turn,a,a,parent[1],turned)
         emit('MOVE' if loaded else 'EMPTY_MOVE',move,a,b,turned,turned)
     final_heading=segments[-1]['end_yaw'] if segments else yaw
     final_position=graph['nodes'][goal]['position']
-    if end_yaw is not None:
-        turn=turn_ticks(abs(angle_delta(final_heading,end_yaw)),profile.turn_seconds,delta)
-        if turn:emit('TURN',turn,final_position,final_position,final_heading,final_heading+angle_delta(final_heading,end_yaw))
+    if end_yaw is not None and not within_yaw_tolerance(final_heading,end_yaw,end_yaw_tolerance):
+        turn=turn_ticks(abs(shortest_signed_arc(final_heading,end_yaw)),profile.turn_seconds,delta)
+        if turn:emit('TURN',turn,final_position,final_position,final_heading,end_yaw)
     result.update(status='FOUND',segments=segments,duration=clock-start_time,
                   polyline=[graph['nodes'][start]['position']]+[graph['nodes'][step[1][0]]['position'] for step in steps],
                   end_yaw=segments[-1]['end_yaw'] if segments else yaw)

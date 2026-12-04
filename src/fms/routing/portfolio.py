@@ -8,7 +8,7 @@ from random import Random
 from time import monotonic
 
 from fms.domain.spatial_solution import PORTFOLIO_SEARCH_METHOD, SpatialSolution
-from fms.orchestration.snapshot import snapshot
+from fms.orchestration.snapshot import build_snapshot
 from fms.orchestration.solver_budget import RecoverableSolverError, recoverable_solver_errors
 from fms.routing import decomposed, parallel, parallel_events, parallel_missions, portfolio_pickups, portfolio_routes
 from fms.routing.mission_patterns import MissionPatterns
@@ -368,7 +368,7 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
     if cold_seed_share is not None and (isinstance(cold_seed_share, bool) or
                                         not isfinite(cold_seed_share) or not 0 < cold_seed_share < 1):
         raise ValueError('cold_seed_share must be a fraction strictly between zero and one')
-    code = code_snapshot or snapshot(Path(root or Path.cwd()).resolve())
+    code = code_snapshot or build_snapshot()
     search = parallel._Search(instance, code, allowance, progress,
                               method=PORTFOLIO_SEARCH_METHOD, on_incumbent=on_incumbent)
     search.root = root

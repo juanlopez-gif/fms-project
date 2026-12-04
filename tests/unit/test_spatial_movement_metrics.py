@@ -7,9 +7,11 @@ from fms.routing.spacetime_model import solve
 from fms.simulation.spacetime_replay import verify_bundle
 from fms.visualization.metrics import metrics,bundle_metrics
 
+ROOT = Path(__file__).resolve().parents[2]
+
 @pytest.fixture(scope='module')
 def joint_bundle():
-    instance=load_instance('instances/tiny/p6_joint.json')
+    instance=load_instance(ROOT/'instances/tiny/p6_joint.json')
     plan=solve(instance,root=Path.cwd())
     assert plan.status=='OPTIMAL'
     bundle=verify_bundle(instance,plan)
@@ -61,7 +63,7 @@ def test_temporal_profile_retains_action_based_metrics(joint_bundle):
 def test_executable_loaded_path_wait_is_excluded():
     from fms.scheduling.fleet_model import solve as solve_temporal
     from fms.simulation.spatial_replay import spatial_replay
-    instance=load_instance('instances/tiny/p5_spatial.yaml')
+    instance=load_instance(ROOT/'instances/tiny/p5_spatial.yaml')
     for entry in instance.fleet_transport.travel_times:
         if entry.mode=='loaded' and entry.duration>0:entry.duration+=3
     plan=solve_temporal(instance,root=Path.cwd())

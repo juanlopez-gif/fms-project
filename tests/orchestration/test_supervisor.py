@@ -343,3 +343,27 @@ def test_budget_unit_concurrency_requires_actual_integer(value):
     with pytest.raises(ValidationError):
         Budget(concurrency=value)
     assert Budget(concurrency=1).concurrency == 1
+
+
+def test_real_invocation_revalidates_accepted_predecessor_on_every_new_key(setup):
+    from fms.orchestration.backend import CommandBackend
+    s, _ = setup
+    execution(s)
+    clean_rounds(s)
+    s.accept("t")
+    backend = CommandBackend([sys.executable, "-c", "print('{}')"])
+    with pytest.raises(GateError, match="not eligible"):
+        s.invoke(backend, "executor", "t", {})
+    child = TaskSpec(task_id="dependent", phase_id="P1", requirement_ids=["P1"], dependencies=["t"],
+                     scope="test live dependency", acceptance_checks=["local"], snapshot_base=snapshot(s.root),
+                     planner_session_id="planner-next", idempotency_key="dependent")
+    s.submit_task(child)
+    s.decide(Decision(task_id="dependent", decision_id="d2", decider_session_id="decisor-next", selected_alternative="a",
+                      alternatives=["a"], rationale="bounded", assumptions=[]))
+    first = s.invoke(backend, "executor", "dependent", {"invocation_key":"one"})
+    (s.root/"code.py").write_text("changed = True\n")
+    with pytest.raises(GateError, match="earlier phases|dependency"):
+        s.invoke(backend, "executor", "dependent", {"invocation_key":"two"})
+    assert s.invoke(backend, "executor", "dependent", {"invocation_key":"one"}) == first
+    assert s.status()["resources"]["provider_agent_calls"] == 1
+    assert s.status()["phases"]["P0"] == "changes_requested"

@@ -9,6 +9,15 @@ def verify_bundle(instance,plan,trajectories=None,*,code_snapshot=None,max_event
     code=code_snapshot or plan.get('code_snapshot','unversioned')
     trace=replay(instance,plan,code_snapshot=code,max_events=max_events)
     exported=raw(trajectories) if trajectories is not None else trajectory_export(instance,plan,trace=trace,code_snapshot=code)
+    if trace.status == 'BUDGET_EXHAUSTED':
+        # A partial replay cannot authenticate the linked full-horizon trace.
+        report = dict(status='BUDGET_EXHAUSTED', executable=False, geometry_validated=False,
+                      execution_profile='TEMPORAL_RELAXATION', trace_status=trace.status,
+                      instance_hash=instance.content_hash(), plan_hash=digest(plan),
+                      trace_hash=digest(trace), code_snapshot=code,
+                      stage='event_replay', retryable=True, budget=dict(max_events=max_events),
+                      diagnostics=list(trace.diagnostics), scope='incomplete event replay')
+        return dict(plan=plan, trajectories=exported, trace=trace.model_dump(), report=report)
     validation=verify(instance,plan,exported,trace=trace)
     diagnostics=list(validation['diagnostics'])
     if trace.status!='COMPLETED':

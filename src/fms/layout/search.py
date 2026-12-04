@@ -5,13 +5,14 @@ import json
 import math
 import random
 from pathlib import Path
-from fms.domain.schemas import load_instance
+from fms.domain.schemas import load_instance, TimeUnit
+from fms.domain.structured_input import read_document
 from fms.layout.candidates import apply_candidate, scenario_identity
 from fms.layout.config import BUDGETED_SPATIAL_PROFILES, LayoutConfig
 from fms.layout.evaluator import evaluate
 from fms.layout.cache import digest, VERSION
 from fms.orchestration.state import atomic_json
-from fms.orchestration.snapshot import snapshot
+from fms.orchestration.snapshot import build_snapshot
 
 
 def _distance(a,b,bases):
@@ -30,7 +31,7 @@ def _distance(a,b,bases):
 
 
 def _table(path,rows):
-    fields=['candidate_id','scenario_id','status','objective','movement','operational_optimal','solver_status','cache_hit','cache_key','solver_runtime','build_runtime','geometry_runtime','verification_runtime','elapsed']
+    fields=['candidate_id','scenario_id','seconds_per_tick','status','objective','movement','operational_optimal','solver_status','cache_hit','cache_key','solver_runtime','build_runtime','geometry_runtime','verification_runtime','elapsed']
     with path.open('w',newline='') as stream:
         writer=csv.DictWriter(stream,fieldnames=fields,extrasaction='ignore');writer.writeheader();writer.writerows(rows)
 
@@ -80,7 +81,7 @@ def _strictly_dominated(candidate_lower_sum, best_upper_sum):
 def optimize(config,out,root):
     config=LayoutConfig.model_validate(config) if isinstance(config,dict) else LayoutConfig.model_validate(config.model_dump())
     root=Path(root).resolve();out=Path(out).resolve();out.mkdir(parents=True,exist_ok=True)
-    code=snapshot(root);scenarios={s.id:s for s in config.scenarios};candidates={c.id:c for c in config.candidates}
+    code=build_snapshot();scenarios={s.id:s for s in config.scenarios};candidates={c.id:c for c in config.candidates}
     paths={sid:(root/scenario.instance).resolve() for sid,scenario in scenarios.items()}
     if {paths[s] for s in config.design_scenario_ids}&{paths[s] for s in config.evaluation_scenario_ids}:raise ValueError('design/evaluation cannot alias the same input file')
     # Hash all input bytes now; held-out parsing/evaluation happens after selection.
@@ -89,9 +90,21 @@ def optimize(config,out,root):
     if {hashes[s] for s in config.design_scenario_ids}&{hashes[s] for s in config.evaluation_scenario_ids}:
         raise ValueError('design and evaluation contain byte-identical scenario inputs')
     bases={sid:load_instance(paths[sid]) for sid in config.design_scenario_ids}
+    # Compare campaign metadata only. Held-out demand and candidate outcomes
+    # do not enter selection or pruning.
+    units = {sid: base.time_unit.seconds_per_tick for sid, base in bases.items()}
+    for sid in config.evaluation_scenario_ids:
+        document = read_document(paths[sid], label="instance")
+        if not isinstance(document, dict) or 'time_unit' not in document:
+            raise ValueError(f"{sid}: scenario time_unit is required")
+        units[sid] = TimeUnit.model_validate(document['time_unit']).seconds_per_tick
+    if len(set(units.values())) != 1:
+        raise ValueError(f"layout comparison requires a common seconds_per_tick across all scenarios: {units}")
+    seconds_per_tick = next(iter(units.values()))
     design_identities={scenario_identity(base) for base in bases.values()}
     manifest=dict(schema_version='1',evaluator_version=VERSION,code_snapshot=code,config=config.model_dump(),config_hash=digest(config.model_dump()),
-        scenarios={sid:dict(path=str(paths[sid]),sha256=hashes[sid],partition='design' if sid in bases else 'evaluation') for sid in scenarios},
+        score_unit=dict(unit='ticks',seconds_per_tick=seconds_per_tick),
+        scenarios={sid:dict(path=str(paths[sid]),sha256=hashes[sid],seconds_per_tick=units[sid],partition='design' if sid in bases else 'evaluation') for sid in scenarios},
         budget_policy='identical per scenario/candidate preset; each reference solve has at most two solver passes; global ledger may reduce allowance; cache reuse reports original work separately',
         inventory_policy='positions only; fixed IDs/capacities/profiles/jobs within each scenario',status='DESIGN_RUNNING')
     if config.search.refinement is not None:
@@ -130,7 +143,7 @@ def optimize(config,out,root):
             except ValueError as exc:
                 row=dict(status='INVALID',objective=None,movement=None,operational_optimal=False,reasons=[str(exc)],cache_hit=False,evidence={})
             else:row=measure(instance,evaluator)
-            row=dict(candidate_id=cid,scenario_id=sid,stage=stage,**row)
+            row=dict(candidate_id=cid,scenario_id=sid,stage=stage,seconds_per_tick=units[sid],**row)
             attempts.append(row)
             ident=(cid,sid)
             observations.setdefault(ident,[]).append(row)
@@ -218,7 +231,7 @@ def optimize(config,out,root):
     kind='NONE' if best is None else 'FINITE_SET_OPTIMAL' if exact else 'LOCAL_HEURISTIC' if config.search.method=='local' else 'BEST_CERTIFIED_INCUMBENT'
     certificate=dict(kind=kind,all_candidates_evaluated=len(visited)==len(candidates),candidate_count=len(candidates),evaluated_count=len(visited),
         scope='declared finite candidate set, admissibility, scenario average, finite graph/orientations/horizon; no continuous global optimum',
-        global_continuous_optimum=False)
+        global_continuous_optimum=False,score_unit=manifest['score_unit'])
     if config.evaluator.profile in BUDGETED_SPATIAL_PROFILES:
         competitive=[s['candidate_id'] for s in summaries if best is None or
                      not _strictly_dominated(s['primary_lower_sum'],best['score_sum'][0])]
@@ -253,7 +266,7 @@ def optimize(config,out,root):
                 if scenario_identity(instance) in evaluated_design_identities:
                     raise ValueError('held-out scenario duplicates an evaluated design layout')
                 row=evaluate(instance,heldout_evaluator,root,cache_dir,code_snapshot=code)
-            oos.append(dict(candidate_id=best['candidate_id'],scenario_id=sid,selection_hash=selection_hash,**row))
+            oos.append(dict(candidate_id=best['candidate_id'],scenario_id=sid,selection_hash=selection_hash,seconds_per_tick=units[sid],**row))
     if digest(json.loads((out/'selected_layout.json').read_text()))!=selection_hash:raise ValueError('selection changed during held-out evaluation')
     exclusions=[dict(candidate_id=r['candidate_id'],scenario_id=r['scenario_id'],status=r['status'],reasons=r.get('reasons',[])) for r in design if r['status']!='FEASIBLE']
     for name,value in [('oos_results',oos),('exclusions',exclusions),('search_history',history),('evaluation_receipts',attempts+oos)]:atomic_json(out/(name+'.json'),value)

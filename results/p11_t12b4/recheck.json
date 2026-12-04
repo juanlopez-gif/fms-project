@@ -1,0 +1,69 @@
+{
+ "task": "P11-T12b4",
+ "measured_commit": "ce056b0f00bbb9ac53e844b59a0dce3a20c6be19",
+ "clone": "$D/t (git clone -q --no-local ~/fms_canonical, checkout --detach ce056b0, sin state/)",
+ "ac6_fms_venv": {
+  "command": "B=ce056b0 bash ~/fms_agent_runs/tasks/P11-T12b4/ac6_check.sh",
+  "script_sha256": "b17aba59ca9095d4f8baa7c6f270e07f951e9abbe9be29b64cc304717f897aea",
+  "exit": 0,
+  "output": [
+   "AC6 python OK 28 105 3e7900a4909dd8a9a016385d90cf13873736ba7392f17dba55f4159b2213e3ae",
+   "No broken requirements found."
+  ],
+  "build_identity": "3e7900a4909dd8a9a016385d90cf13873736ba7392f17dba55f4159b2213e3ae",
+  "paso_2b": "no ejecutado (AC6 exit 0 al empezar; ningun pip install sobre ~/fms_venv)"
+ },
+ "suite_fresh_venv": {
+  "env": "$D/venv: python3 -m venv; pip install --require-hashes -r $D/t/requirements.lock; pip install --no-deps -e $D/t",
+  "command": "$D/venv/bin/python -m pytest -q -p no:cacheprovider -rs",
+  "cwd": "$D/t",
+  "ortools": "9.15.6755",
+  "pytest": "9.2.0",
+  "fms_file": "$D/t/src/fms/__init__.py",
+  "exit": 0,
+  "final_line": "1280 passed",
+  "failed": 0,
+  "errors": 0,
+  "skipped": 0,
+  "egg_info_removed_after": "$D/t/src/fms_research.egg-info"
+ },
+ "suite_fms_venv": {
+  "command": "test -x \"$HOME/fms_venv/bin/python\" && \"$HOME/fms_venv/bin/python\" -m pytest -q -p no:cacheprovider",
+  "cwd": "$D/t",
+  "exit": 0,
+  "final_line": "1280 passed"
+ },
+ "ac8_audit_publication_no_pythonpath": {
+  "command": "env -u PYTHONPATH ~/fms_venv/bin/python -m pytest -q -p no:cacheprovider tests/integration/test_audit_publication.py",
+  "cwd": "$D/t",
+  "final_line": "3 passed"
+ },
+ "ac10_oracle_regression_test": {
+  "command": "~/fms_venv/bin/python -m pytest -q -p no:cacheprovider tests/unit/test_spacetime_enumeration.py -k test_service_yaw_uses_declared_orientation_tolerance",
+  "cwd": "$D/t",
+  "final_line": "2 passed, 44 deselected"
+ },
+ "gate": {
+  "tool": "tools/audit/p11_t12a/gate_check.py",
+  "python": "~/fms_venv/bin/python",
+  "comparator": "~/fms_agent_runs/tasks/P11-T12b4/gate_oracle_compare.py gate",
+  "verdict": "GATE EQUIVALENT 14",
+  "reference": "c56bc8b (results/p11_t12a/gate_g1.json)"
+ },
+ "oracle": {
+  "tool": "tools/audit/p11_t12a/oracle_check.py",
+  "python": "~/fms_venv/bin/python",
+  "comparator": "~/fms_agent_runs/tasks/P11-T12b4/gate_oracle_compare.py oracle",
+  "verdict": "ORACLE EQUAL 4",
+  "reference": "results/p11_t12a/oracle_g1.json"
+ },
+ "budget_vs_main": {
+  "method": "comando de AC13: merge-base(main, rama)..rama",
+  "merge_base": "6681d1888354587185382426f839fd72cba8354e",
+  "files_changed": 98,
+  "new_dependency_lines": 31,
+  "new_cli_flags": 18,
+  "net_loc": 6832,
+  "origin": "dependencias y flags integramente de 4cce3b8: git diff --numstat 6681d18 4cce3b8 -> pyproject.toml 3/3, requirements.lock 29/27, src/fms/cli.py 66/54"
+ }
+}

@@ -12,9 +12,11 @@ import sys
 import time
 import uuid
 
+from fms.orchestration.backend import BackendUnavailable
+from fms.orchestration.provider_io import check_environment, private_directory, private_text, shareable_receipt
 from fms.orchestration.schemas import Budget, Decision, ExecutionReport, ReviewReport, TaskSpec
 from fms.orchestration.snapshot import snapshot
-from fms.orchestration.state import append_event, atomic_json, locked, last_complete_event
+from fms.orchestration.state import append_event, atomic_json, checkpoint_witness, historical_acceptance_time, locked, journal_entry, last_state_event, read_state
 from fms.orchestration.solver_budget import initialize_ledger, summary as solver_summary, inherited_paths, ENV as SOLVER_ENV
 
 
@@ -40,19 +42,11 @@ class Supervisor:
         self.state_dir = self.root / "state"
         self.budget = budget or Budget()
 
-    def _read(self):
-        path = self.state_dir / "project_state.json"
-        checkpoint = json.loads(path.read_text()) if path.exists() else None
-        journal = self.state_dir / "events.jsonl"
-        if journal.exists():
-            event=last_complete_event(journal)
-            if event is not None and "checkpoint" in event and (checkpoint is None or event["sequence"] > checkpoint["event_seq"]):
-                checkpoint = event["checkpoint"]
-        if checkpoint is None:
+    def _read(self, *, repair=False):
+        value = read_state(self.state_dir, repair=repair)
+        if value is None:
             raise GateError("supervisor not initialized")
-        if checkpoint.get("schema_version") != "1" or not isinstance(checkpoint.get("tasks"), dict):
-            raise GateError("invalid state schema")
-        return checkpoint
+        return value
 
     @staticmethod
     def _derive_phases(state):
@@ -100,16 +94,29 @@ class Supervisor:
         self._sync_host_usage(state)
         self._sync_solver_budget(state)
         self._derive_phases(state)
+        previous = read_state(self.state_dir) if state["event_seq"] else None
+        if state["status"] == "completed" and any(value != "accepted" for value in state["phases"].values()):
+            historical = self._historical_acceptance(state)
+            if historical:
+                state["last_accepted"] = historical
+            state["status"] = "running"
+        journal = self.state_dir / "events.jsonl"
+        latest = last_state_event(journal)
+        # A valid live copy can be ahead of a torn journal. Start a fresh full
+        # record in that case so the appended history is independently restorable.
+        if not latest or latest.get("sequence") != state["event_seq"]:
+            previous = None
         state["event_seq"] += 1
-        event = {"sequence": state["event_seq"], "timestamp": datetime.now(timezone.utc).isoformat(),
-                 "kind": kind, "detail": detail, "checkpoint": state}
+        event = journal_entry(previous, state, kind, detail,
+                              datetime.now(timezone.utc).isoformat())
         append_event(self.state_dir / "events.jsonl", event)
         atomic_json(self.state_dir / "project_state.json", state)
+        atomic_json(self.state_dir / "checkpoint_witness.json", checkpoint_witness(event))
 
     def initialize(self):
         with locked(self.state_dir):
-            if (self.state_dir / "project_state.json").exists() or (self.state_dir / "events.jsonl").exists():
-                return self._read()
+            if any((self.state_dir / name).exists() for name in ("project_state.json","events.jsonl","checkpoint_witness.json")):
+                return self._read(repair=True)
             state = {"schema_version": "1", "status": "running", "phases": {f"P{i}": "pending" for i in range(11)},
                      "tasks": {}, "commands": {}, "resources": {"agent_calls": 0, "solver_seconds": 0.0},
                      "started_at": time.time(), "budget": self.budget.model_dump(), "event_seq": 0,
@@ -117,13 +124,45 @@ class Supervisor:
             self._save(state, "initialize", {})
             return state
 
+    def _historical_acceptance(self, state):
+        historical = state.get("last_accepted")
+        if historical is None and state["status"] == "completed":
+            # Legacy state stores the historical final C registration time.
+            audit = state.get("final_audit", {})
+            declared = state.get("final_evidence", {}).get("snapshot")
+            if declared and audit.get("report", {}).get("snapshot") == declared:
+                accepted = historical_acceptance_time(self.state_dir / "events.jsonl", declared, audit.get("event_seq"))
+                historical = dict(snapshot=declared, completed=True,
+                                  recorded_at=accepted if accepted is not None else audit.get("registered_at"),
+                                  date_source="journal_global_acceptance" if accepted is not None else "final_audit_registration")
+        return historical
+
+    def _current_verdict(self, state):
+        from fms.orchestration.acceptance import global_acceptance
+        current = snapshot(self.root)
+        historical = self._historical_acceptance(state)
+        host_changed = self._sync_host_usage(state)
+        solver_changed = self._sync_solver_budget(state)
+        self._reconcile_acceptance(state, current)
+        result = global_acceptance(self, state, current)
+        desired = "completed" if result["completed"] else "running"
+        now = time.time()
+        if result["completed"] and (historical or {}).get("snapshot") != current:
+            historical = dict(snapshot=current, completed=True, recorded_at=now,
+                              date_source="global_acceptance")
+        if (state["status"] != desired or historical != state.get("last_accepted")
+                or host_changed or solver_changed):
+            state["status"] = desired
+            if historical is not None:
+                state["last_accepted"] = historical
+            self._save(state, "global_acceptance", result)
+        return {**result, "checked_at":now, "last_accepted":historical}
+
     def status(self):
         with locked(self.state_dir):
             state = self._read()
-            if self._sync_host_usage(state) or self._sync_solver_budget(state):
-                self._save(state,'solver_usage_reconciled',{})
-            self._reconcile_acceptance(state, snapshot(self.root))
-            return state
+            result = self._current_verdict(state)
+            return {**state, "current_acceptance":result}
 
     def _budget_check(self, state):
         self._sync_host_usage(state)
@@ -250,12 +289,12 @@ class Supervisor:
             if any(c.get("status") in {"running","uncertain"} and state.get("command_reconciliations",{}).get(i,{}).get("status")!="abandoned" for i,c in state["commands"].items()):
                 raise GateError("another command lease is running or uncertain; reconcile before retry")
             timeout = min(timeout, state["budget"]["max_wall_time"] - (time.time()-state["started_at"]))
-            if any(i.get("status")=="running" for i in state.get("invocations",{}).values()):
+            if any(i.get("status") in {"running", "uncertain"} for i in state.get("invocations",{}).values()):
                 raise GateError("provider invocation is running; concurrency is one")
             command_id = uuid.uuid4().hex
             before = snapshot(self.root)
             artifact = self.root / "artifacts" / "checks" / f"{command_id}.txt"
-            artifact.parent.mkdir(parents=True, exist_ok=True)
+            private_directory(artifact.parent)
             own_ledger = initialize_ledger(self.root, state)
             paths = list(dict.fromkeys(inherited_paths()+[str(own_ledger)]))
             receipt = {"id": command_id, "argv": argv, "session_id": session_id,
@@ -274,7 +313,7 @@ class Supervisor:
             receipt["input_artifacts"]=inputs
             state["commands"][command_id] = receipt
             self._save(state, "command_started", {"command_id": command_id})
-        environment = os.environ.copy()
+        environment = check_environment()
         environment[SOLVER_ENV] = json.dumps(paths)
         usage_before = solver_summary(own_ledger)
         start = time.monotonic()
@@ -285,7 +324,7 @@ class Supervisor:
                 process = subprocess.Popen(
                     [sys.executable,"-I","-S","-c",LAUNCH_GUARD,str(read_fd),json.dumps(argv)],
                     cwd=self.root,stdout=subprocess.PIPE,stderr=subprocess.PIPE,
-                    text=True,env=environment,start_new_session=True,pass_fds=(read_fd,))
+                    text=True,env=environment,start_new_session=True,umask=0o077,pass_fds=(read_fd,))
                 os.close(read_fd);read_fd=None
                 with locked(self.state_dir):
                     state=self._read()
@@ -318,7 +357,7 @@ class Supervisor:
                     try:os.killpg(process.pid,signal.SIGKILL)
                     except ProcessLookupError:pass
                 process.communicate()
-        artifact.write_text(output)
+        private_text(artifact, output)
         usage_after = solver_summary(own_ledger)
         output_artifacts={}
         for index,arg in enumerate(argv):
@@ -515,7 +554,7 @@ class Supervisor:
 
     def resume(self):
         with locked(self.state_dir):
-            state = self._read()
+            state = self._read(repair=True)
             current = snapshot(self.root)
             for receipt in state["commands"].values():
                 if receipt["status"] == "running":
@@ -530,10 +569,113 @@ class Supervisor:
                     task["status"] = "changes_requested"
                     state["phases"][task["spec"]["phase_id"]] = "changes_requested"
                     state["next_action"] = "changed snapshot: rerun checks and independent reviews"
-            state["status"] = "running"
-            self._reconcile_acceptance(state, current)
-            self._save(state, "resume_reconcile", {})
+            self._current_verdict(state)
+            journal = self.state_dir / "events.jsonl"
+            latest = last_state_event(journal)
+            if not latest or latest.get("kind") != "resume_reconcile" or state != self._read():
+                self._save(state, "resume_reconcile", {})
             return state
+
+    def _fixture_review(self, state, backend, role, task, context, current):
+        """The P10 lab reviews its just-executed fixture inside an outer execution task."""
+        from fms.orchestration.codex_backend import CodexBackend
+        from fms.orchestration.runtime_cycle import MAX_CALLS, stage_role, transition
+        if not isinstance(backend, CodexBackend) or not context.get("workspace"):
+            return False
+        workspace = Path(context["workspace"]).resolve()
+        folder = workspace.parent
+        path = folder / "cycle.json"
+        if not folder.is_relative_to(self.root / "artifacts") or not path.is_file():
+            return False
+        cycle = json.loads(path.read_bytes())
+        stage = cycle.get("stage")
+        if type(stage) is not int or stage not in range(1, MAX_CALLS, 2):
+            return False
+        expected_workspace = "review_fault" if stage == 1 else f"review_corrected_{stage//2}"
+        key = hashlib.sha256(f"{folder}:{stage}".encode()).hexdigest()[:32]
+        if (workspace.name != expected_workspace or role != stage_role(stage)
+                or context.get("invocation_key") != key or cycle.get("task_id") != task.task_id
+                or cycle.get("max_calls") != MAX_CALLS
+                or cycle.get("snapshot") != current or cycle.get("status") != "RUNNING"
+                or len(cycle.get("invocation_keys", [])) != stage or len(cycle.get("results", [])) != stage):
+            return False
+        previous_key = cycle["invocation_keys"][-1]
+        if previous_key != hashlib.sha256(f"{folder}:{stage-1}".encode()).hexdigest()[:32]:
+            return False
+        previous = state.get("invocations", {}).get(previous_key, {})
+        if (previous.get("kind") != "codex" or previous.get("role") != "executor"
+                or previous.get("task_id") != task.task_id or previous.get("status") != "finished"):
+            return False
+        self._verify_manifest([previous["result_path"]], {previous["result_path"]:previous["result_sha256"]})
+        result = json.loads(self._artifact(previous["result_path"]).read_bytes())
+        before = result.get("fixture_after")
+        after = snapshot(workspace)
+        if stage == 1:
+            fault = cycle.get("fault_injection", {})
+            if not fault.get("declared") or fault.get("source_before") != before or fault.get("source_after") != after:
+                return False
+        elif after != before:
+            return False
+        return (result == cycle["results"][-1] and result.get("provider") == "codex-cli-chatgpt"
+                and result.get("invocation_id") == previous_key
+                and result.get("snapshot") == current and transition(result, stage-1) == "review")
+
+    def _validate_invocation_role(self, state, record, task, role, backend, context):
+        current = snapshot(self.root)
+        self._reconcile_acceptance(state, current)
+        self._prerequisites(state, record)
+        if role in {"math_verifier", "simulation_verifier"}:
+            if not self._fixture_review(state, backend, role, task, context, current):
+                execution = record.get("execution")
+                if (record["status"] not in {"review", "changes_requested"} or not execution
+                        or execution.get("snapshot") != current):
+                    raise GateError("reviewer requires a current execution under review")
+                self._check_receipts(state, execution["commands"], current, execution["executor_session_id"])
+                self._verify_manifest(execution["artifacts"], record.get("execution_manifest"))
+                return
+        elif role == "final_auditor":
+            if task.phase_id != "P10" or record["status"] != "review":
+                raise GateError("final auditor requires a current P10 task under review")
+            self._validate_evidence(state, record, current)
+            from fms.orchestration.acceptance import registered_engineering
+            unmet = registered_engineering(self, state, current)
+            if unmet:
+                raise GateError("final auditor requires current engineering evidence: " + "; ".join(unmet))
+            return
+        elif role != "executor":
+            raise GateError("unsupported real invocation role")
+        if record["status"] not in {"ready", "running", "changes_requested", "failed_infrastructure"}:
+            raise GateError("task is not eligible for an executor invocation")
+        if any(other is not record and other["status"] == "running" for other in state["tasks"].values()):
+            raise GateError("another task has an active executor")
+
+    def _prepared_task(self, state, task_id, *, require_decision=False, role="executor", backend=None, context=None):
+        if task_id not in state["tasks"]:
+            raise GateError("unknown invocation task: " + str(task_id))
+        record = state["tasks"][task_id]
+        task = TaskSpec.model_validate(record["spec"])
+        if task.task_id != task_id:
+            raise GateError("invocation task identity mismatch")
+        if require_decision:
+            if not record.get("decision"):
+                raise GateError("invocation requires a recorded task decision")
+            decision = Decision.model_validate(record["decision"])
+            if decision.task_id != task_id or decision.decider_session_id == task.planner_session_id:
+                raise GateError("invalid invocation task decision")
+            self._validate_invocation_role(state, record, task, role, backend, context or {})
+        self._budget_check(state)
+        return task
+
+    def prepare_runtime_task(self, task_id):
+        """Reject invalid fixture starts before creating the resumable cycle."""
+        with locked(self.state_dir):
+            state = self._read()
+            try:
+                self._prepared_task(state, task_id, require_decision=True)
+            except (ValueError, KeyError) as exc:
+                self._save(state, "agent_preparation_failed", {"task_id":task_id,
+                           "error_type":type(exc).__name__, "charged":False})
+                raise
 
     def invoke(self, backend, role, task_id, context):
         """Journal before launch; a repeated key reconciles, never repeats uncertainty."""
@@ -556,47 +698,116 @@ class Supervisor:
                     self._verify_manifest([old["result_path"]], {old["result_path"]:old["result_sha256"]})
                     return json.loads(self._artifact(old["result_path"]).read_text())
                 result_path = self.root / old["result_path"]
-                if old["status"] == "running" and result_path.is_file():
-                    result = json.loads(result_path.read_text())
+                if old["status"] in {"running", "uncertain"} and result_path.is_file():
+                    raw = self._artifact(old["result_path"]).read_bytes()
+                    result = json.loads(raw)
                     if result.get("invocation_id") != key or result.get("request_hash") != request_hash:
                         raise GateError("unreconciled invocation result identity")
                     old.update(status="finished",result_sha256=hashlib.sha256(result_path.read_bytes()).hexdigest(),
                                reconciled=True,finished_at=time.time())
+                    summary = result_path.parent/"shareable_receipt.json"
+                    atomic_json(summary, shareable_receipt(result, raw_bytes=raw))
+                    old["shareable_sha256"] = hashlib.sha256(summary.read_bytes()).hexdigest()
                     self._save(state,"agent_invocation_reconciled",{"invocation_id":key})
                     return result
                 raise GateError("uncertain or failed invocation: reconcile side effects; no automatic retry")
-            self._budget_check(state)
+            try:
+                task = self._prepared_task(state, task_id,
+                                           require_decision=getattr(backend, "requires_decision", False),
+                                           role=role, backend=backend, context=context)
+                budget = Budget.model_validate(state["budget"])
+                paths = list(dict.fromkeys(inherited_paths() + [str(initialize_ledger(self.root, state))]))
+                allowance = min(budget.max_wall_time - (time.time()-state["started_at"]), requested_timeout)
+                if allowance <= 0:
+                    raise GateError("wall-time budget exhausted")
+                budget = budget.model_copy(update={"max_wall_time": allowance})
+                preflight = getattr(backend, "preflight", None)
+                if preflight:
+                    preflight(role, task, {**context, "project_root":str(self.root), "solver_budget_paths":paths}, budget)
+                remaining = state["budget"]["max_wall_time"] - (time.time() - state["started_at"])
+                if remaining <= 0:
+                    raise GateError("wall-time budget exhausted during preparation")
+                budget = budget.model_copy(update={"max_wall_time":min(allowance, remaining)})
+            except (ValueError, KeyError, OSError, BackendUnavailable) as exc:
+                self._save(state, "agent_preparation_failed", {"invocation_id":key,
+                           "task_id":task_id, "error_type":type(exc).__name__, "charged":False})
+                raise
             if any(c.get("status") in {"running","uncertain"} and state.get("command_reconciliations",{}).get(i,{}).get("status")!="abandoned" for i,c in state["commands"].items()):
                 raise GateError("command lease active or uncertain; concurrency is one")
-            if any(i["status"] == "running" for i in invocations.values()):
+            if any(i["status"] in {"running", "uncertain"} for i in invocations.values()):
                 raise GateError("another provider invocation is running")
             result_path = f"artifacts/runtime/invocations/{key}/result.json"
             invocations[key] = {"id":key,"role":role,"task_id":task_id,"kind":backend.kind,
                 "status":"running","request_hash":request_hash,"result_path":result_path,
-                "snapshot":snapshot(self.root),"started_at":time.time()}
+                "snapshot":snapshot(self.root),"started_at":time.time(),
+                "owner_pid":os.getpid(),"owner_start":self._process_identity(os.getpid())}
             state["resources"]["agent_calls"] += 1
             state["resources"]["provider_agent_calls"] = state["resources"].get("provider_agent_calls",0)+1
             self._save(state,"agent_invocation",{"invocation_id":key,"role":role,"task_id":task_id,"kind":backend.kind})
-            task = TaskSpec.model_validate(state["tasks"][task_id]["spec"])
-            budget = Budget.model_validate(state["budget"])
-            budget = budget.model_copy(update={"max_wall_time":min(budget.max_wall_time-(time.time()-state["started_at"]),
-                                                                  requested_timeout)})
-        context.update(invocation_id=key, request_hash=request_hash,
+        context.update(invocation_id=key, request_hash=request_hash, solver_budget_paths=paths,
                        result_path=str(self.root/result_path), project_root=str(self.root))
         try:
+            out = private_directory((self.root/result_path).parent)
             result = backend.run(role,task,context,budget)
             result.update(invocation_id=key,request_hash=request_hash)
             atomic_json(self.root/result_path,result)
+            atomic_json(out/"shareable_receipt.json", shareable_receipt(result))
         except Exception as exc:
             with locked(self.state_dir):
-                state=self._read();state["invocations"][key].update(status="failed",error=f"{type(exc).__name__}: {exc}")
+                state=self._read()
+                failure = {"invocation_id":key, "request_hash":request_hash, "type":type(exc).__name__}
+                state["invocations"][key].update(status="failed", error_type=type(exc).__name__)
+                out = private_directory((self.root/result_path).parent)
+                atomic_json(out/"failure.json", failure)
+                summary = out/"shareable_receipt.json"
+                atomic_json(summary, shareable_receipt(failure, status="failed"))
+                state["invocations"][key].update(failure_sha256=hashlib.sha256((out/"failure.json").read_bytes()).hexdigest(),
+                                                shareable_sha256=hashlib.sha256(summary.read_bytes()).hexdigest())
                 self._save(state,"agent_invocation_failed",{"invocation_id":key})
             raise
         with locked(self.state_dir):
             state=self._read();state["invocations"][key].update(status="finished",finished_at=time.time(),
+                shareable_sha256=hashlib.sha256((out/"shareable_receipt.json").read_bytes()).hexdigest(),
                 result_sha256=hashlib.sha256((self.root/result_path).read_bytes()).hexdigest())
             self._save(state,"agent_invocation_finished",{"invocation_id":key})
         return result
+
+    def reconcile_invocation(self, key, reason):
+        """Explicit disposition after inspecting an orphan's receipts and effects.
+
+        Old reservations without owner metadata require the operator's inspection.
+        A durable matching result is recovered. Abandonment retains every charge.
+        """
+        if not isinstance(reason, str) or not reason.strip():
+            raise GateError("invocation reconciliation requires a reason")
+        with locked(self.state_dir):
+            state = self._read()
+            item = state.get("invocations", {}).get(key)
+            if not item:
+                raise GateError("unknown invocation")
+            if item.get("status") in {"finished", "abandoned"}:
+                return item
+            if item.get("status") not in {"running", "uncertain"}:
+                raise GateError("invocation is not uncertain")
+            path = self.root / item["result_path"]
+            if path.exists():
+                path = self._artifact(item["result_path"])
+                raw = path.read_bytes()
+                result = json.loads(raw)
+                if result.get("invocation_id") != key or result.get("request_hash") != item["request_hash"]:
+                    raise GateError("unreconciled invocation result identity")
+                item.update(status="finished", result_sha256=hashlib.sha256(raw).hexdigest())
+                summary = path.parent/"shareable_receipt.json"
+                atomic_json(summary, shareable_receipt(result, raw_bytes=raw))
+                item["shareable_sha256"] = hashlib.sha256(summary.read_bytes()).hexdigest()
+            else:
+                pid, start = item.get("owner_pid"), item.get("owner_start")
+                if start is not None and self._process_identity(pid) == start:
+                    raise GateError("invocation owner is still running")
+                item["status"] = "abandoned"
+            item.update(reconciled=True, finished_at=time.time(), reconciliation_reason=reason)
+            self._save(state, "agent_invocation_reconciled", {"invocation_id":key, "status":item["status"]})
+            return item
 
     def revise_budget(self, budget: Budget, *, decision_id: str, reason: str):
         """Explicit bounded local-resource decision; never grants extra API spend.
@@ -669,14 +880,5 @@ class Supervisor:
             self._save(state,"final_auditor",{"session_id":report.reviewer_session_id,"snapshot":current})
 
     def acceptance(self):
-        from fms.orchestration.acceptance import global_acceptance
         with locked(self.state_dir):
-            state=self._read();current=snapshot(self.root)
-            self._sync_host_usage(state)
-            self._reconcile_acceptance(state,current)
-            result=global_acceptance(self,state,current)
-            desired="completed" if result["completed"] else "running"
-            if state["status"] != desired:
-                state["status"]=desired
-                self._save(state,"global_acceptance",result)
-            return result
+            return self._current_verdict(self._read())

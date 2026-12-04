@@ -31,15 +31,22 @@ def spatial_replay(instance,plan,*,code_snapshot='unversioned',max_events=100000
         trace_hash=digest(trace),code_snapshot=code_snapshot,
         scope='simulated mobile disk geometry plus temporal handling; circular arm reach approximation; not hardware certification')
     if not temporal['valid'] or trace.status!='COMPLETED':
+        if trace.status == 'BUDGET_EXHAUSTED' and temporal['valid']:
+            report.update(status='BUDGET_EXHAUSTED', stage='event_replay', retryable=True,
+                          budget=dict(max_events=max_events))
         report['diagnostics']=temporal.get('violations',[])+trace.diagnostics
         return dict(report=report,trajectories=trajectories.model_dump(),trace=trace.model_dump())
     actions={a['id']:a for a in raw['actions']};segments=[]
-    oriented={'dock:'+d.id:d.yaw for d in instance.docks}
-    oriented.update({'parking:'+p.id:p.yaw for p in instance.parking_slots})
+    oriented={'dock:'+d.id:d for d in instance.docks}
+    oriented.update({'parking:'+p.id:p for p in instance.parking_slots})
     def ref(location):return location['kind']+':'+location['id']
     for vehicle in instance.vehicles:
         graph=build_graph(instance,vehicle);trajectories.graph_keys[vehicle.id]=graph['cache_key']
         if graph['status']!='OK':
+            if graph['status'] == 'BUDGET_EXHAUSTED':
+                report.update(stage='graph', retryable=True, budget=dict(
+                    max_nodes=instance.spatial_config.max_nodes,
+                    search_seconds=instance.spatial_config.max_search_seconds))
             report['diagnostics'].append(dict(code=graph['status'],vehicle_id=vehicle.id,detail=graph['diagnostics']));continue
         points=endpoint_positions(instance,vehicle);position=list(vehicle.initial_position);yaw=vehicle.initial_yaw;cargo=None
         entries=sorted([e for e in raw['vehicle_timeline'] if e['vehicle_id']==vehicle.id],key=lambda e:(e['start'],e['end']))
@@ -54,9 +61,14 @@ def spatial_replay(instance,plan,*,code_snapshot='unversioned',max_events=100000
                 if kind=='EMPTY_MOVE':aid='timeline/'+entry['id'];jid=None
                 else:jid=actions[aid]['job_id']
                 target=ref(entry['destination']);origin=ref(entry['origin'])
-                found=route(instance,vehicle,origin,target,start_yaw=yaw,end_yaw=oriented.get(target),
+                goal = oriented.get(target)
+                found=route(instance,vehicle,origin,target,start_yaw=yaw,end_yaw=goal.yaw if goal else None,
+                    end_yaw_tolerance=goal.yaw_tolerance if goal else 0.0,
                     start_time=start,loaded=kind=='MOVE',action_id=aid,job_id=jid,graph=graph)
                 if found['status']!='FOUND':
+                    if found['status'] == 'BUDGET_EXHAUSTED':
+                        report.update(stage='route', retryable=True,
+                                      budget=dict(search_seconds=instance.spatial_config.max_search_seconds))
                     report['diagnostics'].append(dict(code=found['status'],vehicle_id=vehicle.id,action_id=aid,timestamp=start,detail=found['diagnostics']));break
                 if found['duration']>end-start:
                     report['diagnostics'].append(dict(code='TEMPORAL_ROUTE_MISMATCH',vehicle_id=vehicle.id,
@@ -76,6 +88,9 @@ def spatial_replay(instance,plan,*,code_snapshot='unversioned',max_events=100000
                 stationary('SERVICE',start,end,aid=aid,jid=jid,loaded=kind in {'D','D_sink'})
                 cargo=jid if kind in {'C','C_source'} else None
     trajectories.segments=segments
+    if report.get('retryable'):
+        report.update(status='BUDGET_EXHAUSTED')
+        return dict(report=report,trajectories=trajectories.model_dump(),trace=trace.model_dump())
     spatial=verify_spatial(instance,trajectories,plan=raw,trace=trace)
     report['spatial_report']=spatial
     report['diagnostics'].extend(spatial['diagnostics'])

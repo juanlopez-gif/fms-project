@@ -60,6 +60,7 @@ def within_yaw_tolerance(first, second, tolerance):
         terms *= 2
 
 
+@lru_cache(maxsize=16384)
 def shortest_signed_arc(origin, target):
     """Round the shortest arc only after resolving its direction exactly."""
     if origin == target:
