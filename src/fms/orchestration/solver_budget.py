@@ -3,6 +3,11 @@
 This is resource accounting, not a security sandbox for arbitrary shell code.
 Nested supervisors inherit every enclosing ledger. A lease is written before
 solver entry; an interrupted process never receives automatic unused credit.
+
+Accounting is opt-in (P11-T13): a call is charged to a ledger only when the
+inherited channel FMS_SOLVER_LEDGERS is set, or when FMS_SOLVER_LEDGER_AUTODETECT=1
+restores detection of <root|cwd>/state. Otherwise no ledger is read or written.
+Denials (exhausted ledger) are counted in-process so the CLI can exit with code 6.
 """
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -18,6 +23,8 @@ from fms.orchestration.state import atomic_json, read_state
 from fms.orchestration import lease_index
 
 ENV='FMS_SOLVER_LEDGERS'
+AUTODETECT_ENV='FMS_SOLVER_LEDGER_AUTODETECT'
+_DENIALS=[0]
 _RECOVER_SOLVER_ERRORS = ContextVar('fms_recover_solver_errors', default=None)
 _ORTOOLS_HASH_MAP_ERROR = 'absl::container_internal::raw_hash_map<>::at'
 
@@ -147,13 +154,20 @@ def inherited_paths():
 
 
 def managed_paths(root=None):
-    paths=inherited_paths()
-    if paths:return paths
+    if os.environ.get(ENV) is not None:return inherited_paths()
+    if os.environ.get(AUTODETECT_ENV)!='1':return []
     project=Path(root or Path.cwd()).resolve();checkpoint=project/'state/project_state.json'
     if any((checkpoint.parent/name).exists() for name in ('project_state.json','events.jsonl','checkpoint_witness.json')):
         state=read_state(checkpoint.parent)
         return [str(initialize_ledger(project,state))]
     return []
+
+
+@contextmanager
+def denial_tracker():
+    """Yield a callable returning the budget denials seen in-process since entry."""
+    start=_DENIALS[0]
+    yield lambda:_DENIALS[0]-start
 
 
 @dataclass
@@ -259,7 +273,9 @@ def budgeted_solve(solver,model,*,root=None):
     """
     from ortools.sat.python import cp_model
     lease=reserve(managed_paths(root),solver.parameters.max_time_in_seconds)
-    if lease is None:return SolverOutcome(cp_model.UNKNOWN,False,'SOLVER_BUDGET_EXHAUSTED: no search invoked',0.0)
+    if lease is None:
+        _DENIALS[0]+=1
+        return SolverOutcome(cp_model.UNKNOWN,False,'SOLVER_BUDGET_EXHAUSTED: no search invoked',0.0)
     solver.parameters.max_time_in_seconds=lease.seconds
     # Exceptions and crashes deliberately leave the lease charged.
     try:

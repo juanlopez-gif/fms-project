@@ -43,3 +43,13 @@ El alcance es código FMS y subprocesos de confianza, no un sandbox contra un
 proceso que elimine deliberadamente el entorno, modifique los ledgers o invoque
 OR-Tools directamente. El supervisor no ejecuta instrucciones incluidas en los
 informes de agentes. No se amplía autorización de gasto externo.
+
+## P11-T13 (2026-12-04): libro de solver solo por opt-in, agotamiento con código 6
+
+Por defecto ningún solve lee ni escribe un libro: `managed_paths()` devuelve `[]`.
+Opt-in explícito: `FMS_SOLVER_LEDGERS` (canal heredado del supervisor, manda si está
+definida) o `FMS_SOLVER_LEDGER_AUTODETECT=1`, que restaura la autodetección de
+`<root|cwd>/state`. Las denegaciones de `budgeted_solve` se cuentan en proceso
+(`denial_tracker`); si hubo alguna, `fms` escribe `SOLVER_BUDGET_EXHAUSTED` en
+stderr y sale con 6 en lugar de 0/4/5, sin cambiar el status del plan (UNKNOWN,
+`solver_invoked=False`). Esto reemplaza la autodetección implícita descrita arriba.
