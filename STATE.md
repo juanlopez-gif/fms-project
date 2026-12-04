@@ -83,7 +83,7 @@ informe `docs/tasks/P11-GATE_verificacion.md`). P12-T00 está aplazada por el us
   BASELINE, spatial-parallel y spatial-missions ABLATION. Datos: `results/p12_selection/manifest.json`
   (sha256 `40f4f960…707f`). Sin resultado científico propio (NOT_APPLICABLE).
 - **P12-T03** (FEATURE, HIGH; presupuestos deterministas): verificada PASS (ciclo 1, commit verificado
-  `9eca65f` en `task/P12-T03-presupuestos-deterministas`); **pendiente de integración** en `main`. En el
+  `9eca65f` en `task/P12-T03-presupuestos-deterministas`); integrada en `main` (merge `18d8845`). En el
   camino de spatial-portfolio las decisiones de presupuesto usan un reloj de trabajo determinista
   (`src/fms/routing/work_budget.py`) en lugar del reloj de pared; `plan.metadata` registra `budget_type`,
   `budget_unit`, límite, uso y `wall_safety_cap_hit`. Oráculo `check_determinism.py` RESULT PASS: cell
@@ -92,9 +92,21 @@ informe `docs/tasks/P11-GATE_verificacion.md`). P12-T00 está aplazada por el us
   passed; `check_tests_not_weakened.sh` PASS; ruff `--select F` limpio. Resultado científico:
   NOT_APPLICABLE. Hallazgos nuevos P12-T03-NF1…NF4 en `docs/BACKLOG.md`.
 
+- **P12-T04** (FEATURE, CRITICAL; hash lógico sin tiempos): verificada PASS (ciclo 1, commit verificado
+  `cf61a9e` en `task/P12-T04-hash-logico`); **pendiente de integración** en `main`. Nuevas
+  `PLAN_TELEMETRY_KEYS`, `logical_plan` y `plan_digest` en `src/fms/validation/spacetime.py` (`digest` no
+  cambia); toda identidad de plan (`plan_hash` en validadores, replay, controller, portfolio y campaña) usa
+  `plan_digest`, de modo que la telemetría de pared/CPU/memoria no entra en el hash; `trace_hash` sigue con
+  `digest(trace)`. Oráculo `check_logical_hash.py`: 41 PASS, 0 FAIL, `RESULT PASS` (cell 144 / expanded 282,
+  umbrales D-02 ≤ 165 / ≤ 285); pruebas adversarias del Verificador PASS (planes con campo lógico alterado
+  o con el digest antiguo se rechazan). Suite 1339 passed; `check_tests_not_weakened.sh` PASS; ruff `--select
+  F` limpio; 16 ficheros, +432/−41, 0 desvío de alcance. INV-007, INV-008 e INV-012 PASS. La clave de
+  telemetría `seconds` pasa a `wall_seconds` en dos etapas de `parallel_missions.py`. Resultado científico:
+  NOT_APPLICABLE. Hallazgos nuevos P12-T04-NF1…NF3 en `docs/BACKLOG.md`.
+
 ## Siguiente
 
-- Integrar P12-T03; después P12-T04.
+- Integrar P12-T04; después P12-T05.
 
 Hallazgos abiertos: `docs/BACKLOG.md`. Plan de fases: `ROADMAP.md`. Cambios integrados: `CHANGELOG.md`.
 

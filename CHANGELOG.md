@@ -5,6 +5,8 @@ integrado no aparece aquí. Detalle de cada tarea: `docs/BACKLOG.md` y `git log 
 
 ## P12 — Planificador canónico
 
+- **P12-T03** — merge `18d8845`: presupuestos deterministas (reloj de trabajo) en el camino de
+  spatial-portfolio.
 - **P12-T01** — merge `49c1ae5`: medición de selección (48 ejecuciones, `results/p12_selection/manifest.json`)
   e informe `docs/tasks/P12-T01_seleccion.md`.
 - **P12-T02** — merge `6017fa4`: decisión D-02 (`docs/decisions/D-02-metodo-produccion.md`): método de
