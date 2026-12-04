@@ -5,9 +5,9 @@ Resumen corto del estado del proyecto. La fuente de verdad del avance de tareas 
 
 ## Fase activa
 
-**P11 — Saneamiento** (`docs/phases/P11_SANEAMIENTO.md`). La fase activa la determina el controlador:
-es la primera cuya tarea de cierre (`PXX-GATE`) no está DONE. Todas las tareas de P11 están DONE; la
-puerta **P11-GATE** (S7 VERIFICAR, T21) está en verificación. Informe: `docs/tasks/P11-GATE_verificacion.md`.
+**P12 — Planificador canónico** (`docs/phases/P12_SCHEDULER_CANONICO.md`). La fase activa la determina el
+controlador: es la primera cuya tarea de cierre (`PXX-GATE`) no está DONE. P11 está cerrada (P11-GATE DONE,
+informe `docs/tasks/P11-GATE_verificacion.md`). P12-T00 está aplazada por el usuario (2026-12-04).
 
 ## Repositorio
 
@@ -46,7 +46,7 @@ puerta **P11-GATE** (S7 VERIFICAR, T21) está en verificación. Informe: `docs/t
 | P11-S5b | S5 | Suplemento `~/fms_archive/2026-12-02-supplement` (NAS VERIFIED) |
 | P11-S6 | S6 ELIMINAR | Borrado por lotes según `DELETE_PLAN.tsv` y renombrado a `~/fms_project` |
 
-En verificación: **P11-GATE** (S7 VERIFICAR, T21: clon limpio del remoto en venv nuevo).
+| P11-GATE | S7 VERIFICAR | Puerta de P11: clon limpio del remoto, 1300 passed, CI PASS |
 
 ## Tareas abortadas y su rediseño
 
@@ -64,10 +64,20 @@ En verificación: **P11-GATE** (S7 VERIFICAR, T21: clon limpio del remoto en ven
 - Línea base de demos (`results/p11_t12/demo_baseline.json`, OR-Tools 9.15.6755): `cell` makespan 483,
   `expanded` makespan 1163, ambos FEASIBLE y ejecutables.
 
+## P12 en curso
+
+- **P12-T01** (PERFORMANCE, HIGH; medición de selección): verificada PASS (ciclo 1, commit verificado
+  `ca1bd68` en `task/P12-T01-selection`); **pendiente de integración** en `main`. Resultado científico:
+  POSITIVE. 48 ejecuciones (2 instancias × 4 perfiles × 5 semillas + repeat 2 de la semilla 0), todas
+  FEASIBLE, ejecutables y con `fms verify` válido, sin timeouts. Presupuesto de pared común (no
+  determinista: P12-T03). Mediana de makespan: cell parallel 148, missions 150, portfolio 144,
+  decomposed 483; expanded parallel 277, missions 285, portfolio 270, decomposed 1163. Cota inferior
+  51 (cell) / 74 (expanded). Datos: `results/p12_selection/manifest.json`; informe
+  `docs/tasks/P12-T01_seleccion.md`. No elige método (D-02 / P12-T02).
+
 ## Siguiente
 
-- Cerrar P11-GATE (verificación, documentación, integración y publicación).
-- P12: la primera tarea, `P12-T00`, retira `~/fms_project_legacy_2026-12-02`.
+- Integrar P12-T01; después P12-T02 (decisión D-02).
 
 Hallazgos abiertos: `docs/BACKLOG.md`. Plan de fases: `ROADMAP.md`. Cambios integrados: `CHANGELOG.md`.
 

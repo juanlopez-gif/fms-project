@@ -5,6 +5,22 @@ integrado no aparece aquí. Detalle de cada tarea: `docs/BACKLOG.md` y `git log 
 
 ## P11 — Saneamiento
 
+- **P11-GATE** — 2026-12-04 — merge `ce0beef`: cierre de P11 (clon limpio del remoto, 1300 passed, demos
+  cell 483 / expanded 1163, CI PASS, copias NAS VERIFIED); informe `docs/tasks/P11-GATE_verificacion.md`.
+- **P11-S6** — 2026-12-04 — merge `c950f9b`: borrado por lotes de la raíz heredada y renombrado a `~/fms_project`.
+- **P11-S5b** — 2026-12-04 — merge `fff3fec`: suplemento del archivo histórico (NAS VERIFIED).
+- **P11-S5** — 2026-12-04 — merge `a6f1146`: archivo histórico `~/fms_archive/2026-12-02` (NAS VERIFIED).
+- **P11-T16** — 2026-12-04 — merge `f6d99e8`: CI acotada en GitHub Actions y ruff F limpio.
+- **P11-T15** — 2026-12-04 — merge `d051a4f`: comprobación de clases de carga duplicadas (P-12).
+- **P11-T14** — 2026-12-04 — merge `e0be326`: `fms status` de solo lectura (P-02).
+- **P11-T13** — 2026-12-04 — merge `b7fc8d6`: libro de solver solo por opt-in; agotamiento con salida 6 (P-03).
+- **P11-T12b4** — 2026-12-04 — merge `36241c9`: grupo G1 de la candidata reverificado e integrado.
+- **P11-T12a** — 2026-12-03 — merge `6681d18`: plan de integración por grupos (G1 integrable).
+- **P11-FLAKY1** — 2026-12-03 — merge `e4ec928`: test intermitente del guard corregido.
+- **P11-T12** — 2026-12-03 — merge `bb98246`: verificación de la candidata `851f0d1` (veredicto FAIL).
+- **P11-T11f** — 2026-12-03 — merge `16a87fc`: 17 ramas `legacy/*` publicadas.
+- **P11-T11d** — 2026-12-03 — merge `cb387eb`: `orchestration/` y comandos asociados LEGACY-FROZEN.
+- **P11-T11c** — 2026-12-03 — merge `14048a9`: documentos del repo canónico.
 - **P11-T11b2** — 2026-12-03 — merge `8e089be`: conductores de campaña post-P10 copiados sin modificar
   en `tools/campaigns/legacy/`; P-11 VERIFIED_FIXED en `docs/BACKLOG.md`.
 - **P11-T11a2** — 2026-12-03 — merge `3269505`: layout del repo (`.gitignore`, `results/`, `tools/`,
