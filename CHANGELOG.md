@@ -5,6 +5,9 @@ integrado no aparece aquí. Detalle de cada tarea: `docs/BACKLOG.md` y `git log 
 
 ## P12 — Planificador canónico
 
+- **P12-T05** — (pendiente de integración, commit verificado `e6884e3`): etiquetas coherentes (P-15, P-27):
+  `winning_stage`, cota del certificado impresa por la CLI, `plan.json` promocionado tras validar y
+  `cp_sat_invoked` real; informe `docs/tasks/P12-T05_etiquetas.md`.
 - **P12-T03** — merge `18d8845`: presupuestos deterministas (reloj de trabajo) en el camino de
   spatial-portfolio.
 - **P12-T01** — merge `49c1ae5`: medición de selección (48 ejecuciones, `results/p12_selection/manifest.json`)
