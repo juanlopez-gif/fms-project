@@ -5,6 +5,10 @@ integrado no aparece aquí. Detalle de cada tarea: `docs/BACKLOG.md` y `git log 
 
 ## P12 — Planificador canónico
 
+- **P12-T06** — (pendiente de integración, commit verificado `1bca8e8`): topes silenciosos (P-25): la CLI
+  rechaza con salida 2 `--bound-seconds` y `--solver-seconds` por encima de `max_time_seconds` y
+  `--max-iterations` explícito con perfiles no iterativos; sin el flag cada planificador usa su valor por
+  defecto; ayuda actualizada; informe `docs/tasks/P12-T06_topes.md`.
 - **P12-T05** — (pendiente de integración, commit verificado `e6884e3`): etiquetas coherentes (P-15, P-27):
   `winning_stage`, cota del certificado impresa por la CLI, `plan.json` promocionado tras validar y
   `cp_sat_invoked` real; informe `docs/tasks/P12-T05_etiquetas.md`.
