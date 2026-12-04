@@ -1,0 +1,32 @@
+from common import *
+import datetime
+now=datetime.datetime.now(datetime.timezone.utc).isoformat()
+viewed=['parallel_all_original.png','static_differential_detour.png','expanded_derived_parallel.png','parallel_all_original_narrow.png','parallel_all_original_gantt.png','static_differential_detour_gantt.png']
+dump(BASE/'browser/inspection.json',dict(inspector='audit_implementador',timestamp=now,images=[dict(path=str(BASE/'browser'/n),sha256=sha(BASE/'browser'/n)) for n in viewed],findings=['Controles y testigos temporales legibles; vista estrecha conserva controles.', 'Polilíneas reales y puntos intermedios visibles; blocker estático conservado.', 'Gantt muestra barras simultáneas de brazos/procesos; diferencial distingue giros y traslaciones.', 'Etiquetas pequeñas del renderer original se solapan en docks; tabla de segmentos e inspector permiten identificar datos. No se modificó producción.', 'Inspección visual propia, no sustituye verificación matemática independiente.']))
+usage=read(BASE/'summary/protection_and_usage.json')
+report=dict(status='READY_FOR_INDEPENDENT_REVIEW_NOT_APPROVED',role='IMPLEMENTADOR',session='/root/audit_implementador',timestamp=now,source_snapshot=usage['snapshot'],protection=usage,scope=['Inventario de 92 bundles históricos y trazabilidad de configuraciones/código','E1 paralelo: original descompuesto, original conjunto y referencias derivadas; suplemento diferencial','E2 bloqueo estático permanente, desvío original y enumeración exhaustiva pequeña; suplemento diferencial','E3 conflicto temporal: espera frente a desvío, BFS alternativo holonómico; suplemento diferencial','E4 datos originales 4/8 AMR: alternativas conjuntas acotadas negativas y referencias derivadas factibles sobre datos idénticos','E5 tres layouts, dos evaluadores, sensibilidad del objetivo secundario y regla exacta P7'],results='summary/results.json',routing_results='summary/routing_results.json',negative_results='summary/negative_results.json',provenance='inventory/provenance_expanded.json',visuals='visuals/provenance.json',browser='browser/report.json',receipts=sorted(str(p.relative_to(BASE)) for p in (BASE/'receipts').glob('*/receipt.json')),provisional_findings=[
+'Los 92 bundles históricos medidos son seriales según traslación, procesamiento, brazos y piezas activas. La ausencia no proviene de ignorar trayectorias vacías.',
+'El original spatial-reference demuestra concurrencia pequeña: E5 left120 Cmax38, movimiento39; brazos R1/R_source [7,8), máquinas M0/M1 [12,28). Objetivo primario probado; secundario no óptimo.',
+'Descomposición E1 Cmax80 frente a conjunto38; referencia manual45. Diferencial descompuesto89 frente a referencia manual49. No se produjo solución conjunta diferencial dentro del presupuesto.',
+'Referencias derivadas sobre demos exactas prueban oportunidad física: cell483→391, expanded1163→1076, mismo movimiento358/798. NO son salidas del scheduler original. Todos los intentos y selecciones están conservados.',
+'El código original genera desvíos y esperas con router espacio-temporal. E2 directo permanentemente bloqueado se resuelve; diferencial conserva giros. E3 la mejor alternativa cambia entre espera y desvío según ocupación.',
+'No hubo plan conjunto a escala original dentro de caps documentados: señales11 bajo AS2GiB y deadlines cooperativos/build timeout. No prueba imposibilidad física ni atribución causal definitiva a memoria.',
+'P7 usa Cmax,movimiento,ID. Aplicando esa regla a incumbentes medidos, a30s conjunto elige left y descompuesto center; a120s ambos center. No se ejecutó optimize/search completo ni se probó ranking físico óptimo.'
+],limitations=[
+'Verificación actual por implementador y validadores del proyecto; falta sesión independiente con cálculo alternativo y contraejemplos.',
+'Los perfiles diferenciales son hipotéticos, no calibración/certificación hardware Alvik. Demos originales holonómicas.',
+'Exhaustividad restringida a grafos/instancias pequeños; no exhaustividad continua ni diferencial ni optimización conjunta de todas las trayectorias en E3.',
+'Presupuestos de tiempo de construcción cooperativos pueden sobrepasarse; runner externo limita proceso y registra resultados negativos.',
+'Grafo interno discreto excluye recorridos físicos fuera de nodos/aristas/tiempos; ausencia de ruta no equivale imposibilidad física.',
+'No se cambió producción ni se implementó propuesta de mejora.'
+],recommendations=[
+'Usar ya replay/validador y router con sus hipótesis explícitas; usar reference pequeño para evidencia, no extrapolar escalabilidad.',
+'Propuesta mínima a revisar: quitar reloj global por pieza en refinement y mantener disponibilidad por recurso/evento, liberar vehículo tras descarga cuando corresponda, preservar reservas completas y aparcamiento; buscar mejora tras primer candidato válido. No desplegado.',
+'Antes de cambiar evaluador, repetir comparaciones P7/P8 y caches/semillas/held-out, comprobar objetivo secundario; repetir replay/colisiones/concurrencia, controles P9 y aceptación aplicable.'
+])
+dump(BASE/'execution_report.json',report)
+with (BASE/'readme.txt').open('a') as f:
+ f.write('\nCIERRE DEL IMPLEMENTADOR (no aprobación):\nexecution_report.json enumera resultados y límites; summary/ contiene cifras.\nReferencias demo: e4_cell_retiming y e4_expanded_retiming conservan todos los offsets; presentation_selection.json explica selección posterior, selection.json original permanece. Son programas derivados, nunca salidas originales del scheduler.\nE1 diferencial: manual_all_v1 conserva giros y rerutea retorno; joint v1/v2 negativos preservados.\nlayout_ranking.json aplica [mean Cmax, mean movement, candidate_id] a evaluaciones medidas; optimize/search no ejecutado.\nBrowser offline: browser/report.json y inspection.json; capturas Gantt adicionales por browser_gantt_launcher.py.\nFreeze manifest: manifest.json, excluye sólo cachés Python y sí mismo. Global ledger queda fuera para que continúe el verificador.\n')
+files={str(p.relative_to(BASE)):dict(sha256=sha(p),bytes=p.stat().st_size) for p in sorted(BASE.rglob('*')) if p.is_file() and '__pycache__' not in p.parts and p.name!='manifest.json'}
+dump(BASE/'manifest.json',dict(status='FROZEN_FOR_INDEPENDENT_REVIEW',timestamp=now,session='/root/audit_implementador',source_snapshot=usage['snapshot'],files=files,solver_usage_at_freeze=usage['audit_solver_usage']))
+print(json.dumps(dict(manifest_sha256=sha(BASE/'manifest.json'),files=len(files),solver_seconds=usage['audit_solver_usage']['measured_seconds'])))
