@@ -5,7 +5,8 @@ row id, the convention of ``fms.validation.perturbations.verify_execution``),
 starts in the controller's Engine exactly at its planned tick with its seeded
 real duration. Simultaneous actions run simultaneously. If an action is still
 running at its planned end, that is a plan deviation: no new action starts,
-begun work drains non-preemptively and the controller holds (SAFE_STOP). No
+begun work drains non-preemptively and the controller holds (SAFE_STOP), or, if
+the engine or verify_hold rejects the retained state, SAFE_STOP_FAILED. No
 action is ever retimed or rerouted here. No hardware is contacted.
 """
 from copy import deepcopy
@@ -130,17 +131,32 @@ class PlanExecution:
                 c.retries.append(dict(order_id=command.order_id, timestamp=t, reason='ack_lost', reconciled_status=ack.status))
         self._observe()
 
-    def _hold(self, t, reason):
-        """Non-preemptive SAFE_STOP: no new start; begun actions end at their real end."""
+    def _hold(self, t, reason, violation=None):
+        """Non-preemptive SAFE_STOP: no new start; begun actions end at their real end.
+
+        If the engine rejects a drain tick (``Violation``; ``Engine.advance`` is
+        transactional), draining stops at the last accepted state: unfinished
+        actions stay active and the diagnostic is recorded. Whether the retained
+        state is safe is decided later by ``verify_hold``, never here.
+        """
         c = self.c
         record = dict(timestamp=t, reason=reason, state=c.engine.state.export(), nonpreemptive=True)
         c.pending_segments = [s for a in self._moving() for s in self._movement(a)]
         record['poses'] = c.poses()
         c.pending_segments = []
         c.safe_stops.append(record)
-        while self.active:
-            self._step(min(a['end'] for a in self.active.values()), [])
-        record.update(drained_at=c.engine.state.timestamp, retained_state=c.engine.state.export())
+        while self.active and violation is None:
+            try:
+                self._step(min(a['end'] for a in self.active.values()), [])
+            except Violation as exc:
+                violation = exc.diagnostic
+        if violation is not None:
+            record['engine_violation'] = dict(violation)
+            record['reason'] += (f'; drain rejected by the engine: {violation["code"]} {violation["detail"]} '
+                                 f'(action {violation["action_id"]}, resource {violation["resource_id"]}, '
+                                 f't={violation["timestamp"]})')
+        record.update(drained=not self.active, drained_at=c.engine.state.timestamp,
+                      retained_state=c.engine.state.export())
 
     # --- main loop -------------------------------------------------------
     def run(self):
@@ -153,11 +169,16 @@ class PlanExecution:
             t = min(ticks)
             late = sorted(a['id'] for a in self.active.values() if self.planned_end[a['id']] == t and a['end'] > t)
             if late:
+                violation = None
                 if t > e.state.timestamp:
-                    self._step(t, [])
+                    try:
+                        self._step(t, [])
+                    except Violation as exc:
+                        violation = exc.diagnostic
                 late_action = self.active[late[0]]
                 return self._hold(t, f'PLAN_DEVIATION: action {late[0]} still running at its planned end {t} '
-                                     f'(actual end {late_action["end"]}); no new action starts, begun work drains')
+                                     f'(actual end {late_action["end"]}); no new action starts, begun work drains',
+                                  violation)
             starts = [c.prepare(a) for a in self.pending if a['start'] == t]
             try:
                 self._step(t, starts)
@@ -191,7 +212,11 @@ def run_plan(instance, plan, config=None, *, max_events=100000):
     receipt.update(config=c.config.model_dump(mode='json'), actual_trace=c.engine.trace.model_dump(mode='json'),
                    observations=c.vision.history(), pending_observations=c.pending_observations,
                    commands=c.hardware.commands(), acknowledgements=c.hardware.history(), replans=c.replans,
-                   safe_stops=c.safe_stops, checkpoints=c.checkpoints, retries=c.retries, checkpoint=c.checkpoint())
+                   safe_stops=c.safe_stops, checkpoints=c.checkpoints, retries=c.retries)
+    # Checkpoint of the last engine-accepted state; moves still active (unsafe hold) keep their segments.
+    c.pending_segments = [s for a in run._moving() for s in run._movement(a)]
+    receipt['checkpoint'] = c.checkpoint()
+    c.pending_segments = []
     if receipt['status'] != 'FEASIBLE':
         receipt['actual_trace']['status'] = receipt['status']
         receipt['safe_stop_report'] = verify_hold(instance, receipt['checkpoint'])

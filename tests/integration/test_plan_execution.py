@@ -1,4 +1,4 @@
-"""P13-T02b: the simulated controller executes a supplied FLEET_SPATIAL plan."""
+"""P13-T02b/T02c: the simulated controller executes a supplied FLEET_SPATIAL plan."""
 import json
 from pathlib import Path
 
@@ -12,6 +12,9 @@ ROOT = Path(__file__).resolve().parents[2]
 CELL = ROOT / 'instances/demo/cell.yaml'
 NOMINAL = dict(seed=5, observation=dict(distribution='uniform', minimum=0, maximum=8), lost_ack=True, duplicate_submit=True)
 DELAYED = dict(seed=17, process=dict(distribution='uniform', minimum=1, maximum=3))
+# P13-T02c reference case: C_source of J3 (AMR0 at source_dock) lasts one extra tick while
+# AMR1's EMPTY_MOVE is already flying to that dock; draining without preemption is unsafe.
+UNSAFE = dict(seed=1, handling=dict(distribution='uniform', minimum=1, maximum=1))
 
 
 @pytest.fixture(scope='module')
@@ -118,3 +121,54 @@ def test_cli_publishes_and_rejects(canonical, tmp_path):
     rejected(['simulate', '--instance', str(CELL), '--plan', str(bad_path), '--perturbations', str(nominal)], 'r5')
     # Residual mode still requires explicit --replan.
     rejected(['simulate', '--instance', str(CELL), '--perturbations', str(nominal)], 'r6')
+
+
+def test_unsafe_hold_is_detected_and_published_invalid(canonical):
+    instance, plan, _ = canonical
+    receipt = run_plan(instance, plan, UNSAFE)
+    assert receipt['status'] == 'SAFE_STOP_FAILED' and not receipt['executable'] and 'bundle' not in receipt
+    trace = receipt['actual_trace']
+    assert trace['status'] == 'SAFE_STOP_FAILED' and _starts_on_plan(trace, plan)
+    (stop,) = receipt['safe_stops']
+    late = 'action:["J3",null,"C_source"]'
+    assert stop['reason'].startswith('PLAN_DEVIATION') and late in stop['reason'] and stop['timestamp'] == 5
+    assert all(e['timestamp'] < stop['timestamp'] for e in trace['events'] if e['type'] == 'START')
+    # The engine rejected the drain at t=6; the diagnostic is kept in the PLAN_DEVIATION record.
+    violation = stop['engine_violation']
+    assert violation['code'] == 'LOCATION_CAPACITY' and violation['timestamp'] == 6 and 'LOCATION_CAPACITY' in stop['reason']
+    assert stop['drained'] is False and stop['drained_at'] == 5
+    # Checkpoint of the last accepted state: unfinished actions are still active, moves keep their segments.
+    checkpoint = receipt['checkpoint']
+    assert checkpoint['timestamp'] == 5 and late in checkpoint['state']['active']
+    moving = [a for a in checkpoint['state']['active'].values() if a['type'] in {'MOVE', 'EMPTY_MOVE'}]
+    assert moving and checkpoint['pending_segments']
+    assert {s['action_id'] for s in checkpoint['pending_segments']} == {'timeline/' + a['id'] for a in moving}
+    report = receipt['safe_stop_report']
+    assert report['valid'] is False and report == verify_hold(instance, checkpoint)
+    assert verify_checkpoint(instance, checkpoint)['valid'] is False and checkpoint['stopped'] is False
+    again = run_plan(instance, plan, UNSAFE)
+    for key in ('actual_trace', 'checkpoint', 'safe_stops', 'safe_stop_report', 'commands', 'observations'):
+        assert json.dumps(again[key], sort_keys=True) == json.dumps(receipt[key], sort_keys=True)
+
+
+def test_cli_publishes_unsafe_hold_with_exit_4(canonical, tmp_path):
+    instance, _, plan_path = canonical
+    unsafe = tmp_path / 'unsafe.json'; unsafe.write_text(json.dumps(UNSAFE))
+    outs = []
+    for name in ('u1', 'u2'):
+        out = tmp_path / name
+        assert main(['simulate', '--instance', str(CELL), '--plan', str(plan_path), '--perturbations', str(unsafe),
+                     '--out', str(out)]) == 4
+        outs.append(out)
+    out = outs[0]
+    assert (out / 'rejected_checkpoint.json').exists() and not (out / 'checkpoint.json').exists()
+    assert not (out / 'perturbation_bundle.json').exists()
+    for name in ('actual_trace.json', 'safe_stops.jsonl', 'commands.jsonl', 'observations.jsonl', 'replay_report.json'):
+        assert (out / name).exists(), name
+    assert json.loads((out / 'actual_trace.json').read_text())['status'] == 'SAFE_STOP_FAILED'
+    report = json.loads((out / 'replay_report.json').read_text())
+    assert report['valid'] is False
+    assert report == verify_hold(instance, json.loads((out / 'rejected_checkpoint.json').read_text()))
+    assert 'PLAN_DEVIATION' in (out / 'safe_stops.jsonl').read_text()
+    for name in ('actual_trace.json', 'safe_stops.jsonl', 'rejected_checkpoint.json', 'replay_report.json'):
+        assert (outs[0] / name).read_bytes() == (outs[1] / name).read_bytes(), name
