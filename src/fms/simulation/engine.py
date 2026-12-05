@@ -62,9 +62,25 @@ class Engine:
         if self.perturbations is None:return nominal
         from fms.simulation.perturbations import duration_delay
         return nominal+duration_delay(self.perturbations,a)
+    def windows(self):
+        """Realized seeded unavailability of the perturbed world; none nominally."""
+        if self.perturbations is None:return []
+        cached=getattr(self,'_windows',None)
+        if cached is None or cached[0] is not self.perturbations:
+            from fms.simulation.perturbations import realize_unavailability
+            cached=self._windows=(self.perturbations,realize_unavailability(self.perturbations))
+        return cached[1]
+    def check_available(self,a):
+        # Nonpreemptive: only a START inside [start,end) is refused; begun work continues.
+        from fms.simulation.perturbations import window_resource
+        t=self.state.timestamp
+        for w in self.windows():
+            if w['start']<=t<w['end'] and window_resource(w) in a.get('resources',[]):
+                self.fail('UNAVAILABLE',f"{w['kind']} {w['resource_id']} in [{w['start']},{w['end']})",a,w['resource_id'])
     def start(self,a):
         s=self.state;t=s.timestamp;k=a['type'];aid=a['id'];jid=a.get('job_id');vid=a.get('vehicle_id');v=s.vehicles.get(vid)
         if aid in s.active or aid in s.completed:self.fail('ACTION_ID','action executed twice',a)
+        self.check_available(a)
         if a['start']!=t or a['end']<t or a['end']>self.i.horizon:self.fail('TIME','invalid scheduled interval',a)
         if k not in {'MOVE','EMPTY_MOVE'} and a['end']==t:self.fail('DURATION','service must be positive',a)
         if k=='EMPTY_MOVE':

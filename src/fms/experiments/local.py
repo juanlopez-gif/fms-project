@@ -231,6 +231,10 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
             future|={w.end for m in instance.machines for w in m.calendar if w.end>t} if belief else set()
             if controller is not None:future|={o['received_at'] for o in controller.pending_observations if o['received_at']>t}
             future=sorted(future)
+            if controller is not None and controller.resume_world(t,future[0] if future else None):
+                # Resume on the world's observation, not on the hidden window end.
+                now=e.state.timestamp
+                return True if any(o['received_at']<=now for o in controller.pending_observations) else wait(now,belief)
             if not future or future[0]>instance.horizon:return False
             e.advance(future[0],[])
             return True
