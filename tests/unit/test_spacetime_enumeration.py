@@ -330,3 +330,40 @@ def test_service_yaw_uses_declared_orientation_tolerance(required_yaw,expected):
     assert plan.status=='OPTIMAL' and (plan.objective,plan.movement_objective)==expected
     from fms.simulation.spacetime_replay import verify_bundle
     assert verify_bundle(instance,plan)['report']['executable']
+
+
+def two_jobs(horizon,jobs=2):
+    # Built as in the P12-T10 oracle: J1 copies J0; AMR1 copies AMR0 at park0.
+    raw=tiny(horizon=horizon).model_dump()
+    for n in range(1,jobs):
+        job=copy.deepcopy(raw['jobs'][0]);job['id']=f'J{n}';job['operations'][0]['id']=f'J{n}_O0'
+        raw['jobs'].append(job)
+    vehicle=copy.deepcopy(raw['vehicles'][0]);vehicle['id']='AMR1';vehicle['initial_position']=[1.,3.]
+    vehicle['initial_location_ref']={'kind':'parking','id':'park0'};raw['vehicles'].append(vehicle)
+    return Instance.model_validate(raw)
+
+TWO_JOB_BUDGET=dict(max_seconds=900.,max_states=10**8,max_transitions=10**9)
+
+def test_two_jobs_share_machine_arms_and_vehicles_exhaustively():
+    # Reference CP (spatial-reference) value: OPTIMAL (20,12). Ignoring the
+    # shared machine/arm/buffer would allow a makespan below 20.
+    result=oracle(two_jobs(21),**TWO_JOB_BUDGET)
+    assert result['exhaustive'] and result['status']=='OPTIMAL'
+    assert (result['objective'],result['secondary_objective'])==(20,12)
+    assert result['best_machines']==['M0','M0']
+
+def test_two_jobs_short_horizon_is_exhaustive_infeasibility():
+    result=oracle(two_jobs(19),**TWO_JOB_BUDGET)
+    assert result['exhaustive'] and result['status']=='INFEASIBLE'
+    assert result['objective'] is None
+
+@pytest.mark.parametrize('limits',[{'max_seconds':0},{'max_states':2},{'max_transitions':2},{'max_states':5000}])
+def test_two_jobs_budget_exhaustion_is_unknown(limits):
+    result=oracle(two_jobs(21),**{**TWO_JOB_BUDGET,**limits})
+    assert result['status']=='UNKNOWN' and not result['exhaustive']
+    assert result['objective'] is None and result['secondary_objective'] is None
+
+def test_three_jobs_are_unsupported_not_infeasible():
+    result=oracle(two_jobs(21,jobs=3),**TWO_JOB_BUDGET)
+    assert result['status']=='UNSUPPORTED_FEATURE' and not result['exhaustive']
+    assert result['objective'] is None
