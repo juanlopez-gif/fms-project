@@ -108,31 +108,33 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
     # dict update avoids duplicate keyword defaults for fields selected below.
     def make(kind,jid,origin,dest,resources,duration,**kw):
         a=action(kind,jid,origin,dest,resources,duration);a.update(kw);return a
+    view=e.state
     def candidates(jid):
-        p=e.state.pieces[jid];j=e.jobs[jid];k=p['stage'];idx=p['index'];t=e.state.timestamp
+        # Controller mode enumerates on its observed belief, never on Engine state.
+        p=view.pieces[jid];j=e.jobs[jid];k=p['stage'];idx=p['index'];t=view.timestamp
         if k=='DONE' or t<p['ready']:return []
         mid=f'{jid}/mission/{idx}';at=p['location'];out=[]
         if k in {'C_source','C'}:
             if admission=='advance' and idx<len(j.operations):
                 targets=[e.ms[a.machine_id] for a in j.operations[idx].alternatives]
-                targets=[m for m in targets if len(e.state.buffers[m.in_buffer]['reservations'])+sum(b==m.in_buffer for b in advance_slots.values())<m_capacity[m.in_buffer]]
+                targets=[m for m in targets if len(view.buffers[m.in_buffer]['reservations'])+sum(b==m.in_buffer for b in advance_slots.values())<m_capacity[m.in_buffer]]
                 if not targets:
                     decisions.append(dict(kind='ADVANCE_ADMISSION_BLOCK',job_id=jid,timestamp=t));return []
                 intent_targets[jid]=sorted(targets,key=lambda m:m.id)[0].in_buffer
             m=e.ms[p['machine']] if k=='C' else None;dock=m.dock if m else instance.layout.source_dock_id
             options=[]
-            for vid,v in e.state.vehicles.items():
+            for vid,v in view.vehicles.items():
                 duration=e.duration(vid,'empty',v['location'],loc('dock',dock))
                 if v['cargo'] is None and v['mission'] is None and v['active'] is None and t>=v['ready'] and j.load_class in e.vs[vid].compatible_load_classes and duration is not None:options.append((duration,vid))
             for duration,vid in sorted(options):
-                v=e.state.vehicles[vid]
+                v=view.vehicles[vid]
                 if v['location']!=loc('dock',dock) or duration>0:out.append(make('EMPTY_MOVE',None,v['location'],loc('dock',dock),[('vehicle',vid)],duration,vehicle_id=vid));continue
                 points=[instance.layout.source,e.ds[dock].position] if m is None else [e.bs[m.out_buffer].position,e.ds[dock].position]
                 for rid,r in sorted(e.rs.items()):
                     if (r.serves_source if m is None else m.id in r.compatible_machines) and all(dist(r.position,x)<=r.reach+1e-9 for x in points):
                         out.append(make(k,jid,at,loc('vehicle',vid),[('vehicle',vid),('dock',dock),('arm',rid)],ticks(r.service_duration,e.unit),vehicle_id=vid,mission_id=mid,machine_id=m.id if m else None,operation_id=j.operations[idx-1].id if m else None))
         elif k=='MOVE':
-            vid=at['id'];v=e.state.vehicles[vid]
+            vid=at['id'];v=view.vehicles[vid]
             targets=[(None,instance.layout.sink_dock_id)] if idx==len(j.operations) else [(e.ms[x.machine_id],e.ms[x.machine_id].dock) for x in j.operations[idx].alternatives]
             for m,dock in sorted(targets,key=lambda pair:pair[1]):
                 if admission=='advance' and m is not None and advance_slots.get(jid)!=m.in_buffer:
@@ -141,7 +143,7 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
                 if duration is not None:out.append(make(k,jid,at,at,[('vehicle',vid)],duration,vehicle_id=vid,mission_id=mid,origin_dock_id=v['location']['id'],destination_dock_id=dock))
         else:
             if k=='D':
-                vid=at['id'];where=e.state.vehicles[vid]['location'];machines=[e.ms[x.machine_id] for x in j.operations[idx].alternatives if loc('dock',e.ms[x.machine_id].dock)==where]
+                vid=at['id'];where=view.vehicles[vid]['location'];machines=[e.ms[x.machine_id] for x in j.operations[idx].alternatives if loc('dock',e.ms[x.machine_id].dock)==where]
             elif k=='D_sink':vid=at['id'];machines=[None]
             else:vid=None;machines=[e.ms[p['machine']]]
             for m in machines:
@@ -220,11 +222,24 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
                 raise TimeoutError('resumed prefix and its pending completions exceed event budget')
             controller.finish_active()
         e.check_conservation({'id':'initial_state','job_id':'all'})
-        while not all(p['stage']=='DONE' for p in e.state.pieces.values()):
+        def observe():
+            # None: an own completion is not yet observed; only waiting can help.
+            nonlocal view
+            if controller is None:view=e.state;return view
+            controller.deliver();view=controller.belief();return view
+        def wait(t,belief):
+            future={p['ready'] for p in belief.pieces.values() if p['ready']>t}|{v['ready'] for v in belief.vehicles.values() if v['ready']>t} if belief else set()
+            future|={w.end for m in instance.machines for w in m.calendar if w.end>t} if belief else set()
+            if controller is not None:future|={o['received_at'] for o in controller.pending_observations if o['received_at']>t}
+            future=sorted(future)
+            if not future or future[0]>instance.horizon:return False
+            e.advance(future[0],[])
+            return True
+        while observe() is None or not all(p['stage']=='DONE' for p in view.pieces.values()):
             if controller is not None and controller.stopped:status='SAFE_STOP';break
             if time.monotonic()>=deadline:status='TIMEOUT';break
             progressed=False;blockers=[]
-            pending=sorted(e.state.pieces.items(),key=lambda item:(item[1]['ready'],item[0]))
+            pending=sorted(view.pieces.items(),key=lambda item:(item[1]['ready'],item[0])) if view is not None else []
             intents=[]
             for jid,p in pending:
                 for a in candidates(jid):
@@ -250,15 +265,16 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
             if controller is not None and controller.stopped:
                 status='SAFE_STOP'
                 break
-            t=e.state.timestamp
-            future=sorted({p['ready'] for p in e.state.pieces.values() if p['ready']>t}|{v['ready'] for v in e.state.vehicles.values() if v['ready']>t}|{w.end for m in instance.machines for w in m.calendar if w.end>t})
-            if future and future[0]<=instance.horizon:
-                e.advance(future[0],[]);continue
+            if wait(e.state.timestamp,view):continue
             status='TIMEOUT' if time.monotonic()>=deadline or any(r['status']=='BUDGET_EXHAUSTED' for r in routes.values()) else 'UNKNOWN';break
         if status=='COMPLETED':
-            for vid,v in list(e.state.vehicles.items()):
+            for vid in list(e.state.vehicles):
                 parking=e.vs[vid].terminal_parking_id
                 if parking and any(a.get('vehicle_id')==vid for a in e.intervals):
+                    # Terminal parking also waits to observe the last unload.
+                    while observe() is None:
+                        if not wait(e.state.timestamp,None):raise Violation('OBSERVATION','no observation can reveal the last completion before the horizon','parking',vid,e.state.timestamp)
+                    v=view.vehicles[vid]
                     from fms.validation.yaw import within_yaw_tolerance
                     dest = loc('parking', parking)
                     slot = next(p for p in instance.parking_slots if p.id == parking)
