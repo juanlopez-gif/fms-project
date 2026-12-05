@@ -77,6 +77,7 @@ P11: clon limpio del remoto, 1300 passed, CI PASS; merge `ce0beef`). Detalle en 
 ## Siguiente
 
 - Cerrar P12-GATE (verificación, documentación, integración y publicación por el controlador).
+- P13-T03a verificada PASS (despachador residual con controlador decide desde observaciones entregadas con latencia; commit `4dfb147`; pendiente de merge). Siguiente: P13-T03b (duraciones reveladas al completar).
 - P13-CI2 verificada PASS (workflow de avisos `.github/workflows/notify.yml`, copia byte a byte; commit `dd6fc15`; pendiente de merge). Después: P13-GATE.
 - P13-T02c verificada PASS (ejecución de un plan espacial por el controlador simulado; retención insegura publicada como SAFE_STOP_FAILED, salida 4; commit `4b6ad7f`; pendiente de merge). P13-T02b abortada por defecto de contrato (adoptada). Siguiente: P13-T03.
 - P13-T01 verificada PASS (`FMSState` validado y serializable desde snapshots del motor, `src/fms/simulation/fms_state.py`; pendiente de merge). Siguiente: P13-T02.
