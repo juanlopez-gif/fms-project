@@ -76,6 +76,7 @@ P11: clon limpio del remoto, 1300 passed, CI PASS; merge `ce0beef`). Detalle en 
 
 ## Siguiente
 
+- P13-T04v verificada PASS (BUGFIX, CRITICAL; `check_prefix_geometry` asigna a cada movimiento activo solo los segmentos pendientes de su vehículo y rechaza los huérfanos; commit `cd661af`; pendiente de merge). Siguiente: P13-T04b/c y P13-GATE según el plan de fase.
 - P13-T04a2 verificada PASS (FEATURE, HIGH; ventanas de indisponibilidad de máquina y AMR sembradas, no expropiativas y desconocidas para el despachador hasta que empiezan; commit `2ef816a`; pendiente de merge). Quedan P13-T04b/c y P13-GATE según el plan de fase.
 - Cerrar P12-GATE (verificación, documentación, integración y publicación por el controlador).
 - P13-CI3 verificada PASS (BUGFIX, MEDIUM; reparación de `main` en rojo: barrera determinista de test para la interrupción SIGINT tras el checkpoint en `test_interrupt_four_job_actual_and_nominal_then_resume`, más el test de regresión `test_interrupt_barrier_survives_slow_observer`; commit `e0430c5`; solo tests y documentación, `src/` intacto; pendiente de merge y de CI verde). Después: P13-GATE.
