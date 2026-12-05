@@ -63,13 +63,41 @@ de planificación. Dependencias de ejecución: pydantic, PyYAML, ortools, matplo
 
 - Las demos `instances/demo/cell.yaml` y `expanded.yaml` declaran `spatial-portfolio` (método de
   producción de D-02, estrategia `portfolio`); `alvik_bottleneck.yaml` declara `spatial-missions`.
-  La línea base serial `spatial-decomposed` sigue disponible con `--profile`.
+  La línea base serial `spatial-decomposed` sigue disponible con `--profile`. Clasificación
+  completa en «Clasificación de planificadores».
 - `simulate --replan` es un despachador voraz serial; la replanificación real es objetivo de P13.
 - `src/fms/orchestration/` y los subcomandos `fms status|orchestrate|acceptance` son **LEGACY-FROZEN**
   desde P11-T11d: se conservan sin cambios de comportamiento por compatibilidad
   (`docs/requirements.yaml`, `tests/orchestration/`), no se desarrollan, y el desarrollo se gobierna con
   `AGENTS.md` + Git (controlador verified-agent-loop). Su `--help` lo indica. El journal (P-08) es
   WONTFIX mientras sigan congelados (D-01 §3).
+
+## Clasificación de planificadores
+
+Clases de `AGENTS.md` §9; la elección del método de producción está registrada en
+`docs/decisions/D-02-metodo-produccion.md` (D-02). Identificadores = choices de `--profile`
+(`src/fms/cli.py:68`) más las estrategias de `--portfolio-strategy` (`cli.py:81`) y el despacho voraz.
+
+| Planificador | Clase | Nota |
+|---|---|---|
+| `spatial-reference` | REFERENCE | Referencia espacio-temporal (según D-02). |
+| `spatial-decomposed` | BASELINE | Línea base serial (según D-02). |
+| `spatial-portfolio` | PRODUCTION RESEARCH METHOD | Con `portfolio_strategy=portfolio` (D-02). |
+| `spatial-parallel` | ABLATION | Ablación según D-02. |
+| `spatial-missions` | ABLATION | Ablación según D-02; es el `default_solver_profile` de `alvik_bottleneck`. |
+| `processing` | ABLATION | Relajación CP-SAT sin ruteo espacial; §9 «ABLATION: el resto». |
+| `handling` | ABLATION | Relajación CP-SAT sin ruteo espacial; §9 «ABLATION: el resto». |
+| `fleet` | ABLATION | Relajación CP-SAT sin ruteo espacial; §9 «ABLATION: el resto». |
+| `arm_repair` | ABLATION | Estrategia alternativa de `--portfolio-strategy`. |
+| `missions_first` | ABLATION | Estrategia alternativa de `--portfolio-strategy`. |
+| Despacho voraz (`simulate --mode policy`) | BASELINE | Despachador voraz serial (`cli.py:298`). |
+
+- `auto` no es un planificador: resuelve a `default_solver_profile` de la instancia (`cli.py:312`):
+  `cell` y `expanded` → `spatial-portfolio`; `alvik_bottleneck` → `spatial-missions`.
+- `--portfolio-strategy` (`portfolio_strategy` en D-02) solo aplica a `spatial-portfolio`
+  (`cli.py:325`); su valor por defecto es `portfolio`.
+- Los umbrales de no regresión congelados de D-02 (cell ≤ 165, expanded ≤ 285) son guardrails, no
+  objetivos; fuente: `docs/decisions/D-02-metodo-produccion.json`.
 
 ## Dependencia del framework
 
