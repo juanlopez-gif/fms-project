@@ -20,6 +20,9 @@
   (modelado como perturbación en P13-T04, MACHINE_UNAVAILABLE).
 
 ## Aceptación
+Resultados verificados (informe de verificación, commit `57de84b`):
 - `check_revealed_durations.py`: ORACLE PASS (S y E).
-- `tests/integration/test_revealed_durations.py`: 4 tests, ver informe de implementación para la salida.
-- Suites de P13-T03a y plan: ver informe.
+- `tests/integration/test_revealed_durations.py` más `test_observation_basis`, `test_perturbations` y `test_plan_execution`: 217 passed.
+- Oráculos de P13-T03a y P13-T02c: ORACLE PASS.
+- Suite completa (`run_suite.sh`): 1469 passed, salida 0.
+- Equivalencia con la base `841a896` en 10 escenarios adversariales adicionales del Verificador: artefactos idénticos.
