@@ -196,7 +196,8 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
                 mode='loaded' if kind=='MOVE' else 'empty'
                 key=(a['start'],vid,mode,origin['kind'],origin['id'],destination['kind'],destination['id'])
                 found=routes[key]
-                segments=deepcopy(found['segments'])
+                # With a controller the recorded trajectory is the realized one.
+                segments=deepcopy(controller.realized_movement if controller is not None else found['segments'])
                 for segment in segments:
                     segment.update(action_id=a['id'] if kind=='MOVE' else 'timeline/'+a['id'],job_id=a['job_id'] if kind=='MOVE' else None)
                 paths.extend(segments);yaws[vid]=found['end_yaw']

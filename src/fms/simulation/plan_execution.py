@@ -67,7 +67,10 @@ class PlanExecution:
         return [a for a in self.active.values() if a['type'] in MOVES]
 
     def _movement(self, a):
-        return deepcopy(sorted(self.segments.get(_segment_key(a), []), key=lambda s: (s['start'], s['end'])))
+        """Realized segments: a seeded transport delay holds the vehicle at its origin first."""
+        from fms.simulation.perturbations import realize_movement
+        nominal = sorted(self.segments.get(_segment_key(a), []), key=lambda s: (s['start'], s['end']))
+        return realize_movement(self.c.config, a, nominal)
 
     def _observe(self):
         c = self.c

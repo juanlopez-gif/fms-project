@@ -76,6 +76,7 @@ P11: clon limpio del remoto, 1300 passed, CI PASS; merge `ce0beef`). Detalle en 
 
 ## Siguiente
 
+- P13-T04b2 verificada PASS (FEATURE, HIGH; perturbación sembrada `transport` (TRANSPORT_DELAY) aplicada por el mundo a MOVE/EMPTY_MOVE y revelada al llegar, con caso multivehículo de `--plan`; validador sin cambios; commit `3c6620b`; pendiente de merge). Quedan P13-T04c y P13-GATE según el plan de fase.
 - P13-T04v verificada PASS (BUGFIX, CRITICAL; `check_prefix_geometry` asigna a cada movimiento activo solo los segmentos pendientes de su vehículo y rechaza los huérfanos; commit `cd661af`; pendiente de merge). Siguiente: P13-T04b/c y P13-GATE según el plan de fase.
 - P13-T04a2 verificada PASS (FEATURE, HIGH; ventanas de indisponibilidad de máquina y AMR sembradas, no expropiativas y desconocidas para el despachador hasta que empiezan; commit `2ef816a`; pendiente de merge). Quedan P13-T04b/c y P13-GATE según el plan de fase.
 - Cerrar P12-GATE (verificación, documentación, integración y publicación por el controlador).

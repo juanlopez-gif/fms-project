@@ -30,6 +30,7 @@ class PerturbationConfig(StrictModel):
     seed: StrictInt = Field(default=0, ge=0)
     process: Delay = Field(default_factory=Delay)
     handling: Delay = Field(default_factory=Delay)
+    transport: Delay = Field(default_factory=Delay)
     observation: Delay = Field(default_factory=Delay)
     lost_ack: bool = False
     duplicate_submit: bool = False
@@ -42,6 +43,8 @@ class PerturbationConfig(StrictModel):
     def _omit_empty_windows(self, handler):
         # Configurations without windows keep their historical dump and hash.
         data=handler(self)
+        # Likewise a default (zero) transport delay is omitted.
+        if data.get('transport')==Delay().model_dump():data.pop('transport',None)
         for name in WINDOW_FIELDS:
             if not data.get(name):data.pop(name,None)
         return data
@@ -86,5 +89,23 @@ def window_resource(window):
 
 
 def duration_delay(config, action):
-    if action['type'] in {'MOVE','EMPTY_MOVE'}:return 0
+    if action['type'] in {'MOVE','EMPTY_MOVE'}:return draw(config,'transport',action['id'])
     return draw(config,'process' if action['type']=='PROCESS' else 'handling',action['id'])
+
+
+def realize_movement(config, action, segments):
+    """Realized segments of a movement: a stationary hold at its origin pose during
+    the seeded transport delay d, then the nominal route shifted by d ticks.
+
+    The hold has the movement's segment type and is linked like its first segment.
+    Without delay (or without segments) the nominal segments are returned unchanged.
+    """
+    from copy import deepcopy
+    from fms.routing.reservations import stationary
+    segments=deepcopy(list(segments or []))
+    d=duration_delay(config,action) if action['type'] in {'MOVE','EMPTY_MOVE'} else 0
+    if not d or not segments:return segments
+    first=min(segments,key=lambda s:(s['start'],s['end']))
+    hold=stationary(first['vehicle_id'],first['start_position'],first['start_yaw'],action['start'],action['start']+d,
+        loaded=first.get('loaded',False),action_id=first.get('action_id'),job_id=first.get('job_id'),kind=first['type'])
+    return [hold]+[dict(s,start=s['start']+d,end=s['end']+d) for s in segments]

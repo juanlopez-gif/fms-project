@@ -7,7 +7,7 @@ from copy import deepcopy, copy
 from fms.adapters import HardwareCommand, Observation, SimulatedHardware, SimulatedVision
 from fms.domain.observed_state import ControllerCheckpoint
 from fms.simulation.engine import Engine, Violation
-from fms.simulation.perturbations import PerturbationConfig, duration_delay, draw, window_resource
+from fms.simulation.perturbations import PerturbationConfig, duration_delay, draw, realize_movement, window_resource
 from fms.validation.spacetime import digest, plan_digest
 
 
@@ -36,6 +36,7 @@ class Controller:
         self.paths=[];self.timelines=[]
         self.positions={v.id:list(v.initial_position) for v in instance.vehicles}
         self.yaws={v.id:v.initial_yaw for v in instance.vehicles}
+        self.realized_movement=[]
         self.pending_segments=[];self.pending_observations=[];self.replans=[];self.safe_stops=[]
         self.checkpoints=[];self.retries=[];self.failure_used=False;self.stopped=False;self.final_bundle=None
         self.dispatch_counter = 0
@@ -138,6 +139,8 @@ class Controller:
         nominal.advance(a['start'],[a])
         if a['end']>a['start']:nominal.advance(a['end'],[])
         # World step: the realized duration is applied just before the physical start.
+        # A transport delay holds the vehicle at its origin pose, then the route runs shifted.
+        if movement is not None:movement=realize_movement(self.config,a,movement)
         a=self.prepare(a)
         trial=copy(e);trial.state=deepcopy(e.state);trial.intervals=[]
         trial.trace=e.trace.model_copy(update=dict(events=[],snapshots=[],diagnostics=[]))
@@ -164,6 +167,7 @@ class Controller:
             self._configured_repair(self.safe_stops[-1])
             raise Violation('ADAPTER_FAILURE','command rejected; physical state retained',a['id'],a.get('vehicle_id') or 'controller',e.state.timestamp)
         self.pending_segments=deepcopy(movement or [])
+        self.realized_movement=deepcopy(movement or [])
         e.advance(a['start'],[a]);self.hardware.start(command.order_id,now=a['start'])
         if a['end']==a['start']:
             # Instantaneous physical moves are already closed by Engine.advance.
