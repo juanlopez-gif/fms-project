@@ -1,8 +1,8 @@
 # P14 — CAMPAÑA CIENTÍFICA REPRODUCIBLE
 
 > Plan de fase. Empieza cuando `P13-GATE` está DONE. Las reglas de `AGENTS.md` y del protocolo del núcleo
-> mandan. Al cerrar `P14-GATE` el controlador **se detiene** (`stop_after_phase: P14`). P15 o un cambio de
-> objetivo requieren una nueva instrucción del usuario.
+> mandan. Al cerrar `P14-GATE` el controlador continúa con P15 (instrucción del usuario del 4-dic-2026); la
+> batería, el runner y la comprobación de comparabilidad de esta fase son la base de medida de P15–P20.
 >
 > **Decisiones técnicas delegadas en el Decisor** (mismas condiciones que en P12). Tareas SCIENTIFIC con
 > `protocol` (hipótesis, configuración congelada, semillas, presupuesto, métrica). Resultados NEGATIVE o
