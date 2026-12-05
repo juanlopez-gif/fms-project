@@ -1,8 +1,8 @@
-# FMS_PROJECT — REGLAS DEL PROYECTO (AGENTS.md, v4)
+# FMS_PROJECT — REGLAS DEL PROYECTO (AGENTS.md, v5)
 
 > Reglas específicas de `fms_project`. El protocolo genérico de los cuatro roles (contratos, Definition of
 > Ready, Definition of Done por tipo, riesgo, verificación, integración, métricas, salud de fase) está en el
-> núcleo fijado (verified-agent-loop 1.2.2): `~/fms_prompts/core/verified-agent-loop/docs/task-contracts.md` y `~/fms_prompts/core/verified-agent-loop/docs/verification.md`
+> núcleo fijado (verified-agent-loop 1.4.1): `~/fms_prompts/core/verified-agent-loop/docs/task-contracts.md` y `~/fms_prompts/core/verified-agent-loop/docs/verification.md`
 > (arquitectura: `~/fms_prompts/core/verified-agent-loop/docs/architecture.md`). Si algo de aquí lo
 > contradijera, se señala y se detiene; las reglas de este fichero solo pueden **añadir** restricciones.
 > Hechos de partida: `docs/audit/AUDIT_FMS_PROJECT_2026-12-02.md`.
@@ -20,11 +20,18 @@ una métrica que muestre un problema, un caso reproducible o autorización expl�
 | P12 Planificador canónico | `docs/phases/P12_SCHEDULER_CANONICO.md` | `P12-GATE` |
 | P13 Ejecución simulada y replanificación | `docs/phases/P13_REPLANIFICACION.md` | `P13-GATE` |
 | P14 Campaña científica | `docs/phases/P14_CAMPANA_CIENTIFICA.md` | `P14-GATE` |
+| P15 Motor: mejores planes y mejores cotas | `docs/phases/P15_MOTOR_Y_COTAS.md` | `P15-GATE` |
+| P16 Editor de célula y comparación de layouts | `docs/phases/P16_EDITOR_COMPARACION.md` | `P16-GATE` |
+| P17 Políticas de operación | `docs/phases/P17_POLITICAS_OPERACION.md` | `P17-GATE` |
+| P18 Cintas transportadoras (un enlace) | `docs/phases/P18_CONVEYORS.md` | `P18-GATE` |
+| P19 Diseño automático bajo presupuesto | `docs/phases/P19_DISENO_AUTOMATICO.md` | `P19-GATE` |
+| P20 Fechas de entrega y prioridades | `docs/phases/P20_FECHAS_Y_PRIORIDADES.md` | `P20-GATE` |
 
 - **La fase activa la determina el controlador**: es la primera cuya tarea de cierre no está DONE. Nadie la
   "declara"; una fase se cierra cuando su `PXX-GATE` pasa verificación, documentación, integración y
   publicación. El controlador **continúa entre fases** cuando pasan sus puertas y **se detiene al cerrar
-  P14**. P15 o un cambio de objetivo requieren una nueva instrucción del usuario.
+  P20** (P15–P20: instrucción del usuario del 4-dic-2026). P21 o un cambio de objetivo requieren una nueva
+  instrucción del usuario.
 - Ejecución: `~/fms_prompts/start_fms.sh run` desde una terminal normal (no se inicia sola al abrir VS Code,
   instalar, iniciar sesión ni reiniciar). Cada rol es una sesión nueva e independiente de **Claude Code**
   (`claude -p`) con el login de la **suscripción**, acreditado antes de cada sesión con `claude auth status`
@@ -33,7 +40,7 @@ una métrica que muestre un problema, un caso reproducible o autorización expl�
   tareas `hard`/`critical`); Verificador `opus` (`fable` en `critical` y riesgo CRITICAL); Documentador
   `sonnet`; si `fable` no está disponible, `opus`.
 - Buzón (sin terminal): `~/fms_agent_runs/control/` — ver `BUZON.md`.
-- **Decisiones técnicas de P12–P14 delegadas en el Decisor.** Hay tiempo y recursos: prioriza corrección,
+- **Decisiones técnicas de P12–P20 delegadas en el Decisor.** Hay tiempo y recursos: prioriza corrección,
   calidad, evidencia y reproducibilidad. Puede diseñar comparaciones amplias, con presupuestos
   experimentales comunes y registrados, criterios congelados y controles de progreso. Reintentos sin
   avance terminan en diagnóstico y rediseño, no en más intentos.
@@ -60,9 +67,19 @@ simulación.
 | "Óptimo" en demos | Solo hay `OPTIMAL` en relajaciones e instancias diminutas. En demos: `FEASIBLE`. |
 | "Aceptado por P10" para el código actual | P10 aceptó `ff8f5dd`; lo desplegado es `c56bc8b`. |
 | "Supervisor que orquesta" | `orchestration/` es una librería de puertas y recibos; nada despacha tareas. |
+| "Cinta real" / "conveyor instalado" | Desde P18 la cinta es un recurso **simulado** con reglas declaradas. |
+| "Coste" / "inversión rentable" | Desde P19 los costes son unidades abstractas que declara el usuario; no hay precios ni rentabilidad. |
+| "Mejora demostrada" | Solo con el veredicto `PROVEN_BETTER` de P16 (mismo pedido y modelo, cota con nombre). En otro caso: "mejor plan conocido". |
+| "El editor controla la célula" | Desde P16 el editor es una herramienta local de análisis: lee una instancia y lanza cálculos por lotes. |
 
 **Fuera de alcance:** ROS 2, PLC, MQTT, OPC UA, Modbus, serie, sockets, REST, robots/AMR/CNC/cámaras/
 sensores reales, control físico, edge, despliegue industrial. El NAS es solo infraestructura de respaldo.
+
+**Excepción única (instrucción del usuario del 4-dic-2026): el editor local de P16.** Un servidor de la
+biblioteca estándar que el usuario lanza a mano (`fms editor`), que escucha **solo en `127.0.0.1`**, exige
+un token de sesión, escribe únicamente en su directorio de salida y termina al cerrarlo. No es un servicio
+residente, no se conecta a nada, no tiene usuarios ni base de datos, y todo lo que hace se reproduce desde
+la CLI. Cualquier otra interfaz de red sigue fuera de alcance.
 
 **Rutas permitidas:** `~/fms_project*`, `~/fms_canonical`, `~/fms_salvage_*`, `~/fms_archive`,
 `~/fms_agent_runs`, `~/fms_venv`, `~/fms_prompts` (solo lectura), temporales propios, y en el NAS
@@ -104,9 +121,10 @@ worktrees temporales (sin `state/`) con `~/fms_venv`.
 
 Los cuatro roles y el contrato JSON son los del núcleo. Añadidos FMS:
 - Tipos habituales: P11 → OPERATIONS/CLEANUP/DOCUMENTATION; P12 → PERFORMANCE/FEATURE/REFACTOR;
-  P13 → FEATURE/SCIENTIFIC; P14 → SCIENTIFIC.
+  P13 → FEATURE/SCIENTIFIC; P14 → SCIENTIFIC; P15 → SCIENTIFIC/PERFORMANCE/FEATURE/REFACTOR;
+  P16–P20 → FEATURE/SCIENTIFIC (más un ADR en `docs/decisions/` al empezar cada fase).
 - Riesgo **CRITICAL** obligatorio para: validadores, invariantes, oráculos, cotas inferiores, optimalidad,
-  cambios del esquema científico, Git destructivo, cierres de fase y borrados irreversibles.
+  veredictos de comparación y certificados de diseño, cambios del esquema científico, Git destructivo, cierres de fase y borrados irreversibles.
 - Riesgo **HIGH** para: scheduler, routing, simulación, persistencia, resultados experimentales,
   reproducibilidad.
 - `affected_invariants` se refiere a `INVARIANTS.md` (INV-001…INV-012).
@@ -166,14 +184,17 @@ riesgo CRITICAL. Caso abierto: `tests/unit/test_spacetime_enumeration.py`, commi
 | PRODUCTION RESEARCH METHOD | se elige en P12 (D-02) |
 | ABLATION | el resto |
 
+Desde P15 el usuario indica presupuesto de tiempo y objetivo (plan, cota o ambos) y el motor elige las
+etapas con una tabla versionada; la clase de cada etapa y la que ganó quedan en la salida.
+
 ## 10. ARTEFACTOS Y DOCUMENTOS
 
 En el repo: `src/ tests/ docs/ instances/ tools/ experiments/ results/` (results < 50 MB). Ignorados:
 `artifacts/ state/ .venv*/ build/ *.egg-info/ pytest_tmp/ __pycache__/`. Evidencia histórica:
 `~/fms_archive/` y su copia verificada en el NAS. Un único entorno: `~/fms_venv`.
-Documentos: `AGENTS.md`, `INVARIANTS.md`, `README.md`, `ARCHITECTURE.md` (actual), `ROADMAP.md` (P11–P14),
+Documentos: `AGENTS.md`, `INVARIANTS.md`, `README.md`, `ARCHITECTURE.md` (actual), `ROADMAP.md` (P11–P20),
 `CHANGELOG.md` (solo lo integrado), `STATE.md` (corto), `EXPERIMENTS.md`, `docs/BACKLOG.md`,
-`docs/tasks/`, `docs/phase_reports/`, `docs/audit/`, `docs/decisions/`.
+`docs/tasks/`, `docs/phase_reports/`, `docs/audit/`, `docs/decisions/`, `docs/demos/` (desde P15).
 
 ## 11. OPERACIONES IRREVERSIBLES (delegadas, con precondiciones comprobadas por comando)
 
@@ -205,3 +226,30 @@ un resultado científico salga positivo; crear arquitectura sin decisión; abrir
 tarea; variantes en serie de una corrección; worktrees o venvs por tarea; duplicar artefactos; versionar
 datos grandes; refactor masivo sin tarea propia; mezclar corrección con benchmark, limpieza con algoritmo
 o documentación con funcionalidad; introducir hardware; ampliar el alcance en silencio; usar Codex.
+
+## 13. REGLAS COMUNES DE P15–P20
+
+1. **Medir contra lo congelado.** Cada fase compara con la batería, las semillas y los presupuestos de P14
+   (o con los que congele en su primera tarea de medición). Se fijan antes de medir y no se tocan después.
+2. **Hipótesis y puerta son cosas distintas.** La puerta es de ingeniería. Las hipótesis se publican con el
+   resultado que salga (POSITIVE, NEGATIVE o INCONCLUSIVE) y no bloquean el cierre. Prohibido abrir tareas
+   para que una hipótesis se cumpla.
+3. **Coste de cómputo declarado.** La máquina tiene 8 núcleos y 13 GB. Toda tarea de medición declara antes
+   de ejecutar: número de ejecuciones, presupuesto por ejecución, procesos simultáneos, memoria esperada y
+   duración total. Las campañas son reanudables y se lanzan por tramos que caben en una sesión.
+4. **Lo que se afirma.** "Demostrado" solo con una cota con nombre, certificado verificable y el mismo
+   pedido y modelo en ambos lados. Un certificado dice siempre qué cubre (conjunto finito, resolución,
+   escenarios, presupuesto). Lo demás es "mejor conocido" o "mejor encontrado".
+5. **Entregable visible por fase.** Cada puerta exige `docs/demos/PXX_DEMO.md`: los comandos que regeneran
+   la demo desde un clon limpio, qué mirar y qué resultado salió. Los artefactos generados van a
+   `artifacts/` (ignorado), no al repositorio.
+6. **Material de entrada no verificado.** Lo que haya en `~/fms_agent_runs/inbox/` (instancias, parches o
+   resultados producidos fuera de este proceso) es solo lectura y solo referencia: nada entra en `main` sin
+   su tarea, sus tests y su verificación, y ninguna de sus cifras se cita como resultado.
+7. **Compatibilidad hacia atrás.** Los campos nuevos del esquema son opcionales. Una instancia que no los
+   usa sigue siendo válida y da el mismo `plan_hash` que antes del cambio; hay test de regresión que lo
+   comprueba.
+8. **El validador va primero.** Cuando una fase añade un recurso o un objetivo (cinta, fechas), el
+   validador independiente y el oráculo por enumeración se integran antes que el modelo que produce planes.
+9. **Dependencias.** Una dependencia nueva o código compilado propio necesitan tarea propia; el código
+   compilado, además, pregunta al usuario.

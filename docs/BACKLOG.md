@@ -2,6 +2,8 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P13-T00 (DOCUMENTATION, HIGH): verificada PASS (ciclo 1, commit verificado 0ae20b9; AC1–AC5 PASS, suite completa en verde, 0 hallazgos nuevos). Resultado científico: NOT_APPLICABLE.
+
 Estado P11-S2: verificada PASS (ciclo 1, commit 88d2a41; 7/7 comprobaciones). Los 68 hallazgos semilla permanecen DISCOVERED (P-08 WONTFIX; P-24, P-29 y AI-01..AI-31 corregidos en la candidata 851f0d1, no integrada); P11-S1b-NF1 DECIDED hasta su ejecución en S3. P11-S2-NF1/NF2 confirmados como plausibles por el verificador.
 
 Estado P11-T11e (OPERATIONS, MEDIUM): verificada PASS (ciclo 2, commit verificado 39153669 = main; AC1–AC8 exit 0, suite 1155 passed en clon temporal sin state/). `~/fms_venv` creado con Python 3.12.3, pip 24.0, los 27 pines de `requirements.lock` (sin hashes: `--require-hashes` no aplicable) y fms-research instalado no editable desde 39153669 (registrado en `~/fms_venv/FMS_INSTALLED_COMMIT`). Cero ficheros del repo cambiados. Resultado científico: NOT_APPLICABLE.
