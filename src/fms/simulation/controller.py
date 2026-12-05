@@ -7,7 +7,7 @@ from copy import deepcopy, copy
 from fms.adapters import HardwareCommand, Observation, SimulatedHardware, SimulatedVision
 from fms.domain.observed_state import ControllerCheckpoint
 from fms.simulation.engine import Engine, Violation
-from fms.simulation.perturbations import PerturbationConfig, duration_delay, draw
+from fms.simulation.perturbations import PerturbationConfig, duration_delay, draw, window_resource
 from fms.validation.spacetime import digest, plan_digest
 
 
@@ -28,6 +28,10 @@ class Controller:
     def __init__(self,instance,config=None,*,code_snapshot='unversioned'):
         self.instance=instance;self.config=PerturbationConfig.model_validate({} if config is None else config)
         self.engine=Engine(instance,mode='policy',spatial=True,code_snapshot=code_snapshot,perturbations=self.config)
+        known=dict(machine={m.id for m in instance.machines},vehicle={v.id for v in instance.vehicles})
+        for w in self.engine.windows():
+            ref=window_resource(w)
+            if ref['id'] not in known[ref['kind']]:raise ValueError(f"{w['kind']}: unknown {ref['kind']} {ref['id']}")
         self.hardware=SimulatedHardware();self.vision=SimulatedVision()
         self.paths=[];self.timelines=[]
         self.positions={v.id:list(v.initial_position) for v in instance.vehicles}
@@ -52,6 +56,15 @@ class Controller:
         state=dict(physical=self.engine.state.export(),poses=self.poses())
         self.pending_observations.append(Observation(observation_id=oid,captured_at=t,
             received_at=t+draw(self.config,'observation',oid),state=state).model_dump(mode='json'))
+    def resume_world(self,t,before=None):
+        """World step while the dispatcher waits: a resource returns at the end of
+        its active window and the world captures an observation there. The
+        dispatcher never reads the windows; it only receives that observation.
+        Returns True once something is deliverable now, False if nothing to do."""
+        ends=[w['end'] for w in self.engine.windows() if w['start']<=t<w['end'] and w['end']<=self.instance.horizon and (before is None or w['end']<before)]
+        if not ends:return False
+        self.engine.advance(min(ends),[]);self.capture()
+        return True
     def deliver(self):
         now=self.engine.state.timestamp
         ready=sorted([o for o in self.pending_observations if o['received_at']<=now],key=lambda o:(o['received_at'],o['observation_id']))
