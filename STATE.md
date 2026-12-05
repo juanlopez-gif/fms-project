@@ -77,6 +77,7 @@ P11: clon limpio del remoto, 1300 passed, CI PASS; merge `ce0beef`). Detalle en 
 ## Siguiente
 
 - Cerrar P12-GATE (verificación, documentación, integración y publicación por el controlador).
+- P13-CI3 verificada PASS (BUGFIX, MEDIUM; reparación de `main` en rojo: barrera determinista de test para la interrupción SIGINT tras el checkpoint en `test_interrupt_four_job_actual_and_nominal_then_resume`, más el test de regresión `test_interrupt_barrier_survives_slow_observer`; commit `e0430c5`; solo tests y documentación, `src/` intacto; pendiente de merge y de CI verde). Después: P13-GATE.
 - P13-T03b verificada PASS (duraciones reveladas al completar: el despachador residual decide con duraciones nominales y el paso del mundo realiza la duración; commit `57de84b`; pendiente de merge). Después: P13-T04 (perturbaciones de disponibilidad) y P13-GATE según el plan de fase.
 - P13-T03a verificada PASS (despachador residual con controlador decide desde observaciones entregadas con latencia; commit `4dfb147`; pendiente de merge). Siguiente: P13-T03b (duraciones reveladas al completar).
 - P13-CI2 verificada PASS (workflow de avisos `.github/workflows/notify.yml`, copia byte a byte; commit `dd6fc15`; pendiente de merge). Después: P13-GATE.
