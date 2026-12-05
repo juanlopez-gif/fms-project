@@ -178,8 +178,31 @@ class Controller:
         if self.on_checkpoint is not None:
             self.on_checkpoint(checkpoint)
         self._settle_command(a)
+        # End capture: after the completions of this tick, before new orders.
+        self.capture()
         self.pending_segments=[]
         self.deliver()
+    def belief(self):
+        """Observed state used to decide, or None while an own completion is unobserved.
+
+        Latest delivered observation plus what the controller knows without
+        observing: its own orders and the immediate effect of its zero-duration
+        actions. A positive action is known finished only once an observation
+        captured at or after its end has been delivered.
+        """
+        from fms.simulation.state import State
+        e=self.engine;observed=self.vision.latest()
+        base=deepcopy(observed.state['physical'] if observed else e.trace.initial_state)
+        started={ack['order_id'] for ack in self.hardware.history() if ack['status']=='started'}
+        view=copy(e);view.state=State(**base);view.intervals=[]
+        view.trace=e.trace.model_copy(update=dict(events=[],snapshots=[],diagnostics=[]))
+        for command in self.hardware.commands():
+            a=command['payload']
+            if command['order_id'] not in started or a['id'] in base['completed']:continue
+            if a['end']>a['start']:return None
+            view.state.timestamp=a['start'];view.start(a);view.complete(a)
+        view.state.timestamp=e.state.timestamp
+        return view.state
     def _configured_repair(self,record):
         if self.config.recover:
             self.stopped=False
@@ -212,6 +235,7 @@ class Controller:
         for a in sorted(list(e.state.active.values()),key=lambda a:a['end']):
             old=deepcopy(e.state)
             self._settle_command(a)
+            self.capture();self.deliver()
             vid=a.get('vehicle_id')
             if vid:
                 if a['type'] in {'MOVE','EMPTY_MOVE'}:

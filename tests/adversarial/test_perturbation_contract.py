@@ -60,7 +60,8 @@ def _active_checkpoint(result, kind):
 def test_perturbed_execution_preserves_real_delays_and_command_identity(execution):
     from fms.validation.perturbations import verify_execution
     instance, result = execution
-    assert result['objective'] == 20
+    # P13-T03a: decisions wait for delivered observations (latency 0..2), 20 -> 26.
+    assert result['objective'] == 26
     assert verify_execution(instance, result['bundle'])['valid']
     starts = [e['action']['id'] for e in result['actual_trace']['events'] if e['type'] == 'START']
     assert len(starts) == len(set(starts))
