@@ -5,6 +5,13 @@ integrado no aparece aquí. Detalle de cada tarea: `docs/BACKLOG.md` y `git log 
 
 ## P12 — Planificador canónico
 
+- **P12-T10** — (pendiente de integración, commit verificado `fc506e6`): `enumerate_joint` (oráculo exhaustivo conjunto
+  producción+movimiento) admite 1–2 trabajos de una operación y 1–2 vehículos de capacidad unitaria (antes solo 1
+  trabajo); devuelve el óptimo lexicográfico solo tras exploración exhaustiva, INFEASIBLE solo exhaustivo, UNKNOWN
+  (no exhaustivo, sin objetivo) al agotar cualquier presupuesto y UNSUPPORTED_FEATURE para >2 trabajos, >1 operación
+  por trabajo o >2 vehículos. Con 1 trabajo, resultados idénticos a main (11/11 variantes). Oráculo RESULT PASS
+  (24/24): base (20,12), short INFEASIBLE, dur (21,12), calendar (23,12), release (20,12), todos iguales al CP de
+  referencia en vivo; suite 1408 passed; 3 ficheros, 190 LOC netas; informe `docs/tasks/P12-T10_oraculo_ampliado.md`.
 - **P12-T09** — (pendiente de integración, commit verificado `c26c690`): `test_required_demo_pipeline` reescrito como test
   de aceptación de las demos con el método de D-02 (parametrizado cell/expanded; `fms solve` sin `--profile` dos
   veces): método `operational_portfolio_search`, ejecutable y traza COMPLETED, `verify` 0, makespan ≤ umbral de D-02
