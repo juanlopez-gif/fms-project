@@ -3,6 +3,14 @@
 Solo lo integrado en `main` (un merge `--no-ff` por tarea, hecho por el controlador). El trabajo no
 integrado no aparece aquí. Detalle de cada tarea: `docs/BACKLOG.md` y `git log --first-parent main`.
 
+## P13 — Ejecución simulada y replanificación
+
+- **P13-T00** — (verificada PASS en el ciclo 1, commit verificado `0ae20b9`; pendiente de merge): incorpora `AGENTS.md`
+  v5 y los planes `docs/phases/P14..P20` (siete ficheros, copia byte a byte de `~/fms_prompts/fms/`, comprobada con `cmp`),
+  y añade a `ROADMAP.md` las filas P15–P20 (con sus puertas `PXX-GATE`); la frase final pasa a «Al cerrar `P20-GATE` el
+  controlador se detiene. P21 …». Solo documentación (9 ficheros, +600/−11); `INVARIANTS.md`, código y planes P11–P13
+  intactos; 7/7 `mechanical_checks` con el código esperado y suite completa en verde. Resultado científico: NOT_APPLICABLE.
+
 ## P12 — Planificador canónico
 
 - **P12-GATE** — (verificada PASS en el ciclo 1, commit verificado `d9c656d`; pendiente de merge): cierre de P12. Clon limpio

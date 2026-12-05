@@ -77,7 +77,8 @@ P11: clon limpio del remoto, 1300 passed, CI PASS; merge `ce0beef`). Detalle en 
 ## Siguiente
 
 - Cerrar P12-GATE (verificación, documentación, integración y publicación por el controlador).
-- Después: P13 (`docs/phases/P13_REPLANIFICACION.md`).
+- P13-T00 verificada PASS (AGENTS.md v5, planes P14–P20 y filas P15–P20 de ROADMAP; pendiente de merge). Después: resto de P13
+  (`docs/phases/P13_REPLANIFICACION.md`); el plan de fases llega ahora hasta P20 (`ROADMAP.md`).
 
 Hallazgos abiertos: `docs/BACKLOG.md`. Plan de fases: `ROADMAP.md`. Cambios integrados: `CHANGELOG.md`.
 
