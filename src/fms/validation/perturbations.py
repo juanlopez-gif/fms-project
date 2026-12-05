@@ -286,11 +286,15 @@ def check_prefix_geometry(instance,cp):
     active=cp['state']['active'];segments=deepcopy(cp['paths'])
     for a in actions:
         if a['type']=='EMPTY_MOVE':a['id']='timeline/'+a['id']
+    # Each pending segment belongs to the active movement of its own vehicle; orphans are rejected.
+    moving={a['vehicle_id'] for a in active.values() if a.get('vehicle_id') and a['type'] in {'MOVE','EMPTY_MOVE'}}
+    if any(s.get('vehicle_id') not in moving for s in cp['pending_segments']):raise ValueError('pending segment without an active movement of its vehicle')
     for a in active.values():
         vid=a.get('vehicle_id')
         if not vid:continue
         if a['type'] in {'MOVE','EMPTY_MOVE'}:
             for segment in cp['pending_segments']:
+                if segment['vehicle_id']!=vid:continue
                 segment=deepcopy(segment)
                 segment.update(action_id=a['id'] if a['type']=='MOVE' else 'timeline/'+a['id'],job_id=a.get('job_id') if a['type']=='MOVE' else None)
                 segments.append(segment)
