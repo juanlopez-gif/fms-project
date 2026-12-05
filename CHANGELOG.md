@@ -5,6 +5,12 @@ integrado no aparece aquí. Detalle de cada tarea: `docs/BACKLOG.md` y `git log 
 
 ## P13 — Ejecución simulada y replanificación
 
+- **P13-T01** — (verificada PASS en el ciclo 1, commit verificado `0552c86`; pendiente de merge): nuevo módulo
+  `src/fms/simulation/fms_state.py` con `FMSState` (pydantic v2 sobre `StrictModel`): estado dinámico explícito con tiempo,
+  trabajos, operaciones, acciones en curso, máquinas, brazos, AMR, buffers, docks y transportes; `from_engine_snapshot`
+  (sin mutar el snapshot), `to_json` canónico y `from_json` con la misma validación de coherencia en `model_validator`.
+  Motor, replay, controlador y CLI intactos. 3 ficheros (+562/−0), 0 dependencias; oráculo externo PASS, 41 tests nuevos,
+  suite completa 1449 passed. Resultado científico: NOT_APPLICABLE.
 - **P13-T00** — (verificada PASS en el ciclo 1, commit verificado `0ae20b9`; pendiente de merge): incorpora `AGENTS.md`
   v5 y los planes `docs/phases/P14..P20` (siete ficheros, copia byte a byte de `~/fms_prompts/fms/`, comprobada con `cmp`),
   y añade a `ROADMAP.md` las filas P15–P20 (con sus puertas `PXX-GATE`); la frase final pasa a «Al cerrar `P20-GATE` el
