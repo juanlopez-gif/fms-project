@@ -69,13 +69,32 @@ Todos coinciden con los valores congelados del CP de referencia.
 ## Salida completa del oráculo
 
 ```
-PASS C1[base] oráculo exhaustivo y = valor congelado :: {'status': 'OPTIMAL', 'exhaustive': True, 'objective': 20, 'secondary': 12, 'states': 1262612, 'seconds': 19.8}
+PASS C1[base] oráculo exhaustivo y = valor congelado :: {'status': 'OPTIMAL', 'exhaustive': True, 'objective': 20, 'secondary': 12, 'states': 1262612, 'seconds': 19.4}
 PASS C2[base] oráculo == CP de referencia en vivo :: {'cp': ('OPTIMAL', 20, 12)}
-PASS C3[base] cada caso ≤ 900 s :: 19.8
-PASS C1[short] oráculo exhaustivo y = valor congelado :: {'status': 'INFEASIBLE', 'exhaustive': True, 'objective': None, 'secondary': None, 'states': 839981, 'seconds': 13.4}
+PASS C3[base] cada caso ≤ 900 s :: 19.4
+PASS C1[short] {'status': 'INFEASIBLE', 'exhaustive': True, 'objective': None, 'secondary': None, 'states': 839981, 'seconds': 13.3}
 PASS C2[short] oráculo == CP de referencia en vivo :: {'cp': ('INFEASIBLE', None, None)}
-PASS C3[short] cada caso ≤ 900 s :: 13.4
-(ejecución incompleta al cerrar el informe del implementador: faltan dur, calendar, release, C4–C8; la ejecución completa queda para el verificador)
+PASS C3[short] cada caso ≤ 900 s :: 13.3
+PASS C1[dur] {'status': 'OPTIMAL', 'exhaustive': True, 'objective': 21, 'secondary': 12, 'states': 4464562, 'seconds': 65.1}
+PASS C2[dur] oráculo == CP de referencia en vivo :: {'cp': ('OPTIMAL', 21, 12)}
+PASS C3[dur] cada caso ≤ 900 s :: 65.1
+PASS C1[calendar] {'status': 'OPTIMAL', 'exhaustive': True, 'objective': 23, 'secondary': 12, 'states': 2492854, 'seconds': 47.3}
+PASS C2[calendar] oráculo == CP de referencia en vivo :: {'cp': ('OPTIMAL', 23, 12)}
+PASS C3[calendar] cada caso ≤ 900 s :: 47.3
+PASS C1[release] {'status': 'OPTIMAL', 'exhaustive': True, 'objective': 20, 'secondary': 12, 'states': 3429258, 'seconds': 77.8}
+PASS C2[release] oráculo == CP de referencia en vivo :: {'cp': ('OPTIMAL', 20, 12)}
+PASS C3[release] cada caso ≤ 900 s :: 77.8
+PASS C4 1 trabajo/1 vehículo sigue (12,4) OPTIMAL :: OPTIMAL
+PASS C4 1 trabajo/2 vehículos sigue (12,4) OPTIMAL :: ('OPTIMAL', 12)
+PASS C5 presupuesto {'max_seconds': 0} -> UNKNOWN no exhaustivo :: UNKNOWN
+PASS C5 presupuesto {'max_states': 2} -> UNKNOWN no exhaustivo :: UNKNOWN
+PASS C5 presupuesto {'max_transitions': 2} -> UNKNOWN no exhaustivo :: UNKNOWN
+PASS C6 3 trabajos -> UNSUPPORTED_FEATURE :: UNSUPPORTED_FEATURE
+PASS C6 2 operaciones en un trabajo -> UNSUPPORTED_FEATURE :: UNSUPPORTED_FEATURE
+PASS C7 independencia de imports :: ['fms.validation.yaw', 'fractions', 'itertools', 'math', 'time']
+PASS C8 scope declara 2 trabajos
+RESULT PASS
+(salida completa de la ejecución del verificador, informe verify_c1.md; 24/24 comprobaciones, exit 0. Completada por el documentador: el informe del implementador solo incluía las 6 primeras líneas.)
 ```
 
 ## Tests
