@@ -1,0 +1,37 @@
+# Avisos del bucle de agentes al propietario del repositorio.
+# El controlador lo lanza con `gh workflow run notify.yml -f message=...` (notify_cmd). El comentario lo
+# escribe github-actions[bot] con una mención, así que GitHub avisa por correo y en la app móvil.
+name: notify
+on:
+  workflow_dispatch:
+    inputs:
+      message:
+        description: Texto del aviso
+        required: true
+        type: string
+permissions:
+  issues: write
+concurrency:
+  group: notify
+  cancel-in-progress: false
+jobs:
+  comment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      MESSAGE: ${{ inputs.message }}
+      TITLE: Avisos del bucle de agentes
+    steps:
+      - name: Comentar en la incidencia de avisos
+        run: |
+          n=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title \
+              --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+          if [ -z "$n" ]; then
+            url=$(gh issue create --title "$TITLE" \
+                  --body "Aquí comenta el bucle cuando cierra una fase, pregunta algo, se detiene o se cae. No cerrar.")
+            n=${url##*/}
+          fi
+          printf '@%s %s\n' "$OWNER" "$MESSAGE" | gh issue comment "$n" --body-file -

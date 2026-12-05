@@ -5,6 +5,7 @@ integrado no aparece aquí. Detalle de cada tarea: `docs/BACKLOG.md` y `git log 
 
 ## P13 — Ejecución simulada y replanificación
 
+- **P13-CI2** — (verificada PASS en el ciclo 1, commit verificado `dd6fc15`; pendiente de merge): añade `.github/workflows/notify.yml`, copia byte a byte de la fuente de la bandeja (sha256 `9196192144008d1d5d485e23e19b5529c2b7dda4413615ceb98eabfa80fe99a2`) para los avisos por GitHub; no se ejecutó el workflow. 1 fichero (+37/−0), sin código ni tests, 0 dependencias; 4/4 `mechanical_checks` y suite completa en verde. Nota: usa `runs-on: ubuntu-latest` (P13-CI2-NF1). Resultado científico: NOT_APPLICABLE.
 - **P13-T02c** — (verificada PASS en el ciclo 1, commit verificado `4b6ad7f`; pendiente de merge): `fms simulate --instance I --plan P --perturbations C --out O`
   ejecuta un plan FLEET_SPATIAL con el controlador simulado (continúa la rama de P13-T02b, abortada por defecto de contrato, adoptando `60bed4d`).
   Nominal: traza COMPLETED y bundle que pasa `verify_execution`, salida 0. Desviación: registro `PLAN_DEVIATION` en `safe_stops`, drenado sin
