@@ -174,7 +174,6 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
             raise TimeoutError('START/END pair exceeds event budget')
         if controller is not None:
             controller.dispatch_counter = counter
-            a=controller.prepare(a)
         old=deepcopy(e.state);ne=len(e.trace.events);ns=len(e.trace.snapshots);ni=len(e.intervals)
         vid=a.get('vehicle_id');kind=a['type'];origin=deepcopy(old.vehicles[vid]['location']) if vid else None
         try:
@@ -187,7 +186,7 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
                     dest=a['destination'] if kind=='EMPTY_MOVE' else loc('dock',a['destination_dock_id'])
                     key=(a['start'],vid,'loaded' if kind=='MOVE' else 'empty',origin['kind'],origin['id'],dest['kind'],dest['id'])
                     movement=deepcopy(routes[key]['segments'])
-                controller.execute(a,movement)
+                a=controller.execute(a,movement)
         except Violation:
             e.state=old;del e.trace.events[ne:];del e.trace.snapshots[ns:];del e.intervals[ni:]
             raise
