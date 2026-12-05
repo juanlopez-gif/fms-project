@@ -119,6 +119,13 @@ class Controller:
         """Preflight transaction, then exactly one physical start despite retries."""
         e=self.engine
         if self.stopped:raise Violation('SAFE_STOP','new actions inhibited',a['id'],'controller',e.state.timestamp)
+        # Decision layer: preflight with the NOMINAL duration (no perturbations).
+        nominal=copy(e);nominal.perturbations=None;nominal.state=deepcopy(e.state);nominal.intervals=[]
+        nominal.trace=e.trace.model_copy(update=dict(events=[],snapshots=[],diagnostics=[]))
+        nominal.advance(a['start'],[a])
+        if a['end']>a['start']:nominal.advance(a['end'],[])
+        # World step: the realized duration is applied just before the physical start.
+        a=self.prepare(a)
         trial=copy(e);trial.state=deepcopy(e.state);trial.intervals=[]
         trial.trace=e.trace.model_copy(update=dict(events=[],snapshots=[],diagnostics=[]))
         trial.advance(a['start'],[a])
@@ -154,7 +161,7 @@ class Controller:
                 self.retries.append(dict(order_id=command.order_id,timestamp=e.state.timestamp,reason='ack_lost',reconciled_status=ack.status))
             self.pending_segments=[]
             self.deliver()
-            return
+            return a
         # Mid-action checkpoint preserves transfers, processing, onboard custody and continuous pose.
         midpoint=a['start']+(a['end']-a['start'])//2
         if midpoint>a['start']:e.advance(midpoint,[])
@@ -182,6 +189,7 @@ class Controller:
         self.capture()
         self.pending_segments=[]
         self.deliver()
+        return a
     def belief(self):
         """Observed state used to decide, or None while an own completion is unobserved.
 
