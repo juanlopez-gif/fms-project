@@ -5,51 +5,58 @@ integrado no aparece aquí. Detalle de cada tarea: `docs/BACKLOG.md` y `git log 
 
 ## P12 — Planificador canónico
 
-- **P12-T11** — (pendiente de integración, commit verificado `610c18c`): `ARCHITECTURE.md` gana la sección de clasificación
+- **P12-GATE** — (verificada PASS en el ciclo 1, commit verificado `d9c656d`; pendiente de merge): cierre de P12. Clon limpio
+  de `origin/main` (`d7e8aa6`) con venv nuevo desde el lock: 1408 passed, 0 skips; demos por defecto con el método de D-02
+  (`spatial-portfolio`): cell makespan 144 (≤ 165) y expanded 277 (≤ 285), deterministas con `PYTHONHASHSEED` 1 y 2,
+  concurrencia (7 / 29 pares PROCESS solapados), cota del certificado 42 / 50 (> 0), gap = (Cmax − LB) / Cmax, `fms verify` y
+  `fms spatial-replay` válidos; `CI PASS` (run 47457296159), `REPO PASS`, NAS VERIFIED, `STATE PASS`. Oráculo independiente
+  del Verificador: 52 comprobaciones PASS. Solo documentación (`STATE.md` e informe `docs/tasks/P12-GATE_verificacion.md`);
+  informe de salud `docs/phase_reports/P12_HEALTH.md`. Resultado científico: NOT_APPLICABLE.
+- **P12-T11** — (merge `d7e8aa6`, commit verificado `610c18c`): `ARCHITECTURE.md` gana la sección de clasificación
   de planificadores (REFERENCE / BASELINE / PRODUCTION RESEARCH METHOD / ABLATION según AGENTS.md §9 y D-02): una fila por
   perfil (`spatial-reference`, `spatial-decomposed`, `spatial-portfolio`, `spatial-parallel`, `spatial-missions`,
   `processing`, `handling`, `fleet`), por estrategia del portafolio y el despacho voraz; `auto` → perfil por defecto de la
   instancia. Solo documentación (1 fichero, +29/−1); sin cifras nuevas; oráculo de clasificación RESULT PASS y 6/6 pruebas
   adversarias rechazadas.
-- **P12-T10** — (pendiente de integración, commit verificado `fc506e6`): `enumerate_joint` (oráculo exhaustivo conjunto
+- **P12-T10** — (merge `b048796`, commit verificado `fc506e6`): `enumerate_joint` (oráculo exhaustivo conjunto
   producción+movimiento) admite 1–2 trabajos de una operación y 1–2 vehículos de capacidad unitaria (antes solo 1
   trabajo); devuelve el óptimo lexicográfico solo tras exploración exhaustiva, INFEASIBLE solo exhaustivo, UNKNOWN
   (no exhaustivo, sin objetivo) al agotar cualquier presupuesto y UNSUPPORTED_FEATURE para >2 trabajos, >1 operación
   por trabajo o >2 vehículos. Con 1 trabajo, resultados idénticos a main (11/11 variantes). Oráculo RESULT PASS
   (24/24): base (20,12), short INFEASIBLE, dur (21,12), calendar (23,12), release (20,12), todos iguales al CP de
   referencia en vivo; suite 1408 passed; 3 ficheros, 190 LOC netas; informe `docs/tasks/P12-T10_oraculo_ampliado.md`.
-- **P12-T09** — (pendiente de integración, commit verificado `c26c690`): `test_required_demo_pipeline` reescrito como test
+- **P12-T09** — (merge `6a954d1`, commit verificado `c26c690`): `test_required_demo_pipeline` reescrito como test
   de aceptación de las demos con el método de D-02 (parametrizado cell/expanded; `fms solve` sin `--profile` dos
   veces): método `operational_portfolio_search`, ejecutable y traza COMPLETED, `verify` 0, makespan ≤ umbral de D-02
   (leído del JSON), cota del certificado > 0, pares PROCESS solapados entre trabajos distintos > 0 y `plan_hash`
   idéntico. La línea base serial se conserva íntegra en `test_baseline_decomposed_pipeline`. Oráculo RESULT PASS
   (mata los mutantes de perfil y de umbrales); cell 144 (cota 42, 7 solapes), expanded 277 (cota 50, 29 solapes);
   suite 1401 passed; informe `docs/tasks/P12-T09_test_demos.md`.
-- **P12-T08** — (pendiente de integración, commit verificado `b42c7bb`): perfil por defecto de las demos = método de
+- **P12-T08** — (merge `47ec754`, commit verificado `b42c7bb`): perfil por defecto de las demos = método de
   producción de D-02 (P-05): `default_solver_profile` de `instances/demo/cell.yaml` y `expanded.yaml` pasa de
   `spatial-decomposed` a `spatial-portfolio` (estrategia por defecto del CLI `portfolio`); solo cambia esa línea
   de cada YAML. Oráculo RESULT PASS (34 PASS/0 FAIL): cell makespan 144 (≤165, cota 42), expanded 277 (≤285,
   cota 50), ejecutables, `fms verify` 0, `plan_hash` idéntico en dos ejecuciones; test nuevo
   `tests/integration/test_default_profile_d02.py` (falla en main, pasa en la rama); suite 1399 passed;
   README, ARCHITECTURE y docs/parallel-planner.md actualizados; informe `docs/tasks/P12-T08_perfil_por_defecto.md`.
-- **P12-CI1** — (pendiente de integración, commit verificado `fa600b1`): CI de GitHub en verde: `fms.simulation.replay`
+- **P12-CI1** — (merge `e4a51d1`, commit verificado `fa600b1`): CI de GitHub en verde: `fms.simulation.replay`
   importa `plan_digest` dentro de `replay()` (restaura el aislamiento motor/validador roto en P12-T04; mismo
   `plan_hash`), test de publicación alineado con P12-T05 (`unvalidated_plan.json`, sin `plan.json`) y nuevo
   test de aislamiento en proceso; suite en venv nuevo 1393 passed; informe `docs/tasks/P12-CI1_ci_verde.md`.
-- **P12-T00** — (pendiente de integración, commit verificado `441b075`): retirada de la raíz heredada
+- **P12-T00** — (merge `eef057b`, commit verificado `441b075`): retirada de la raíz heredada
   `~/fms_project_legacy_2026-12-02` (2 276 066 B, 267 ficheros) tras ORACLE PASS, NOPROC PASS y copias NAS
   VERIFIED de salvage y archive; informe `docs/tasks/P12-T00_retirar_legacy.md`. Cierre de P11 (P11-GATE
   DONE, merge `ce0beef`): ver la entrada de P11 más abajo.
-- **P12-T07b** — (pendiente de integración, commit verificado `6208094`): ablación de la semilla de producción
+- **P12-T07b** — (merge `3b8b088`, commit verificado `6208094`): ablación de la semilla de producción
   (`production_seed(search=first_solution|to_limit)`, driver `tools/p12_seed/` con `plan_hash_nocode`): 24
   ejecuciones, regla congelada; se mantiene `first_solution` (resultado científico NEGATIVE: cell mediana 154
   con to_limit frente a 144); demos cell 144 / expanded 282 sin cambio; manifiesto
   `results/p12_seed/manifest.json` e informe `docs/tasks/P12-T07_semilla.md`.
-- **P12-T06** — (pendiente de integración, commit verificado `1bca8e8`): topes silenciosos (P-25): la CLI
+- **P12-T06** — (merge `6f1f3b0`, commit verificado `1bca8e8`): topes silenciosos (P-25): la CLI
   rechaza con salida 2 `--bound-seconds` y `--solver-seconds` por encima de `max_time_seconds` y
   `--max-iterations` explícito con perfiles no iterativos; sin el flag cada planificador usa su valor por
   defecto; ayuda actualizada; informe `docs/tasks/P12-T06_topes.md`.
-- **P12-T05** — (pendiente de integración, commit verificado `e6884e3`): etiquetas coherentes (P-15, P-27):
+- **P12-T05** — (merge `5925a20`, commit verificado `e6884e3`): etiquetas coherentes (P-15, P-27):
   `winning_stage`, cota del certificado impresa por la CLI, `plan.json` promocionado tras validar y
   `cp_sat_invoked` real; informe `docs/tasks/P12-T05_etiquetas.md`.
 - **P12-T03** — merge `18d8845`: presupuestos deterministas (reloj de trabajo) en el camino de
