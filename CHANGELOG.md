@@ -5,6 +5,12 @@ integrado no aparece aquí. Detalle de cada tarea: `docs/BACKLOG.md` y `git log 
 
 ## P12 — Planificador canónico
 
+- **P12-T11** — (pendiente de integración, commit verificado `610c18c`): `ARCHITECTURE.md` gana la sección de clasificación
+  de planificadores (REFERENCE / BASELINE / PRODUCTION RESEARCH METHOD / ABLATION según AGENTS.md §9 y D-02): una fila por
+  perfil (`spatial-reference`, `spatial-decomposed`, `spatial-portfolio`, `spatial-parallel`, `spatial-missions`,
+  `processing`, `handling`, `fleet`), por estrategia del portafolio y el despacho voraz; `auto` → perfil por defecto de la
+  instancia. Solo documentación (1 fichero, +29/−1); sin cifras nuevas; oráculo de clasificación RESULT PASS y 6/6 pruebas
+  adversarias rechazadas.
 - **P12-T10** — (pendiente de integración, commit verificado `fc506e6`): `enumerate_joint` (oráculo exhaustivo conjunto
   producción+movimiento) admite 1–2 trabajos de una operación y 1–2 vehículos de capacidad unitaria (antes solo 1
   trabajo); devuelve el óptimo lexicográfico solo tras exploración exhaustiva, INFEASIBLE solo exhaustivo, UNKNOWN
