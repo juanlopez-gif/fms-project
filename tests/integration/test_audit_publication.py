@@ -25,8 +25,30 @@ def read(path):
     return json.loads(path.read_text())
 
 
-def start(*args):
+# Test-only barrier: once the watched checkpoint holds a physical completion, the child blocks until SIGINT,
+# so the interruption never races with a fast host finishing the run. Bounded: no SIGINT -> exit 3.
+BARRIER_WRAPPER = """
+import os, signal, sys, json
+from fms.orchestration.publication import RunOutput
+watched = os.path.abspath(sys.argv[1])
+original = RunOutput.checkpoint
+def checkpoint(self, value):
+    original(self, value)
+    if os.path.abspath(os.path.join(self.path, 'checkpoint.json')) == watched and value['state']['completed']:
+        signal.signal(signal.SIGALRM, lambda *_: os._exit(3))
+        signal.alarm(120)
+        signal.pause()
+        os._exit(3)
+RunOutput.checkpoint = checkpoint
+from fms.cli import main
+sys.exit(main(sys.argv[2:]))
+"""
+
+
+def start(*args, barrier=None):
     command = [sys.executable, '-m', 'fms.cli', '--root', str(ROOT), *map(str,args)]
+    if barrier is not None:
+        command = [sys.executable, '-c', BARRIER_WRAPPER, str(barrier), *command[3:]]
     print('command', json.dumps(command), flush=True)
     env = dict(os.environ, PYTHONPATH=str(ROOT/'src'))  # test the tree under test, not an installed fms
     return subprocess.Popen(command, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -39,14 +61,15 @@ def finish(process, expected):
     return process.returncode
 
 
-def interrupt_after_checkpoint(args, checkpoint_path):
-    process = start(*args)
+def interrupt_after_checkpoint(args, checkpoint_path, observer_delay=0.):
+    process = start(*args, barrier=checkpoint_path)
     deadline = time.monotonic() + 120
     try:
         while time.monotonic() < deadline:
             if checkpoint_path.is_file():
                 observed = read(checkpoint_path)
                 if observed['state']['completed']:
+                    time.sleep(observer_delay)
                     process.send_signal(signal.SIGINT)
                     finish(process, {-signal.SIGINT, 130})
                     current = read(checkpoint_path)
@@ -62,7 +85,7 @@ def interrupt_after_checkpoint(args, checkpoint_path):
             process.communicate()
 
 
-def test_interrupt_four_job_actual_and_nominal_then_resume(tmp_path):
+def four_job_instance(tmp_path):
     raw = load_instance(PORTABLE).model_dump()
     job = raw['jobs'][0]
     raw['jobs'] = [dict(deepcopy(job), id=f'job_{j}', release=j*30.,
@@ -73,6 +96,20 @@ def test_interrupt_four_job_actual_and_nominal_then_resume(tmp_path):
     config = tmp_path/'config.json'
     config.write_text(json.dumps({'lost_ack':True,'duplicate_submit':True}))
     base = ['simulate','--instance',instance_path,'--replan','--routing-seconds','90']
+    return instance_path, config, base
+
+
+def test_interrupt_barrier_survives_slow_observer(tmp_path):
+    instance_path, config, base = four_job_instance(tmp_path)
+    actual = tmp_path/'actual'
+    prefix = interrupt_after_checkpoint([*base,'--perturbations',config,'--out',actual],
+                                        actual/'checkpoint.json', observer_delay=2.)
+    assert verify_checkpoint(load_instance(instance_path), prefix)['valid']
+    assert not (actual/'receipt.json').exists()
+
+
+def test_interrupt_four_job_actual_and_nominal_then_resume(tmp_path):
+    instance_path, config, base = four_job_instance(tmp_path)
     actual, comparison, resumed = (tmp_path/name for name in ('actual','comparison','resumed'))
     prefix = interrupt_after_checkpoint([*base,'--perturbations',config,'--out',actual],
                                         actual/'checkpoint.json')
