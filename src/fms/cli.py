@@ -260,6 +260,19 @@ def _main(argv=None):
             from fms.visualization.gantt import gantt
             if args.max_events < 0: raise ValueError("max-events must be nonnegative")
             instance = load_instance(args.instance)
+            if args.plan is not None and (args.perturbations or args.checkpoint or args.replan):
+                if args.replan:raise ValueError('--plan with --replan is unsupported: replanning over a supplied plan is not implemented')
+                if args.checkpoint:raise ValueError('--plan cannot resume a checkpoint')
+                from fms.simulation.plan_execution import run_plan
+                from fms.simulation.portability import export_run
+                config=_config_file(args.perturbations, 'perturbations')
+                if type(config) is not dict:raise ValueError('perturbations must be a configuration object')
+                raw_plan=_read_object(args.plan, 'plan')
+                result=run_plan(instance, raw_plan, config, max_events=args.max_events)
+                output = claim_output(args.out)
+                export_run(result, output, instance=instance)
+                print(json.dumps(dict(status=result['status'],executable=result['executable'],out=str(args.out)),indent=2))
+                return 0 if result['executable'] else 4
             if args.perturbations or args.checkpoint or args.replan:
                 if not args.replan:raise ValueError('perturbed control requires explicit --replan')
                 if args.plan is not None:raise ValueError('residual policy builds intents from physical state; --plan is only for exact nominal replay')
