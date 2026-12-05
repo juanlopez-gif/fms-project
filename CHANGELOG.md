@@ -5,6 +5,14 @@ integrado no aparece aquí. Detalle de cada tarea: `docs/BACKLOG.md` y `git log 
 
 ## P13 — Ejecución simulada y replanificación
 
+- **P13-T02c** — (verificada PASS en el ciclo 1, commit verificado `4b6ad7f`; pendiente de merge): `fms simulate --instance I --plan P --perturbations C --out O`
+  ejecuta un plan FLEET_SPATIAL con el controlador simulado (continúa la rama de P13-T02b, abortada por defecto de contrato, adoptando `60bed4d`).
+  Nominal: traza COMPLETED y bundle que pasa `verify_execution`, salida 0. Desviación: registro `PLAN_DEVIATION` en `safe_stops`, drenado sin
+  apropiación y salida 4; retención segura (`verify_hold` valid=true) → SAFE_STOP con `checkpoint.json`; retención insegura (el motor rechaza un
+  paso del drenado o `verify_hold` valid=false) → traza SAFE_STOP_FAILED, `replay_report.json` = informe de `verify_hold` (valid=false),
+  `rejected_checkpoint.json` sin `checkpoint.json`, diagnóstico del Violation en el motivo; nunca salida 2 ni valid=true falso. Caso de referencia:
+  cell, handling fijo 1, seed 1. 5 ficheros (+608/−0), 0 dependencias; oráculo externo 129 PASS / 0 FAIL, 6 tests de integración, suite completa
+  1455 passed. Resultado científico: NOT_APPLICABLE.
 - **P13-T01** — (verificada PASS en el ciclo 1, commit verificado `0552c86`; pendiente de merge): nuevo módulo
   `src/fms/simulation/fms_state.py` con `FMSState` (pydantic v2 sobre `StrictModel`): estado dinámico explícito con tiempo,
   trabajos, operaciones, acciones en curso, máquinas, brazos, AMR, buffers, docks y transportes; `from_engine_snapshot`
