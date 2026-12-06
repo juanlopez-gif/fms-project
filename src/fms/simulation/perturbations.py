@@ -37,6 +37,11 @@ class Blockage(StrictModel):
         if self.duration.minimum<1:raise ValueError('blockage duration must be at least one tick')
         return self
 
+class Cancellation(StrictModel):
+    """Seeded JOB_CANCELLED order: from tick ``at`` a job that has not started never starts."""
+    job_id: StrictStr
+    at: Delay
+
 WINDOW_FIELDS={'machine_unavailable':('MACHINE_UNAVAILABLE','machine'),'amr_unavailable':('AMR_UNAVAILABLE','vehicle')}
 
 class PerturbationConfig(StrictModel):
@@ -53,19 +58,22 @@ class PerturbationConfig(StrictModel):
     machine_unavailable: list[Unavailability] = Field(default_factory=list)
     amr_unavailable: list[Unavailability] = Field(default_factory=list)
     path_blocked: list[Blockage] = Field(default_factory=list)
+    job_cancelled: list[Cancellation] = Field(default_factory=list)
     @model_serializer(mode='wrap')
     def _omit_empty_windows(self, handler):
         # Configurations without windows keep their historical dump and hash.
         data=handler(self)
         # Likewise a default (zero) transport delay is omitted.
         if data.get('transport')==Delay().model_dump():data.pop('transport',None)
-        for name in (*WINDOW_FIELDS,'path_blocked'):
+        for name in (*WINDOW_FIELDS,'path_blocked','job_cancelled'):
             if not data.get(name):data.pop(name,None)
         return data
     @model_validator(mode='after')
     def failure_kind(self):
         if self.fail_action_type not in {None,'C_source','C','D','D_sink','L','U','PROCESS','MOVE','EMPTY_MOVE'}:
             raise ValueError('unknown failure action type')
+        jobs=[c.job_id for c in self.job_cancelled]
+        if len(jobs)!=len(set(jobs)):raise ValueError('job_cancelled: repeated job_id')
         return self
 
 
@@ -152,3 +160,20 @@ def blocking(blocks, t, segments):
     (straight lines start_position -> end_position, holds included) cross within radius."""
     return [b for b in blocks if b['start']<=t<b['end'] and any(
         _segment_distance(b['center'],s['start_position'],s['end_position'])<=b['radius']+1e-9 for s in segments)]
+
+
+def realize_job_cancellations(config):
+    """Realized JOB_CANCELLED orders in configuration order.
+
+    Keys (seed:JOB_CANCELLED:index:at) are disjoint from every other draw.
+    """
+    config=PerturbationConfig.model_validate(config)
+    return [dict(kind='JOB_CANCELLED',index=index,job_id=rule.job_id,at=_uniform(rule.at,f'{config.seed}:JOB_CANCELLED:{index}:at'))
+        for index,rule in enumerate(config.job_cancelled)]
+
+
+def effective_cancellations(cancellations, events):
+    """{job_id: at} of the cancellations that take effect: the job has no START
+    with timestamp < at (a later cancellation of a begun job has no effect)."""
+    return {c['job_id']:c['at'] for c in cancellations
+        if not any(e['type']=='START' and e['action'].get('job_id')==c['job_id'] and e['timestamp']<c['at'] for e in events)}

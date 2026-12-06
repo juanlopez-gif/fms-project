@@ -109,10 +109,13 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
     def make(kind,jid,origin,dest,resources,duration,**kw):
         a=action(kind,jid,origin,dest,resources,duration);a.update(kw);return a
     view=e.state
+    def cancelled():
+        # JOB_CANCELLED orders are known from their tick on, never before.
+        return controller.cancelled() if controller is not None else {}
     def candidates(jid):
         # Controller mode enumerates on its observed belief, never on Engine state.
         p=view.pieces[jid];j=e.jobs[jid];k=p['stage'];idx=p['index'];t=view.timestamp
-        if k=='DONE' or t<p['ready']:return []
+        if k=='DONE' or t<p['ready'] or jid in cancelled():return []
         mid=f'{jid}/mission/{idx}';at=p['location'];out=[]
         if k in {'C_source','C'}:
             if admission=='advance' and idx<len(j.operations):
@@ -235,11 +238,11 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
             if controller is not None and controller.resume_world(t,future[0] if future else None):
                 # Resume on the world's observation, not on the hidden window end.
                 now=e.state.timestamp
-                return True if any(o['received_at']<=now for o in controller.pending_observations) else wait(now,belief)
+                return True if any(o['received_at']<=now for o in controller.pending_observations) or now in controller.cancelled().values() else wait(now,belief)
             if not future or future[0]>instance.horizon:return False
             e.advance(future[0],[])
             return True
-        while observe() is None or not all(p['stage']=='DONE' for p in view.pieces.values()):
+        while observe() is None or not all(p['stage']=='DONE' or jid in cancelled() for jid,p in view.pieces.items()):
             if controller is not None and controller.stopped:status='SAFE_STOP';break
             if time.monotonic()>=deadline:status='TIMEOUT';break
             progressed=False;blockers=[]
@@ -320,13 +323,20 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
                 loaded=True;job_id=next(a['job_id'] for a in e.intervals if a['id']==row['action_id'])
             elif row['type'] in {'D','D_sink'}:loaded=False;job_id=None
     actions=[a for a in e.intervals if a['type']!='EMPTY_MOVE']
+    produced=instance
+    if cancelled():
+        # The plan covers the jobs that were not cancelled; it keeps the instance identity.
+        if len(cancelled())==len(instance.jobs):
+            receipt.update(status='UNKNOWN',diagnostics=[dict(code='JOB_CANCELLED',detail='every job was cancelled before starting; there is no production plan to assemble')],elapsed=time.monotonic()-started)
+            return receipt
+        produced=type(instance).model_validate(dict(instance.model_dump(mode='json'),jobs=[j.model_dump(mode='json') for j in instance.jobs if j.id not in cancelled()]))
     assignments=[dict(job_id=a['job_id'],operation_id=a['operation_id'],machine_id=a['machine_id']) for a in actions if a['type']=='PROCESS']
     sequences=[dict(vehicle_id=v.id,mission_ids=[a['mission_id'] for a in actions if a['type']=='MOVE' and a['vehicle_id']==v.id]) for v in instance.vehicles]
-    plan=assemble(instance,actions,assignments,sequences,sorted(timelines,key=lambda x:(x['vehicle_id'],x['start'],x['end'])),
+    plan=assemble(produced,actions,assignments,sequences,sorted(timelines,key=lambda x:(x['vehicle_id'],x['start'],x['end'])),
         sorted(paths,key=lambda x:(x['vehicle_id'],x['start'],x['end'])),code_snapshot=code_snapshot,solver_version=ortools.__version__,
         method='local_dispatch',metadata=dict(bound_kind='trivial_nonnegative',policy=receipt['policy'],decisions=decisions,coordination_seed=seed),
         status='FEASIBLE',objective=max(a['end'] for a in actions if a['type']=='D_sink'),best_bound=0.,gap=1.,
-        runtime=time.monotonic()-started,build_runtime=0.,solver_invoked=False)
+        runtime=time.monotonic()-started,build_runtime=0.,solver_invoked=False,instance_hash=instance.content_hash())
     if controller is None:
         bundle=verify_bundle(instance,plan,code_snapshot=code_snapshot)
     else:

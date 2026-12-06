@@ -7,8 +7,8 @@ from copy import deepcopy, copy
 from fms.adapters import HardwareCommand, Observation, SimulatedHardware, SimulatedVision
 from fms.domain.observed_state import ControllerCheckpoint
 from fms.simulation.engine import Engine, Violation
-from fms.simulation.perturbations import (PerturbationConfig, blocking, duration_delay, draw, realize_movement,
-    realize_path_blocks, window_resource)
+from fms.simulation.perturbations import (PerturbationConfig, blocking, duration_delay, draw, effective_cancellations,
+    realize_job_cancellations, realize_movement, realize_path_blocks, window_resource)
 from fms.validation.spacetime import digest, plan_digest
 
 
@@ -38,6 +38,10 @@ class Controller:
         for b in self.blocks:
             x,y=b['center']
             if not (0<=x<=instance.layout.width and 0<=y<=instance.layout.height):raise ValueError(f"PATH_BLOCKED: center {b['center']} outside the instance")
+        # JOB_CANCELLED orders: external, known to the dispatcher only from their tick.
+        self.cancellations=realize_job_cancellations(self.config)
+        for c in self.cancellations:
+            if c['job_id'] not in {j.id for j in instance.jobs}:raise ValueError(f"JOB_CANCELLED: unknown job {c['job_id']}")
         self.hardware=SimulatedHardware();self.vision=SimulatedVision()
         self.paths=[];self.timelines=[]
         self.positions={v.id:list(v.initial_position) for v in instance.vehicles}
@@ -63,12 +67,21 @@ class Controller:
         state=dict(physical=self.engine.state.export(),poses=self.poses())
         self.pending_observations.append(Observation(observation_id=oid,captured_at=t,
             received_at=t+draw(self.config,'observation',oid),state=state).model_dump(mode='json'))
+    def cancelled(self,now=None):
+        """{job_id: at} of effective cancellations already issued at tick ``now``
+        (default: the world's current tick); none is revealed before its ``at``."""
+        now=self.engine.state.timestamp if now is None else now
+        return effective_cancellations([c for c in self.cancellations if c['at']<=now],self.engine.trace.events)
     def resume_world(self,t,before=None):
         """World step while the dispatcher waits: a resource returns at the end of
         its active window (or a blocked path reopens) and the world captures an observation there. The
         dispatcher never reads the windows; it only receives that observation.
         Returns True once something is deliverable now, False if nothing to do."""
         ends=[w['end'] for w in list(self.engine.windows())+self.blocks if w['start']<=t<w['end'] and w['end']<=self.instance.horizon and (before is None or w['end']<before)]
+        # A waiting dispatcher is woken by a cancellation order at its tick (only one that
+        # takes effect: nothing starts while it waits, so the job has not begun).
+        ends+=[at for at in effective_cancellations([c for c in self.cancellations if c['at']>t],self.engine.trace.events).values()
+            if at<=self.instance.horizon and (before is None or at<before)]
         if not ends:return False
         self.engine.advance(min(ends),[]);self.capture()
         return True
@@ -139,6 +152,9 @@ class Controller:
         """Preflight transaction, then exactly one physical start despite retries."""
         e=self.engine
         if self.stopped:raise Violation('SAFE_STOP','new actions inhibited',a['id'],'controller',e.state.timestamp)
+        # World: no action of a job with an effective cancellation starts from its tick on.
+        if a.get('job_id') in self.cancelled(e.state.timestamp):
+            raise Violation('JOB_CANCELLED',f"job {a['job_id']} cancelled at {self.cancelled()[a['job_id']]}",a['id'],a['job_id'],e.state.timestamp)
         # Decision layer: preflight with the NOMINAL duration (no perturbations).
         nominal=copy(e);nominal.perturbations=None;nominal.state=deepcopy(e.state);nominal.intervals=[]
         nominal.trace=e.trace.model_copy(update=dict(events=[],snapshots=[],diagnostics=[]))
@@ -303,6 +319,9 @@ class Controller:
         result.update(process_delay=sum(duration_delay(self.config,a) for a in self.engine.intervals if a['type']=='PROCESS'),
             handling_delay=sum(duration_delay(self.config,a) for a in self.engine.intervals if a['type'] not in {'PROCESS','MOVE','EMPTY_MOVE'}),
             replans=len(self.replans),retries=len(self.retries),safe_stops=len(self.safe_stops))
+        if self.cancelled():
+            # Effectively cancelled jobs never start; the makespan covers the jobs produced.
+            result['makespan']=max((a['end'] for a in self.engine.intervals if a['type']=='D_sink'),default=0)
         return result
 
 

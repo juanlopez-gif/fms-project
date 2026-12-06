@@ -39,6 +39,8 @@ def validate_input(instance, plan, config, *, max_events=100000):
     config = PerturbationConfig.model_validate(config)
     if config.fail_action_type is not None:
         raise ValueError('adapter failures over a supplied plan are unsupported (fail_action_type)')
+    if config.job_cancelled:
+        raise ValueError('JOB_CANCELLED over a supplied plan is replanning and is unsupported (job_cancelled)')
     report = verify_bundle(instance, plan, code_snapshot=plan.get('code_snapshot'), max_events=max_events)['report']
     if not report['executable']:
         raise ValueError('plan is not executable: ' + str(report['diagnostics'][:3]))
