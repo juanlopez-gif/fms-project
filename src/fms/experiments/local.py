@@ -274,7 +274,16 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
                     status='SAFE_STOP'
                     break
                 if wait(e.state.timestamp,view):continue
-                status='TIMEOUT' if time.monotonic()>=deadline or any(r['status']=='BUDGET_EXHAUSTED' for r in routes.values()) else 'UNKNOWN';break
+                status='TIMEOUT' if time.monotonic()>=deadline or any(r['status']=='BUDGET_EXHAUSTED' for r in routes.values()) else 'UNKNOWN'
+                if status=='UNKNOWN' and controller is not None and not controller.pending_observations and not controller.awaiting():
+                    # No future event can resume the world and every observation is
+                    # delivered: certify a custody cycle on the physical state (P-26).
+                    from fms.simulation.diagnostics import classify_dispatch_wait
+                    left=sorted(jid for jid,p in e.state.pieces.items() if p['stage']!='DONE' and jid not in cancelled())
+                    proof=classify_dispatch_wait(e,left,exclude=cancelled())
+                    if proof['status']=='DEADLOCK':
+                        status='DEADLOCK';blockers=blockers+[proof]
+                break
             if status=='COMPLETED':
                 for vid in list(e.state.vehicles):
                     parking=e.vs[vid].terminal_parking_id
