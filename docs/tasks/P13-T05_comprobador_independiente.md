@@ -9,7 +9,7 @@ vivo con otro `Engine`. Un fallo del motor se reproducía idéntico en la verifi
 ## Cambio
 
 - **Módulo nuevo `src/fms/validation/history.py`**: `History`, un repetidor transaccional propio de la capa
-  de validación, escrito desde las reglas de la instancia y el protocolo START/END. Mantiene su propio
+  de validación, que no importa ni llama al motor (ver la nota sobre su estructura en «Limitaciones»). Mantiene su propio
   estado físico y lo exporta en el formato de snapshot de una traza (timestamp, pieces, vehicles, machines,
   arms, buffers, active, completed) sin importar el estado del motor. Interfaz: `.state` (`export()`,
   `timestamp`, `active`, `pieces`, `completed`), `.intervals`, `.trace.events`, `.trace.snapshots`,
@@ -72,14 +72,76 @@ eventos e intervalos idénticos, `verify_execution` executable y checkpoints vá
 `test_history_rejects_tampered_snapshot_and_restores_state` (snapshot manipulado rechazado; lote fallido
 transaccional).
 
-Mutaciones comprobadas a mano sobre una copia de `history.py` (cada una hace fallar al menos un test):
-quitar el retraso sembrado, las ventanas, la misión, el release y la etapa de la pieza. Quitar solo la
-comprobación de calendario en el START sobrevive porque el cruce de ventana en `advance` también la caza.
+### Ciclo 2: un test por comprobación (control crítico `independent_evidence`)
+
+El Verificador del ciclo 1 quitó comprobaciones de `history.py` y 15 de ellas sobrevivían a la vez a los
+tests. Se añadieron tests dirigidos; cada `test_engine_fault_` afirma además el **código y la acción** del
+rechazo, de modo que si se quita la comprobación el rechazo desaparece o llega por otra con distinto
+código, acción o tick.
+
+| Test | Fallo inyectado (fallo del Engine) | Rechazo del Engine real | Rechazo del repetidor |
+|---|---|---|---|
+| `test_engine_fault_machine_shared_by_two_pieces` | J1 en M0; L de J1 antes del U de J0 (`MACHINE_CAPACITY` ignorado) | MACHINE_CAPACITY | MACHINE_CAPACITY (L de J1) |
+| `test_engine_fault_arm_double_booked` | U de J0 y D de J1 a la vez con R0 (`ARM_BUSY` ignorado) | ARM_BUSY | ARM_BUSY |
+| `test_engine_fault_arm_out_of_reach` | D de J0 con R1 (`ARM_COMPATIBILITY` ignorado) | ARM_COMPATIBILITY | ARM_COMPATIBILITY |
+| `test_engine_fault_arm_not_permitted` | R0 sin permiso sobre M0 pero al alcance | ARM_COMPATIBILITY | ARM_COMPATIBILITY |
+| `test_engine_fault_two_arms_on_one_service` | dos brazos en un servicio (`ARM`, `RESOURCES` ignorados) | ARM | ARM |
+| `test_engine_fault_arm_workspace_obstacle` | obstáculo en el área de R_source (`ARM_OBSTACLE` ignorado) | ARM_OBSTACLE | ARM_OBSTACLE |
+| `test_engine_fault_handling_delay_ignored` | retraso sembrado de manipulación ignorado (handling +1) | DURATION | DURATION (primer C_source) |
+| `test_engine_fault_service_resource_missing` | D sin su dock (`RESOURCES` ignorado) | RESOURCES | RESOURCES |
+| `test_engine_fault_service_resource_duplicated` | recurso repetido en D | RESOURCES | RESOURCES |
+| `test_engine_fault_empty_move_extra_resource` | EMPTY_MOVE con un dock además del vehículo | RESOURCES | RESOURCES |
+| `test_engine_fault_empty_move_of_loaded_vehicle` | EMPTY_MOVE instantáneo con J1 a bordo (`VEHICLE_BUSY` ignorado) | VEHICLE_BUSY | VEHICLE_BUSY |
+| `test_engine_fault_empty_move_wrong_origin` | EMPTY_MOVE desde otro dock (`POSITION` ignorado) | POSITION | POSITION |
+| `test_engine_fault_loaded_move_wrong_dock` | MOVE con `origin_dock_id` distinto de la posición | POSITION | POSITION |
+| `test_engine_fault_service_vehicle_off_dock` | C_source con el vehículo en otro dock | POSITION | POSITION (C_source, no el MOVE) |
+| `test_engine_fault_vehicle_still_moving` | C_source mientras el EMPTY_MOVE sigue activo | VEHICLE_BUSY | VEHICLE_BUSY |
+| `test_engine_fault_piece_origin_mismatch` | C_source con origen falso (`PIECE_LOCATION` ignorado) | PIECE_LOCATION | PIECE_LOCATION |
+| `test_engine_fault_service_destination_mismatch` | D_sink con destino falso | PIECE_LOCATION | PIECE_LOCATION |
+| `test_engine_fault_loaded_move_destination` | MOVE que deja la pieza en el dock (`PIECE_LOCATION`, `CONSERVATION` ignorados) | PIECE_LOCATION | PIECE_LOCATION |
+| `test_engine_fault_process_destination` | PROCESS con destino M1 | PIECE_LOCATION | PIECE_LOCATION |
+| `test_engine_fault_operation_id_mismatch` | D de J0 con la operación de J1 (`OPERATION` ignorado) | OPERATION | OPERATION |
+| `test_engine_fault_machine_on_transport_step` | MOVE con `machine_id` (`ACTION_LINK` ignorado) | ACTION_LINK | ACTION_LINK |
+| `test_engine_fault_mission_on_machine_step` | L con `mission_id` | ACTION_LINK | ACTION_LINK |
+| `test_engine_fault_load_class_not_carried` | clase de carga de J0 no admitida por AMR0 | LOAD_COMPATIBILITY | LOAD_COMPATIBILITY |
+| `test_engine_fault_buffer_over_capacity` | J1 en M0; D de J1 en IN_M0 con J0 aún dentro (`BUFFER_CAPACITY` ignorado) | BUFFER_CAPACITY | BUFFER_CAPACITY (D de J1) |
+| `test_engine_fault_calendar_window_at_a_batch` | máquinas sin calendario; ventana en un lote con M0 ocupada sin acción | CALENDAR | CALENDAR (en ese lote) |
+| `test_engine_fault_terminal_parking_missed` | sin el último EMPTY_MOVE (`TERMINAL_PARKING` ignorado) | TERMINAL_PARKING | TERMINAL_PARKING (`finish`) |
+| `test_engine_fault_parking_capacity` | segundo AMR aparca en park0 ocupado (`LOCATION_CAPACITY` ignorado) | LOCATION_CAPACITY | LOCATION_CAPACITY |
+
+`test_engine_fault_machine_calendar_ignored` afirma ahora también la acción (el PROCESS), para que dependa
+de la comprobación de calendario en el START. Tests directos de `History` (lotes que un `Engine` no emite):
+`test_history_rejects_malformed_batches` (ACTION_TYPE, TIME, CLOCK, MISSED_EVENT, ACTION_ID,
+VEHICLE_CAPACITY y transaccionalidad con un START válido y otro inválido en el mismo lote),
+`test_history_rejects_move_of_another_vehicle` (CARGO), `test_history_rejects_tampered_trace_records`
+(START duplicado, ticks no enteros, eventos reescritos, prefijo reescrito),
+`test_history_rejects_machine_not_an_alternative` (OPERATION; el Engine no puede producir esa traza),
+`test_history_rejects_calendar_window_crossed_between_batches` (ventana sin lote dentro) y
+`test_history_rejects_machine_changed_within_operation` (MACHINE_LINK).
+
+**Mutación** (guion `mut.py` del Verificador del ciclo 1, 57 mutantes de una comprobación cada uno, más su
+mutante múltiple de 15 comprobaciones): con `tests/unit/test_independent_history.py` mueren **55 de 58**,
+incluido el múltiple. Sobreviven tres comprobaciones defensivas que ningún estado alcanzable del repetidor
+puede disparar:
+- `BUFFER_STATE` (pieza o reserva ausente en L/C): la etapa L/C solo se alcanza tras el D/U al buffer de la
+  misma máquina (destino y continuidad comprobados), que añade pieza y reserva;
+- `BUFFER_CAPACITY` en la conservación: las reservas solo crecen en el START de D/U, que ya comprueba la
+  capacidad;
+- servicio de duración cero: `service_duration` es positivo en el esquema, así que la comprobación de
+  duración del servicio o del PROCESS rechaza lo mismo con el mismo código y la misma acción.
+
+## Limitaciones
+
+- La realización del escenario se importa de `fms.simulation.perturbations` (semántica 4, arriba).
+- Estructura: el repetidor sigue de cerca el orden de comprobaciones del `Engine` (hallazgo V-NF2 del
+  Verificador del ciclo 1). Protege de errores de implementación del motor (los tests de fallo inyectado lo
+  demuestran), no de una omisión de diseño común a ambos: por ejemplo, ninguno comprueba la duración de
+  MOVE/EMPTY_MOVE (P-14).
 
 ## Resultados
 
 - Oráculo del Decisor `check_independent_checker.py`: **ORACLE PASS**.
-- `tests/unit/test_independent_history.py`: 9 passed.
+- `tests/unit/test_independent_history.py`: 42 passed.
 - Diez oráculos de no regresión de P13 (T02c, T03a, T03b, T04a2, T04b, T04b2, T04v, T04c1, T04c2b,
   T04c3b): ORACLE PASS los diez, sobre el árbol confirmado.
-- Suite completa (`run_suite.sh -q`): 1625 tests, 0 fallos, 12 min 55 s.
+- Suite completa (`run_suite.sh -q -p no:cacheprovider`) sobre el commit de los tests: 1658 tests, 0 fallos, rc 0, 12 min 56 s.
