@@ -287,3 +287,38 @@ def test_plan_execution_rejects_new_jobs(tmp_path, inst_path, instance):
     p, out = cli(tmp_path, inst_path, new(('N0', 'J1', 5)), '--plan', str(tmp_path / 'plan.json'))
     assert p.returncode == 2, p.stdout + p.stderr
     assert not (out / 'report.json').exists()
+
+
+# ---------- semantics (8): honesty when the new job cannot finish within the horizon ----------
+
+def test_new_job_unfinished_at_horizon_is_not_completed(tmp_path, inst_path):
+    """With observation latency 8 the serial dispatcher needs 392 ticks for N0 (base: 257), so on the
+    horizon-300 copy the new job cannot finish: never COMPLETED, never an executable report, exit != 0.
+    Control: the same configuration on a horizon-600 copy completes and is executable."""
+    cfg = new(('N0', 'J1', 5), observation=const(8))
+    short = tmp_path / 'h300'
+    short.mkdir()
+    p, out = cli(short, inst_path, cfg, '--replan')
+    assert p.returncode != 0, p.stdout + p.stderr
+    trace_path = out / 'actual_trace.json'
+    if trace_path.exists():
+        trace = json.loads(trace_path.read_text())
+        assert trace['status'] != 'COMPLETED'
+        assert not any(e['type'] == 'END' and e['action'].get('job_id') == 'N0'
+                       and e['action']['type'] == 'D_sink' for e in trace['events'])
+    report = out / 'report.json'
+    assert not report.exists() or json.loads(report.read_text()).get('executable') is not True
+
+    data = json.loads(inst_path.read_text())
+    data['horizon'] = 600
+    longer_path = tmp_path / 'mission_interleaving_h600.json'
+    longer_path.write_text(json.dumps(data))
+    long_dir = tmp_path / 'h600'
+    long_dir.mkdir()
+    p, out = cli(long_dir, longer_path, cfg, '--replan')
+    assert p.returncode == 0, p.stdout + p.stderr
+    trace = json.loads((out / 'actual_trace.json').read_text())
+    assert trace['status'] == 'COMPLETED'
+    assert any(e['type'] == 'END' and e['action'].get('job_id') == 'N0'
+               and e['action']['type'] == 'D_sink' for e in trace['events'])
+    assert json.loads((out / 'report.json').read_text())['executable'] is True
