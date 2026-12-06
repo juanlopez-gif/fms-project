@@ -19,6 +19,25 @@ def expected_delay(config,kind,action_id):
     return rule['minimum']+n%(rule['maximum']-rule['minimum']+1)
 
 
+def cancelled_jobs(config,events,now):
+    """JOB_CANCELLED: {job_id: at} of the declared cancellations that take effect by ``now``
+    (no START of the job with timestamp < at). Rejects any START of such a job at or after at."""
+    from fms.simulation.perturbations import effective_cancellations,realize_job_cancellations
+    cancellations=realize_job_cancellations(config)
+    if not cancellations:return {}
+    effective=effective_cancellations(cancellations,events)
+    for ev in events:
+        jid=ev['action'].get('job_id')
+        if ev['type']=='START' and jid in effective and ev['timestamp']>=effective[jid]:
+            raise ValueError(f"JOB_CANCELLED: {ev['action']['id']} of {jid} starts at {ev['timestamp']} after its cancellation at {effective[jid]}")
+    return {jid:at for jid,at in effective.items() if at<=now}
+
+
+def _unfinished(state,cancelled):
+    """Pieces not DONE, except those of effectively cancelled jobs (never started)."""
+    return any(p['stage']!='DONE' and jid not in cancelled for jid,p in state.pieces.items())
+
+
 def replay_prefix(instance,trace,config):
     from fms.simulation.engine import Engine
     _snapshot_identity(trace['code_snapshot'])
@@ -138,6 +157,7 @@ def _verify_checkpoint(instance, checkpoint, *, include_geometry=False, replay_e
                 raise ValueError('live perturbation scenario differs')
             e = _extend_replay(replay_engine, raw['trace'])
         if e.state.export()!=raw['state'] or raw['timestamp']!=e.state.timestamp:raise ValueError('checkpoint state differs')
+        cancelled=cancelled_jobs(raw['config'],raw['trace']['events'],e.state.timestamp)
         if 'dispatch_counter' in raw:
             issued = [int(c['action_id'].split('/')[-1]) for c in raw['commands']
                       if c['action_id'].startswith('policy/')]
@@ -147,7 +167,7 @@ def _verify_checkpoint(instance, checkpoint, *, include_geometry=False, replay_e
             from fms.domain.spatial_solution import SpatialSolution
             terminal = SpatialSolution.model_validate(raw['terminal_plan'])
             if (raw['timestamp'] != instance.horizon or raw['trace']['status'] != 'COMPLETED'
-                    or e.state.active or any(p['stage'] != 'DONE' for p in e.state.pieces.values())
+                    or e.state.active or _unfinished(e.state, cancelled)
                     or terminal.instance_hash != raw['instance_hash'] or terminal.code_snapshot != raw['trace']['code_snapshot']
                     or plan_digest(raw['terminal_plan']) != raw['trace']['plan_hash']):
                 raise ValueError('terminal plan differs from completed trace')
@@ -250,10 +270,17 @@ def verify_execution(instance,bundle):
                 aid=ev['action']['id'];links={aid,'timeline/'+aid} if ev['action']['type']=='EMPTY_MOVE' else {aid}
                 if blocking(blocks,ev['timestamp'],[s for s in plan['trajectories'] if s.get('action_id') in links]):
                     raise ValueError(f"PATH_BLOCKED: {aid} starts through a blocked path")
-        temporal=timing(instance,plan,spatial=True,perturbations=config)
+        cancelled=cancelled_jobs(config,trace['events'],float('inf'))
+        if cancelled:
+            # The production plan of an execution with cancelled jobs covers the others.
+            if plan['instance_hash']!=instance.content_hash():raise ValueError('plan instance differs')
+            produced=type(instance).model_validate(dict(instance.model_dump(mode='json'),jobs=[j.model_dump(mode='json') for j in instance.jobs if j.id not in cancelled]))
+            temporal=timing(produced,dict(plan,instance_hash=produced.content_hash()),spatial=True,perturbations=config)
+        else:temporal=timing(instance,plan,spatial=True,perturbations=config)
         diagnostics.extend(temporal['violations'])
         e=replay_prefix(instance,trace,config)
-        if trace['status']!='COMPLETED' or any(p['stage']!='DONE' for p in e.state.pieces.values()) or e.state.active:raise ValueError('physical execution did not finish')
+        cancelled={jid:at for jid,at in cancelled.items() if at<=e.state.timestamp}
+        if trace['status']!='COMPLETED' or _unfinished(e.state,cancelled) or e.state.active:raise ValueError('physical execution did not finish')
         if e.intervals!=bundle['physical_actions']:raise ValueError('physical action history differs')
         # Plan normalization only strips typed defaults; every physical interval must match.
         physical={a['id']:a for a in e.intervals if a['type']!='EMPTY_MOVE'}
