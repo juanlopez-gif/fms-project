@@ -83,7 +83,7 @@ código, acción o tick.
 |---|---|---|---|
 | `test_engine_fault_machine_shared_by_two_pieces` | J1 en M0; L de J1 antes del U de J0 (`MACHINE_CAPACITY` ignorado) | MACHINE_CAPACITY | MACHINE_CAPACITY (L de J1) |
 | `test_engine_fault_arm_double_booked` | U de J0 y D de J1 a la vez con R0 (`ARM_BUSY` ignorado) | ARM_BUSY | ARM_BUSY |
-| `test_engine_fault_arm_out_of_reach` | D de J0 con R1 (`ARM_COMPATIBILITY` ignorado) | ARM_COMPATIBILITY | ARM_COMPATIBILITY |
+| `test_engine_fault_arm_out_of_reach` | D de J0 con R1 (`ARM_COMPATIBILITY` ignorado); R1 tampoco tiene permiso sobre M0, así que no aísla el alcance (lo hace `test_engine_fault_arm_reach`, ciclo 3) | ARM_COMPATIBILITY | ARM_COMPATIBILITY |
 | `test_engine_fault_arm_not_permitted` | R0 sin permiso sobre M0 pero al alcance | ARM_COMPATIBILITY | ARM_COMPATIBILITY |
 | `test_engine_fault_two_arms_on_one_service` | dos brazos en un servicio (`ARM`, `RESOURCES` ignorados) | ARM | ARM |
 | `test_engine_fault_arm_workspace_obstacle` | obstáculo en el área de R_source (`ARM_OBSTACLE` ignorado) | ARM_OBSTACLE | ARM_OBSTACLE |
@@ -129,6 +129,28 @@ puede disparar:
   capacidad;
 - servicio de duración cero: `service_duration` es positivo en el esquema, así que la comprobación de
   duración del servicio o del PROCESS rechaza lo mismo con el mismo código y la misma acción.
+
+### Ciclo 3: comprobaciones que el ciclo 2 dejaba sin proteger
+
+El Verificador del ciclo 2 quitó de `history.py` cinco comprobaciones de la semántica 1 con el oráculo y la
+suite en verde (ninguna instancia de los tests tenía un segundo AMR en un dock, un brazo con permiso pero
+fuera de alcance, `availability` > 0 ni duraciones no enteras). Cinco tests nuevos, mismo esquema
+(Engine real rechaza, Engine con la regla ignorada da traza completa y coherente, repetidor la rechaza con el
+mismo código):
+
+| Test | Fallo inyectado en el Engine | Rechazo del Engine real | Rechazo del repetidor |
+|---|---|---|---|
+| `test_engine_fault_dock_capacity` | AMRX espera en dock_M1 cuando llega AMR0 con J1 (`LOCATION_CAPACITY` ignorado) | LOCATION_CAPACITY | LOCATION_CAPACITY |
+| `test_engine_fault_arm_reach` | R0 con permiso sobre M0 y `reach` 0,9 (docks fuera de alcance) | ARM_COMPATIBILITY | ARM_COMPATIBILITY (D de J0) |
+| `test_engine_fault_vehicle_not_yet_available` | AMR0 con `availability` 5 y C_source en t=0 (`VEHICLE_BUSY`, `POSITION` ignorados) | VEHICLE_BUSY | VEHICLE_BUSY (primer C_source) |
+| `test_engine_fault_empty_move_before_availability` | AMRX con `availability` 50 se mueve en t=1 (`POSITION` ignorado) | POSITION | POSITION (ese EMPTY_MOVE) |
+| `test_engine_fault_duration_rounded_down` | duraciones x,5 y cada PROCESS un tick más corto (`DURATION` ignorado) | DURATION | DURATION (primer PROCESS) |
+
+Mutación comprobada en un worktree temporal, sustituyendo `history.py` y devolviéndolo después: el mutante
+cuádruple del Verificador (`quad_mutant.diff`: capacidad solo de parking, sin alcance, sin `ready` en
+VEHICLE_BUSY ni en POSITION) hace fallar los cuatro primeros tests; cada una de sus cuatro mutaciones por
+separado hace fallar exactamente su test; `to_ticks` con suelo en lugar de techo hace fallar
+`test_engine_fault_duration_rounded_down`. `history.py` no cambia en este ciclo.
 
 ## Limitaciones
 

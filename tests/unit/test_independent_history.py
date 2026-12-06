@@ -400,15 +400,6 @@ def test_engine_fault_parking_capacity(monkeypatch, nominal):
     check_fault(monkeypatch, inst, {}, nominal + [extra], ignoring('LOCATION_CAPACITY'), 'LOCATION_CAPACITY', 'LOCATION_CAPACITY')
 
 
-def two_vehicles():
-    spot = next(p for p in instance().parking_slots if p.id == 'park1').position
-
-    def second(vehicles):
-        return vehicles + [dict(vehicles[0], id='AMRX', initial_location_ref={'kind': 'parking', 'id': 'park1'},
-                                initial_position=list(spot), terminal_parking_id=None)]
-    return instance(vehicles=second)
-
-
 def test_engine_fault_arm_not_permitted(monkeypatch, nominal):
     def arms(items):
         return [dict(r, compatible_machines=[]) if r['id'] == 'R0' else r for r in items]
@@ -531,7 +522,7 @@ def test_history_rejects_malformed_batches(nominal):
 
 
 def test_history_rejects_move_of_another_vehicle(nominal):
-    h = History(two_vehicles(), code_snapshot=SNAP)
+    h = History(second_vehicle(), code_snapshot=SNAP)
     pick, move = find(nominal, 'C_source', 'J0'), find(nominal, 'MOVE', 'J0')
     h.advance(0, [pick])
     h.advance(pick['end'], [])
@@ -615,3 +606,64 @@ def test_history_rejects_machine_changed_within_operation(nominal):
                  destination={'kind': 'machine', 'id': 'M1'})
     diag = rejected(h, load['start'], [a for a in nominal if a['start'] == load['start'] and a['id'] != load['id']] + [other])
     assert (diag['code'], diag['action_id']) == ('MACHINE_LINK', load['id'])
+
+
+# ------------------------- (c) checks only reachable with a second AMR, a reduced
+# reach, a late vehicle availability or non-integer durations (cycle-2 mutants)
+def second_vehicle(availability=0.0):
+    spot = next(p for p in instance().parking_slots if p.id == 'park1').position
+
+    def second(vehicles):
+        return vehicles + [dict(vehicles[0], id='AMRX', initial_location_ref={'kind': 'parking', 'id': 'park1'},
+                                initial_position=list(spot), terminal_parking_id=None, availability=availability)]
+    return instance(vehicles=second)
+
+
+def hop(nominal, start, destination):
+    template = next(a for a in nominal if a['type'] == 'EMPTY_MOVE')
+    return dict(template, id='fault/hop', vehicle_id='AMRX', start=start, end=start + 2,
+                resources=[{'kind': 'vehicle', 'id': 'AMRX'}], origin={'kind': 'parking', 'id': 'park1'},
+                destination=destination)
+
+
+def test_engine_fault_dock_capacity(monkeypatch, nominal):
+    # AMRX waits on dock_M1 (capacity 1) when AMR0 arrives there with J1.
+    extra = hop(nominal, 0, {'kind': 'dock', 'id': 'dock_M1'})
+    check_fault(monkeypatch, second_vehicle(), {}, nominal + [extra], ignoring('LOCATION_CAPACITY'),
+                'LOCATION_CAPACITY', 'LOCATION_CAPACITY')
+
+
+def test_engine_fault_arm_reach(monkeypatch, nominal):
+    def arms(items):   # R0 keeps its permission on M0, but its docks are now out of reach
+        return [dict(r, reach=0.9) if r['id'] == 'R0' else r for r in items]
+    drop = find(nominal, 'D', 'J0')
+    check_fault(monkeypatch, instance(arms=arms), {}, nominal, ignoring('ARM_COMPATIBILITY'),
+                'ARM_COMPATIBILITY', 'ARM_COMPATIBILITY', drop['id'])
+
+
+def test_engine_fault_vehicle_not_yet_available(monkeypatch, nominal):
+    def vehicles(items):
+        return [dict(items[0], availability=5.0)] + items[1:]
+    pick = min(nominal, key=lambda a: (a['start'], a['id']))
+    assert pick['type'] == 'C_source' and pick['start'] < 5
+    # (the empty move at t=4 is also early: the faulty Engine ignores both rules)
+    check_fault(monkeypatch, instance(vehicles=vehicles), {}, nominal, ignoring('VEHICLE_BUSY', 'POSITION'),
+                'VEHICLE_BUSY', 'VEHICLE_BUSY', pick['id'])
+
+
+def test_engine_fault_empty_move_before_availability(monkeypatch, nominal):
+    extra = hop(nominal, 1, {'kind': 'parking', 'id': 'park1'})
+    check_fault(monkeypatch, second_vehicle(availability=50.0), {}, nominal + [extra], ignoring('POSITION'),
+                'POSITION', 'POSITION', extra['id'])
+
+
+def test_engine_fault_duration_rounded_down(monkeypatch):
+    def jobs(items):   # x.5 durations: PROCESS lasts ceil(x.5) ticks, never floor(x.5)
+        return [dict(j, operations=[dict(o, alternatives=[dict(a, duration=a['duration'] + 0.5) for a in o['alternatives']])
+                                    for o in j['operations']]) for j in items]
+    inst = instance(jobs=jobs)
+    good = run(inst, {}, max_seconds=10, code_snapshot=SNAP)
+    assert good['executable']
+    actions = [dict(a, end=a['end'] - 1) if a['type'] == 'PROCESS' else a for a in good['bundle']['physical_actions']]
+    first = min((a for a in actions if a['type'] == 'PROCESS'), key=lambda a: (a['start'], a['id']))
+    check_fault(monkeypatch, inst, {}, actions, ignoring('DURATION'), 'DURATION', 'DURATION', first['id'])
