@@ -122,11 +122,12 @@ class Controller:
         return deepcopy(self._record_reconciliation(checkpoint))
 
     def _verify_live_checkpoint(self, checkpoint):
+        # Live verification replays with the independent validation history, never an Engine.
+        from fms.validation.history import History
         from fms.validation.perturbations import _verify_checkpoint
         if self._verified_engine is None:
-            self._verified_engine = Engine(self.world, spatial=True, mode='policy',
-                                          code_snapshot=self.engine.trace.code_snapshot,
-                                          perturbations=self.config)
+            self._verified_engine = History(self.world, config=self.config, mode='policy',
+                                            code_snapshot=self.engine.trace.code_snapshot)
         report = _verify_checkpoint(self.instance, checkpoint, replay_engine=self._verified_engine,
                                     previous=self._verified_checkpoint)
         if not report['valid']:

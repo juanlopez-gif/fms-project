@@ -1,6 +1,6 @@
 """Restore only replay-authenticated controller history; arbitrary initial states remain rejected."""
 from copy import deepcopy
-from fms.validation.perturbations import verify_checkpoint,replay_prefix,check_adapter_history,check_observations
+from fms.validation.perturbations import verify_checkpoint,_extend_replay,check_adapter_history,check_observations
 
 
 def restore(instance,checkpoint,*,repair=False,max_events=None):
@@ -13,7 +13,13 @@ def restore(instance,checkpoint,*,repair=False,max_events=None):
         if len(checkpoint['trace']['events']) > max_events:
             raise ValueError('max_events is smaller than the immutable checkpoint event history')
     c=Controller(instance,checkpoint['config'],code_snapshot=checkpoint['trace']['code_snapshot'])
-    c.engine=replay_prefix(instance,checkpoint['trace'],checkpoint['config'])
+    # The checkpoint is authenticated by the independent replay above; the world Engine
+    # of the resumed controller is rebuilt here by replaying the same verified prefix.
+    from fms.simulation.engine import Engine
+    trace=checkpoint['trace']
+    engine=Engine(instance,spatial=True,mode=trace['mode'],code_snapshot=trace['code_snapshot'],perturbations=checkpoint['config'])
+    if trace['instance_hash']!=instance.content_hash() or trace['initial_state']!=engine.state.export():raise ValueError('initial state or instance changed')
+    c.engine=_extend_replay(engine,trace)
     c.hardware=check_adapter_history(checkpoint['commands'],checkpoint['acknowledgements'],checkpoint['trace'])
     c.vision=check_observations(checkpoint['observations'],checkpoint['pending_observations'],checkpoint['trace'],checkpoint['timestamp'])
     for field in ['paths','timelines','positions','yaws','pending_segments','pending_observations','replans','retries','safe_stops','failure_used','stopped']:

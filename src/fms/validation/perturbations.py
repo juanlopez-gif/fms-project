@@ -56,41 +56,20 @@ def _unfinished(state,cancelled):
 
 
 def replay_prefix(instance,trace,config):
-    from fms.simulation.engine import Engine
+    """Independent replay (fms.validation.history) of an authenticated trace prefix."""
+    from fms.validation.history import History
     _snapshot_identity(trace['code_snapshot'])
     if trace['time_unit']!=instance.time_unit.model_dump(mode='json') or trace['seed']!=instance.seeds.scenario:
         raise ValueError('trace units or scenario seed differ from instance')
-    e=Engine(instance,spatial=True,mode=trace['mode'],code_snapshot=trace['code_snapshot'],perturbations=config)
-    if trace['instance_hash']!=instance.content_hash() or trace['initial_state']!=e.state.export():raise ValueError('initial state or instance changed')
-    return _extend_replay(e, trace)
+    h=History(instance,config=config,mode=trace['mode'],code_snapshot=trace['code_snapshot'])
+    if trace['instance_hash']!=instance.content_hash() or trace['initial_state']!=h.state.export():raise ValueError('initial state or instance changed')
+    return _extend_replay(h, trace)
 
 
-def _extend_replay(engine, trace):
+def _extend_replay(replayer, trace):
     """Accept only an identical old prefix and independently replay new batches."""
-    event_count = len(engine.trace.events)
-    snapshot_count = len(engine.trace.snapshots)
-    if (trace['events'][:event_count] != engine.trace.events
-            or trace['snapshots'][:snapshot_count] != engine.trace.snapshots):
-        raise ValueError('verified event or snapshot prefix rewritten')
-    events = trace['events'][event_count:]
-    snapshots = trace['snapshots'][snapshot_count:]
-    starts = [event['action'] for event in events if event['type'] == 'START']
-    if any(type(a[k]) is not int for a in starts for k in ('start','end')) or any(type(s['timestamp']) is not int for s in snapshots+events):
-        raise ValueError('history requires integer ticks')
-    start_by_id = {a['id']: (index, a) for index, a in enumerate(starts)}
-    known = set(engine.state.completed) | set(engine.state.active)
-    if len(start_by_id) != len(starts) or known.intersection(start_by_id):
-        raise ValueError('duplicate physical start')
-    for state in snapshots:
-        present = set(state['active']) | set(state['completed'])
-        batch = sorted(start_by_id[aid] for aid in present-known)
-        engine.advance(state['timestamp'], [action for _, action in batch])
-        if engine.state.export() != state:
-            raise ValueError('snapshot custody/reservations/time differs from event replay')
-        known = present
-    if engine.trace.events[event_count:] != events:
-        raise ValueError('event history rewritten or omitted')
-    return engine
+    from fms.validation.history import extend
+    return extend(replayer, trace)
 
 
 def check_adapter_history(commands,acks,trace):
@@ -167,11 +146,11 @@ def _verify_checkpoint(instance, checkpoint, *, include_geometry=False, replay_e
         if replay_engine is None:
             e = replay_prefix(world, raw['trace'], raw['config'])
         else:
-            # This engine belongs to one live controller and one immutable scenario.
+            # This replayer belongs to one live controller and one immutable scenario.
             for key in ('code_snapshot','instance_hash','mode','time_unit','seed','initial_state'):
                 if raw['trace'][key] != getattr(replay_engine.trace, key):
                     raise ValueError('live trace identity differs: '+key)
-            if raw['config'] != replay_engine.perturbations.model_dump(mode='json'):
+            if raw['config'] != replay_engine.config:
                 raise ValueError('live perturbation scenario differs')
             e = _extend_replay(replay_engine, raw['trace'])
         if e.state.export()!=raw['state'] or raw['timestamp']!=e.state.timestamp:raise ValueError('checkpoint state differs')
@@ -220,7 +199,7 @@ def _verify_checkpoint(instance, checkpoint, *, include_geometry=False, replay_e
 
 def verify_hold(instance, checkpoint):
     """Authenticate the recoverable prefix, then drain only begun work and hold to H."""
-    from fms.simulation.engine import Violation
+    from fms.validation.history import HistoryViolation
 
     prefix = verify_checkpoint(instance, checkpoint)
     report = dict(prefix, checkpoint_valid=prefix['valid'], nonpreemptive=True,
@@ -236,7 +215,7 @@ def verify_hold(instance, checkpoint):
     try:
         for tick in sorted(t for t in boundaries if t >= checkpoint['timestamp']):
             engine.advance(tick, [])
-    except Violation as exc:
+    except HistoryViolation as exc:
         tick = exc.diagnostic['timestamp']
         report.update(valid=False, first_incompatible_tick=tick, through_tick=tick-1,
                       diagnostics=[exc.diagnostic])
@@ -302,6 +281,7 @@ def verify_execution(instance,bundle):
         e=replay_prefix(world,trace,config)
         cancelled={jid:at for jid,at in cancelled.items() if at<=e.state.timestamp}
         if trace['status']!='COMPLETED' or _unfinished(e.state,cancelled) or e.state.active:raise ValueError('physical execution did not finish')
+        e.finish(cancelled)
         if e.intervals!=bundle['physical_actions']:raise ValueError('physical action history differs')
         # Plan normalization only strips typed defaults; every physical interval must match.
         physical={a['id']:a for a in e.intervals if a['type']!='EMPTY_MOVE'}
