@@ -13,16 +13,19 @@ def classify_block(pending, *, future_events=(), budget_exhausted=False, wait_fo
     return dict(status=status,pending=pending,wait_for=graph,cycle=witness,future_events=list(future_events),alternatives_exhausted=alternatives_exhausted)
 
 
-def classify_dispatch_wait(engine, pending):
+def classify_dispatch_wait(engine, pending, *, exclude=()):
     """Certify a closed set of jobs from necessary custody dependencies.
 
     Every admissible next transition for a certified piece needs a resource
     held by the closed set. Unmodelled conditions and unowned alternatives
     leave the result inconclusive. This describes this serial policy only.
+    Jobs in ``exclude`` (e.g. cancelled orders) never wait and are never certified.
     """
     state = engine.state
     alternatives = {}
     for jid, piece in state.pieces.items():
+        if jid in exclude:
+            continue
         job = engine.jobs[jid]
         stage = piece['stage']
         choices = []
