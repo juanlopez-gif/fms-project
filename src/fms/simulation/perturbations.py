@@ -1,4 +1,4 @@
-"""Seeded, action-keyed simulation disturbances; never changes nominal inputs."""
+"""Seeded simulation disturbances (action- or job_sequence-keyed delays); never changes nominal inputs."""
 import hashlib
 import math
 from typing import Literal
@@ -66,6 +66,9 @@ class PerturbationConfig(StrictModel):
     path_blocked: list[Blockage] = Field(default_factory=list)
     job_cancelled: list[Cancellation] = Field(default_factory=list)
     new_job: list[NewJob] = Field(default_factory=list)
+    # Draw key of the duration delays: the action id (historical) or the physical
+    # operation (job or vehicle, type, ordinal), shared by every strategy.
+    realization_key: Literal['action','job_sequence'] = 'action'
     @model_serializer(mode='wrap')
     def _omit_empty_windows(self, handler):
         # Configurations without windows keep their historical dump and hash.
@@ -74,6 +77,8 @@ class PerturbationConfig(StrictModel):
         if data.get('transport')==Delay().model_dump():data.pop('transport',None)
         for name in (*WINDOW_FIELDS,'path_blocked','job_cancelled','new_job'):
             if not data.get(name):data.pop(name,None)
+        # The default draw key is omitted too.
+        if data.get('realization_key')=='action':data.pop('realization_key',None)
         return data
     @model_validator(mode='after')
     def failure_kind(self):
@@ -119,12 +124,39 @@ def window_resource(window):
     return dict(kind=dict(WINDOW_FIELDS.values())[window['kind']],id=window['resource_id'])
 
 
-def duration_delay(config, action):
-    if action['type'] in {'MOVE','EMPTY_MOVE'}:return draw(config,'transport',action['id'])
-    return draw(config,'process' if action['type']=='PROCESS' else 'handling',action['id'])
+def keyed_by_sequence(config):
+    """True when duration delays are keyed by (job or vehicle, type, ordinal)."""
+    return PerturbationConfig.model_validate(config).realization_key=='job_sequence'
 
 
-def realize_movement(config, action, segments):
+def realization_owner(action):
+    """'job/<job_id>' for an action of a job, else 'vehicle/<vehicle_id>' (EMPTY_MOVE)."""
+    return f"job/{action['job_id']}" if action.get('job_id') is not None else f"vehicle/{action.get('vehicle_id')}"
+
+
+def realization_ordinals(events):
+    """{action_id: k} from START events in order: k = earlier starts of the same owner and type."""
+    seen={};out={}
+    for ev in events:
+        if ev['type']!='START':continue
+        a=ev['action'];key=(realization_owner(a),a['type'])
+        out[a['id']]=seen.get(key,0);seen[key]=out[a['id']]+1
+    return out
+
+
+def duration_delay(config, action, ordinal=None):
+    """Seeded duration delay of an action.
+
+    Default key ('action'): the action id; ``ordinal`` is ignored. With 'job_sequence'
+    the event is '<owner>/<type>/<ordinal>' (see realization_owner) and ``ordinal``,
+    the number of earlier starts of the same owner and type, is required."""
+    category='transport' if action['type'] in {'MOVE','EMPTY_MOVE'} else 'process' if action['type']=='PROCESS' else 'handling'
+    if not keyed_by_sequence(config):return draw(config,category,action['id'])
+    if type(ordinal) is not int or ordinal<0:raise ValueError('job_sequence realization requires a nonnegative integer ordinal')
+    return draw(config,category,f"{realization_owner(action)}/{action['type']}/{ordinal}")
+
+
+def realize_movement(config, action, segments, ordinal=None):
     """Realized segments of a movement: a stationary hold at its origin pose during
     the seeded transport delay d, then the nominal route shifted by d ticks.
 
@@ -134,7 +166,7 @@ def realize_movement(config, action, segments):
     from copy import deepcopy
     from fms.routing.reservations import stationary
     segments=deepcopy(list(segments or []))
-    d=duration_delay(config,action) if action['type'] in {'MOVE','EMPTY_MOVE'} else 0
+    d=duration_delay(config,action,ordinal) if action['type'] in {'MOVE','EMPTY_MOVE'} else 0
     if not d or not segments:return segments
     first=min(segments,key=lambda s:(s['start'],s['end']))
     hold=stationary(first['vehicle_id'],first['start_position'],first['start_yaw'],action['start'],action['start']+d,

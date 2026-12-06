@@ -10,12 +10,44 @@ from copy import deepcopy
 from fms.validation.spacetime import digest, plan_digest
 
 
-def expected_delay(config,kind,action_id):
+class KeyedDelays:
+    """A scenario plus the draw event of each started action, computed here from a trace
+    (``realization_events``); ``expected_delay`` reads the event of an action id from it."""
+    def __init__(self,config,events):
+        self.config=config;self.events=events
+
+
+def realization_event(action,ordinal):
+    """Draw event of the 'job_sequence' key, computed independently of the simulator:
+    'job/<job_id>/<type>/<k>' or, without job, 'vehicle/<vehicle_id>/<type>/<k>'."""
+    owner='job/'+str(action['job_id']) if action.get('job_id') is not None else 'vehicle/'+str(action.get('vehicle_id'))
+    return owner+'/'+action['type']+'/'+str(ordinal)
+
+
+def realization_events(events):
+    """{action_id: event} of the START events in trace order (k = earlier starts of the same
+    job or vehicle and type)."""
+    counts=defaultdict(int);out={}
+    for ev in events:
+        if ev['type']!='START':continue
+        a=ev['action'];owner=realization_event(a,0).rsplit('/',1)[0]
+        out[a['id']]=realization_event(a,counts[owner]);counts[owner]+=1
+    return out
+
+
+def expected_delay(config,kind,action_id,event=None):
+    """Seeded delay of a service or PROCESS (movements are timed by geometry: 0).
+    The draw event is the action id under the default key, else ``event`` (or the event
+    recorded for ``action_id`` when ``config`` is a ``KeyedDelays``)."""
     from fms.simulation.perturbations import PerturbationConfig
+    if isinstance(config,KeyedDelays):
+        event=config.events.get(action_id) if event is None else event;config=config.config
     cfg=PerturbationConfig.model_validate(config).model_dump(mode='json')
     if kind in {'MOVE','EMPTY_MOVE'}:return 0
+    if cfg.get('realization_key','action')=='action':event=action_id
+    elif event is None:raise ValueError(f'job_sequence realization: no draw event for {action_id}')
     category='process' if kind=='PROCESS' else 'handling';rule=cfg[category]
-    n=int(hashlib.sha256((str(cfg['seed'])+':'+category+':'+action_id).encode()).hexdigest(),16)
+    n=int(hashlib.sha256((str(cfg['seed'])+':'+category+':'+event).encode()).hexdigest(),16)
     return rule['minimum']+n%(rule['maximum']-rule['minimum']+1)
 
 
@@ -270,13 +302,15 @@ def verify_execution(instance,bundle):
                     raise ValueError(f"PATH_BLOCKED: {aid} starts through a blocked path")
         world=new_jobs(instance,config,trace['events'],finished=True)
         cancelled=cancelled_jobs(config,trace['events'],float('inf'))
+        # Under 'job_sequence' the plan's durations are checked with the draw events of the trace.
+        delays=KeyedDelays(config,realization_events(trace['events'])) if config.get('realization_key','action')!='action' else config
         if cancelled or world is not instance:
             # The production plan covers the extended instance (NEW_JOB) minus the cancelled
             # jobs; it keeps the identity of the given instance.
             if plan['instance_hash']!=instance.content_hash():raise ValueError('plan instance differs')
             produced=type(world).model_validate(dict(world.model_dump(mode='json'),jobs=[j.model_dump(mode='json') for j in world.jobs if j.id not in cancelled]))
-            temporal=timing(produced,dict(plan,instance_hash=produced.content_hash()),spatial=True,perturbations=config)
-        else:temporal=timing(instance,plan,spatial=True,perturbations=config)
+            temporal=timing(produced,dict(plan,instance_hash=produced.content_hash()),spatial=True,perturbations=delays)
+        else:temporal=timing(instance,plan,spatial=True,perturbations=delays)
         diagnostics.extend(temporal['violations'])
         e=replay_prefix(world,trace,config)
         cancelled={jid:at for jid,at in cancelled.items() if at<=e.state.timestamp}

@@ -8,7 +8,8 @@ from fms.adapters import HardwareCommand, Observation, SimulatedHardware, Simula
 from fms.domain.observed_state import ControllerCheckpoint
 from fms.simulation.engine import Engine, Violation
 from fms.simulation.perturbations import (PerturbationConfig, blocking, duration_delay, draw, effective_cancellations,
-    extended_instance, realize_job_cancellations, realize_movement, realize_new_jobs, realize_path_blocks, window_resource)
+    extended_instance, realization_ordinals, realize_job_cancellations, realize_movement, realize_new_jobs, realize_path_blocks,
+    window_resource)
 from fms.validation.spacetime import digest, plan_digest
 
 
@@ -58,8 +59,11 @@ class Controller:
         self._verified_checkpoint = None
         self.on_checkpoint = None
         self._last_capture=-1
-    def prepare(self,a):
-        a=deepcopy(a);a['end']+=duration_delay(self.config,a);return a
+    def ordinal(self,a):
+        """Realization ordinal of an action about to start (None under the default key)."""
+        return self.engine.next_ordinal(a) if self.config.realization_key=='job_sequence' else None
+    def prepare(self,a,ordinal=None):
+        a=deepcopy(a);a['end']+=duration_delay(self.config,a,self.ordinal(a) if ordinal is None else ordinal);return a
     def poses(self):
         t=self.engine.state.timestamp
         return {v.id:pose_at(self.positions[v.id],self.yaws[v.id],[s for s in self.pending_segments if s['vehicle_id']==v.id],t) for v in self.instance.vehicles}
@@ -179,7 +183,7 @@ class Controller:
         if a['end']>a['start']:nominal.advance(a['end'],[])
         # World step: the realized duration is applied just before the physical start.
         # A transport delay holds the vehicle at its origin pose, then the route runs shifted.
-        if movement is not None:movement=realize_movement(self.config,a,movement)
+        if movement is not None:movement=realize_movement(self.config,a,movement,self.ordinal(a))
         # A movement whose realized route (hold included) crosses an active blocked path
         # cannot start; rejected before any physical or adapter effect (non-preemptive).
         if movement and a['type'] in {'MOVE','EMPTY_MOVE'}:
@@ -337,8 +341,9 @@ class Controller:
         from fms.validation.spacetime import trajectory_export
         # Metrics bind the trace identity: the world (extended) instance under NEW_JOB.
         result=metrics(self.engine.trace,trajectory_export(self.world,plan,trace=self.engine.trace))
-        result.update(process_delay=sum(duration_delay(self.config,a) for a in self.engine.intervals if a['type']=='PROCESS'),
-            handling_delay=sum(duration_delay(self.config,a) for a in self.engine.intervals if a['type'] not in {'PROCESS','MOVE','EMPTY_MOVE'}),
+        ordinals=realization_ordinals(self.engine.trace.events)
+        result.update(process_delay=sum(duration_delay(self.config,a,ordinals.get(a['id'])) for a in self.engine.intervals if a['type']=='PROCESS'),
+            handling_delay=sum(duration_delay(self.config,a,ordinals.get(a['id'])) for a in self.engine.intervals if a['type'] not in {'PROCESS','MOVE','EMPTY_MOVE'}),
             replans=len(self.replans),retries=len(self.retries),safe_stops=len(self.safe_stops))
         if self.cancelled():
             # Effectively cancelled jobs never start; the makespan covers the jobs produced.
