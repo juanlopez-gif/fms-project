@@ -76,6 +76,7 @@ P11: clon limpio del remoto, 1300 passed, CI PASS; merge `ce0beef`). Detalle en 
 
 ## Siguiente
 
+- P13-T07c verificada PASS (FEATURE, CRITICAL; test `test_job_sequence_ordinal_multi_operation` que mata las mutaciones M2 y M4 del ordinal de `job_sequence`; resuelve P13-T07a-NF1; solo tests e informe, `src/` intacto; commit `f30b499`; pendiente de merge). Siguiente: P13-T07d… según la tabla de D-04, antes de P13-T08 y P13-GATE.
 - P13-T07b verificada PASS (DOCUMENTATION, HIGH; decisión D-04 con la semántica de S0–S3 y la descomposición en P13-T07c…P13-T07i; solo documentación; commit `e9a2857`; pendiente de merge). Siguiente: P13-T07c (resolver P13-T07a-NF1) y el resto de la tabla de D-04 antes de P13-T08 y P13-GATE.
 - P13-T07a verificada PASS (FEATURE, CRITICAL; `realization_key=job_sequence` opcional en `PerturbationConfig`: el sorteo de retrasos de duración se indexa por (trabajo|vehículo, tipo, ordinal) y no por el id de acción, en simulación y en el comprobador independiente; por defecto nada cambia; commit `e16a3bc`; pendiente de merge). Quedan P13-T07/T08 y P13-GATE según el plan de fase; conviene resolver P13-T07a-NF1 antes de apoyar P13-T08 en esta clave.
 - P13-T06 verificada PASS (FEATURE, HIGH; estado `DEADLOCK` con certificado de grafo de esperas alcanzable en `simulate --replan` con controlador; los bloqueos sin ciclo siguen en `UNKNOWN`; commit `9a4340f`; pendiente de merge). Queda P13-GATE según el plan de fase.
