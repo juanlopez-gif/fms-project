@@ -2,6 +2,8 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P13-T06 (FEATURE, HIGH): verificada PASS (ciclo 1, commit verificado 9a4340f sobre main 6d22687; AC1–AC6 PASS, oráculo del Decisor PASS, 6 tests nuevos, suite completa 1669 tests sin fallos; 4 ficheros, 271/700 LOC netas, 0 desvío de alcance). Hallazgos nuevos: ninguno. P-26 pasa a VERIFIED_FIXED. Resultado científico: NOT_APPLICABLE.
+
 Estado P13-T05 (FEATURE, CRITICAL): verificada PASS (ciclo 3, commit verificado 9753241 sobre main 210b701; AC1–AC7 PASS, oráculo del Decisor PASS, diez oráculos de P13 PASS, 47 tests nuevos, suite completa 1663 passed; 6 ficheros, 1310/1400 LOC netas, 0 desvío de alcance). Ciclos 1 y 2 FAIL (CRITERIA): comprobaciones de la semántica 1 sin test que las mate. Hallazgos nuevos: P13-T05-NF1..NF5 (DISCOVERED). Resultado científico: NOT_APPLICABLE.
 
 Estado P13-T01 (FEATURE, HIGH): verificada PASS (ciclo 1, commit verificado 0552c86; AC1–AC4 PASS, oráculo externo PASS, 41 tests nuevos, suite completa 1449 passed; 3 ficheros, +562/−0, 0 desvío de alcance). Hallazgo nuevo: P13-T01-NF1 (DISCOVERED). Resultado científico: NOT_APPLICABLE.
@@ -115,7 +117,7 @@ Estado P12-T07b (PERFORMANCE, HIGH; rediseño de P12-T07 con `plan_hash_nocode`)
 | P-23 | DISCOVERED | MEDIO | next(...) sin defecto y excepciones no capturadas (NO VERIFICADO) (fuente: AUDIT_FMS_PROJECT_2026-12-02.md §15) | Semilla D-01 §3; pendiente de triaje. |
 | P-24 | DISCOVERED | MEDIO | Tres dependencias fijadas con avisos de seguridad; lock sin hashes (fuente: AUDIT_FMS_PROJECT_2026-12-02.md §15) | Corregido en 851f0d1, pendiente de P11-T12 (candidata no integrada). |
 | P-25 | VERIFIED_FIXED | MEDIO | Topes silenciosos en --bound-seconds y --max-iterations (fuente: AUDIT_FMS_PROJECT_2026-12-02.md §15) | Corregido en la CLI por P12-T06 (commit verificado `1bca8e8`, PASS ciclo 2): rechazo con salida 2 de `--bound-seconds`/`--solver-seconds` > `max_time_seconds` y de `--max-iterations` explícito con perfiles no iterativos; sin el flag cada planificador usa su defecto. Informe `docs/tasks/P12-T06_topes.md`. Pasa a CLOSED al integrarse. |
-| P-26 | DISCOVERED | BAJO | Estado DEADLOCK inalcanzable (fuente: AUDIT_FMS_PROJECT_2026-12-02.md §15) | Semilla D-01 §3; pendiente de triaje. |
+| P-26 | VERIFIED_FIXED | BAJO | Estado DEADLOCK inalcanzable (fuente: AUDIT_FMS_PROJECT_2026-12-02.md §15) | Corregido por P13-T06 (verificada PASS, commit 9a4340f; pendiente de merge): `simulate --replan` certifica DEADLOCK con grafo de esperas; pasa a CLOSED al integrarse. |
 | P-27 | DISCOVERED | BAJO | plan.json escrito antes de verificar y dejado si es inválido (fuente: AUDIT_FMS_PROJECT_2026-12-02.md §15) | Semilla D-01 §3; pendiente de triaje. |
 | P-28 | DISCOVERED | BAJO | simulate --replan sin perturbaciones ejecuta el despacho dos veces (fuente: AUDIT_FMS_PROJECT_2026-12-02.md §15) | Semilla D-01 §3; pendiente de triaje. |
 | P-29 | DISCOVERED | BAJO | Claves YAML duplicadas resueltas en silencio (fuente: AUDIT_FMS_PROJECT_2026-12-02.md §15) | Corregido en 851f0d1, pendiente de P11-T12 (candidata no integrada). |
