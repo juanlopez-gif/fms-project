@@ -238,59 +238,64 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
             if controller is not None and controller.resume_world(t,future[0] if future else None):
                 # Resume on the world's observation, not on the hidden window end.
                 now=e.state.timestamp
-                return True if any(o['received_at']<=now for o in controller.pending_observations) or now in controller.cancelled().values() else wait(now,belief)
+                return True if any(o['received_at']<=now for o in controller.pending_observations) or now in controller.cancelled().values() or now in controller.arrived().values() else wait(now,belief)
             if not future or future[0]>instance.horizon:return False
             e.advance(future[0],[])
             return True
-        while observe() is None or not all(p['stage']=='DONE' or jid in cancelled() for jid,p in view.pieces.items()):
-            if controller is not None and controller.stopped:status='SAFE_STOP';break
-            if time.monotonic()>=deadline:status='TIMEOUT';break
-            progressed=False;blockers=[]
-            pending=sorted(view.pieces.items(),key=lambda item:(item[1]['ready'],item[0])) if view is not None else []
-            intents=[]
-            for jid,p in pending:
-                for a in candidates(jid):
-                    key=(a.get('job_id'),a.get('operation_id'),a['type'])
-                    ar=[r['id'] for r in a['resources'] if r['kind']=='arm']
-                    if arms=='coordinated' and ar and selected_arms.get(key)!=ar[0]:continue
-                    intents.append((rank.get(key,float('inf')) if arms=='coordinated' else 0,a))
-            if arms=='coordinated':
-                # Preserve local non-arm intent positions; reorder only competing
-                # arm services using the genuine production coordination seed.
-                services=iter(sorted([pair for pair in intents if any(r['kind']=='arm' for r in pair[1]['resources'])],key=lambda pair:pair[0]))
-                intents=[next(services) if any(r['kind']=='arm' for r in pair[1]['resources']) else pair for pair in intents]
-            for _,a in intents:
-                try:commit(a)
-                except Violation as exc:
-                    blockers.append(exc.diagnostic)
-                    if controller is not None and exc.diagnostic['code']=='ADAPTER_FAILURE' and not controller.stopped:
-                        # A repaired rejected order is terminal; re-enumerate a new intent ID.
-                        progressed=True;break
-                    continue
-                progressed=True;break
-            if progressed:continue
-            if controller is not None and controller.stopped:
-                status='SAFE_STOP'
-                break
-            if wait(e.state.timestamp,view):continue
-            status='TIMEOUT' if time.monotonic()>=deadline or any(r['status']=='BUDGET_EXHAUSTED' for r in routes.values()) else 'UNKNOWN';break
-        if status=='COMPLETED':
-            for vid in list(e.state.vehicles):
-                parking=e.vs[vid].terminal_parking_id
-                if parking and any(a.get('vehicle_id')==vid for a in e.intervals):
-                    # Terminal parking also waits to observe the last unload.
-                    while observe() is None:
-                        if not wait(e.state.timestamp,None):raise Violation('OBSERVATION','no observation can reveal the last completion before the horizon','parking',vid,e.state.timestamp)
-                    v=view.vehicles[vid]
-                    from fms.validation.yaw import within_yaw_tolerance
-                    dest = loc('parking', parking)
-                    slot = next(p for p in instance.parking_slots if p.id == parking)
-                    if (v['location'] == dest and dist(positions[vid], slot.position) <= instance.spatial_config.tolerance
-                            and (slot.yaw is None or within_yaw_tolerance(yaws[vid], slot.yaw, slot.yaw_tolerance))):
+        while True:
+            while observe() is None or not all(p['stage']=='DONE' or jid in cancelled() for jid,p in view.pieces.items()):
+                if controller is not None and controller.stopped:status='SAFE_STOP';break
+                if time.monotonic()>=deadline:status='TIMEOUT';break
+                progressed=False;blockers=[]
+                pending=sorted(view.pieces.items(),key=lambda item:(item[1]['ready'],item[0])) if view is not None else []
+                intents=[]
+                for jid,p in pending:
+                    for a in candidates(jid):
+                        key=(a.get('job_id'),a.get('operation_id'),a['type'])
+                        ar=[r['id'] for r in a['resources'] if r['kind']=='arm']
+                        if arms=='coordinated' and ar and selected_arms.get(key)!=ar[0]:continue
+                        intents.append((rank.get(key,float('inf')) if arms=='coordinated' else 0,a))
+                if arms=='coordinated':
+                    # Preserve local non-arm intent positions; reorder only competing
+                    # arm services using the genuine production coordination seed.
+                    services=iter(sorted([pair for pair in intents if any(r['kind']=='arm' for r in pair[1]['resources'])],key=lambda pair:pair[0]))
+                    intents=[next(services) if any(r['kind']=='arm' for r in pair[1]['resources']) else pair for pair in intents]
+                for _,a in intents:
+                    try:commit(a)
+                    except Violation as exc:
+                        blockers.append(exc.diagnostic)
+                        if controller is not None and exc.diagnostic['code']=='ADAPTER_FAILURE' and not controller.stopped:
+                            # A repaired rejected order is terminal; re-enumerate a new intent ID.
+                            progressed=True;break
                         continue
-                    duration=route_duration(vid,'empty',v['location'],dest)
-                    if duration is None:status='UNKNOWN';break
-                    commit(make('EMPTY_MOVE',None,v['location'],dest,[('vehicle',vid)],duration,vehicle_id=vid))
+                    progressed=True;break
+                if progressed:continue
+                if controller is not None and controller.stopped:
+                    status='SAFE_STOP'
+                    break
+                if wait(e.state.timestamp,view):continue
+                status='TIMEOUT' if time.monotonic()>=deadline or any(r['status']=='BUDGET_EXHAUSTED' for r in routes.values()) else 'UNKNOWN';break
+            if status=='COMPLETED':
+                for vid in list(e.state.vehicles):
+                    parking=e.vs[vid].terminal_parking_id
+                    if parking and any(a.get('vehicle_id')==vid for a in e.intervals):
+                        # Terminal parking also waits to observe the last unload.
+                        while observe() is None:
+                            if not wait(e.state.timestamp,None):raise Violation('OBSERVATION','no observation can reveal the last completion before the horizon','parking',vid,e.state.timestamp)
+                        v=view.vehicles[vid]
+                        from fms.validation.yaw import within_yaw_tolerance
+                        dest = loc('parking', parking)
+                        slot = next(p for p in instance.parking_slots if p.id == parking)
+                        if (v['location'] == dest and dist(positions[vid], slot.position) <= instance.spatial_config.tolerance
+                                and (slot.yaw is None or within_yaw_tolerance(yaws[vid], slot.yaw, slot.yaw_tolerance))):
+                            continue
+                        duration=route_duration(vid,'empty',v['location'],dest)
+                        if duration is None:status='UNKNOWN';break
+                        commit(make('EMPTY_MOVE',None,v['location'],dest,[('vehicle',vid)],duration,vehicle_id=vid))
+            # World: a NEW_JOB order still to come keeps the execution open; the idle
+            # dispatcher (already parked) only waits and is woken at the arrival tick.
+            if status!='COMPLETED' or controller is None or not controller.awaiting():break
+            if not wait(e.state.timestamp,None):status='UNKNOWN';break
     except Violation as exc:
         status='UNKNOWN';blockers.append(exc.diagnostic)
     except TimeoutError as exc:
@@ -323,13 +328,14 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
                 loaded=True;job_id=next(a['job_id'] for a in e.intervals if a['id']==row['action_id'])
             elif row['type'] in {'D','D_sink'}:loaded=False;job_id=None
     actions=[a for a in e.intervals if a['type']!='EMPTY_MOVE']
-    produced=instance
+    # The plan covers the extended instance (NEW_JOB copies) minus the cancelled jobs;
+    # it keeps the identity of the given instance.
+    produced=controller.world if controller is not None else instance
     if cancelled():
-        # The plan covers the jobs that were not cancelled; it keeps the instance identity.
-        if len(cancelled())==len(instance.jobs):
+        if len(cancelled())==len(produced.jobs):
             receipt.update(status='UNKNOWN',diagnostics=[dict(code='JOB_CANCELLED',detail='every job was cancelled before starting; there is no production plan to assemble')],elapsed=time.monotonic()-started)
             return receipt
-        produced=type(instance).model_validate(dict(instance.model_dump(mode='json'),jobs=[j.model_dump(mode='json') for j in instance.jobs if j.id not in cancelled()]))
+        produced=type(produced).model_validate(dict(produced.model_dump(mode='json'),jobs=[j.model_dump(mode='json') for j in produced.jobs if j.id not in cancelled()]))
     assignments=[dict(job_id=a['job_id'],operation_id=a['operation_id'],machine_id=a['machine_id']) for a in actions if a['type']=='PROCESS']
     sequences=[dict(vehicle_id=v.id,mission_ids=[a['mission_id'] for a in actions if a['type']=='MOVE' and a['vehicle_id']==v.id]) for v in instance.vehicles]
     plan=assemble(produced,actions,assignments,sequences,sorted(timelines,key=lambda x:(x['vehicle_id'],x['start'],x['end'])),

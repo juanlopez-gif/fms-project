@@ -8,7 +8,7 @@ from fms.adapters import HardwareCommand, Observation, SimulatedHardware, Simula
 from fms.domain.observed_state import ControllerCheckpoint
 from fms.simulation.engine import Engine, Violation
 from fms.simulation.perturbations import (PerturbationConfig, blocking, duration_delay, draw, effective_cancellations,
-    realize_job_cancellations, realize_movement, realize_path_blocks, window_resource)
+    extended_instance, realize_job_cancellations, realize_movement, realize_new_jobs, realize_path_blocks, window_resource)
 from fms.validation.spacetime import digest, plan_digest
 
 
@@ -28,7 +28,10 @@ def pose_at(position,yaw,segments,t):
 class Controller:
     def __init__(self,instance,config=None,*,code_snapshot='unversioned'):
         self.instance=instance;self.config=PerturbationConfig.model_validate({} if config is None else config)
-        self.engine=Engine(instance,mode='policy',spatial=True,code_snapshot=code_snapshot,perturbations=self.config)
+        # NEW_JOB: the world holds the extended instance (copies released at their arrival);
+        # the dispatcher learns of a new job only from its tick (see belief, arrived).
+        self.new_jobs=realize_new_jobs(self.config);self.world=extended_instance(instance,self.config)
+        self.engine=Engine(self.world,mode='policy',spatial=True,code_snapshot=code_snapshot,perturbations=self.config)
         known=dict(machine={m.id for m in instance.machines},vehicle={v.id for v in instance.vehicles})
         for w in self.engine.windows():
             ref=window_resource(w)
@@ -72,6 +75,13 @@ class Controller:
         (default: the world's current tick); none is revealed before its ``at``."""
         now=self.engine.state.timestamp if now is None else now
         return effective_cancellations([c for c in self.cancellations if c['at']<=now],self.engine.trace.events)
+    def arrived(self,now=None):
+        """{job_id: at} of NEW_JOB orders already issued at tick ``now`` (default: the world's tick)."""
+        now=self.engine.state.timestamp if now is None else now
+        return {n['job_id']:n['at'] for n in self.new_jobs if n['at']<=now}
+    def awaiting(self):
+        """World: a NEW_JOB order is still to come, so the execution cannot finish yet."""
+        return len(self.arrived())<len(self.new_jobs)
     def resume_world(self,t,before=None):
         """World step while the dispatcher waits: a resource returns at the end of
         its active window (or a blocked path reopens) and the world captures an observation there. The
@@ -82,6 +92,8 @@ class Controller:
         # takes effect: nothing starts while it waits, so the job has not begun).
         ends+=[at for at in effective_cancellations([c for c in self.cancellations if c['at']>t],self.engine.trace.events).values()
             if at<=self.instance.horizon and (before is None or at<before)]
+        # ... and by a NEW_JOB order at its arrival tick.
+        ends+=[n['at'] for n in self.new_jobs if t<n['at']<=self.instance.horizon and (before is None or n['at']<before)]
         if not ends:return False
         self.engine.advance(min(ends),[]);self.capture()
         return True
@@ -112,7 +124,7 @@ class Controller:
     def _verify_live_checkpoint(self, checkpoint):
         from fms.validation.perturbations import _verify_checkpoint
         if self._verified_engine is None:
-            self._verified_engine = Engine(self.instance, spatial=True, mode='policy',
+            self._verified_engine = Engine(self.world, spatial=True, mode='policy',
                                           code_snapshot=self.engine.trace.code_snapshot,
                                           perturbations=self.config)
         report = _verify_checkpoint(self.instance, checkpoint, replay_engine=self._verified_engine,
@@ -155,6 +167,10 @@ class Controller:
         # World: no action of a job with an effective cancellation starts from its tick on.
         if a.get('job_id') in self.cancelled(e.state.timestamp):
             raise Violation('JOB_CANCELLED',f"job {a['job_id']} cancelled at {self.cancelled()[a['job_id']]}",a['id'],a['job_id'],e.state.timestamp)
+        # World: no action of a new job starts before its arrival.
+        arrival=next((n['at'] for n in self.new_jobs if n['job_id']==a.get('job_id')),None)
+        if arrival is not None and e.state.timestamp<arrival:
+            raise Violation('NEW_JOB',f"job {a['job_id']} arrives at {arrival}",a['id'],a['job_id'],e.state.timestamp)
         # Decision layer: preflight with the NOMINAL duration (no perturbations).
         nominal=copy(e);nominal.perturbations=None;nominal.state=deepcopy(e.state);nominal.intervals=[]
         nominal.trace=e.trace.model_copy(update=dict(events=[],snapshots=[],diagnostics=[]))
@@ -245,6 +261,9 @@ class Controller:
         from fms.simulation.state import State
         e=self.engine;observed=self.vision.latest()
         base=deepcopy(observed.state['physical'] if observed else e.trace.initial_state)
+        # A new job is unknown to the dispatcher before its arrival order.
+        for n in self.new_jobs:
+            if n['job_id'] not in self.arrived():base['pieces'].pop(n['job_id'],None)
         started={ack['order_id'] for ack in self.hardware.history() if ack['status']=='started'}
         view=copy(e);view.state=State(**base);view.intervals=[]
         view.trace=e.trace.model_copy(update=dict(events=[],snapshots=[],diagnostics=[]))
@@ -315,7 +334,8 @@ class Controller:
     def metrics(self,plan):
         from fms.visualization.metrics import metrics
         from fms.validation.spacetime import trajectory_export
-        result=metrics(self.engine.trace,trajectory_export(self.instance,plan,trace=self.engine.trace))
+        # Metrics bind the trace identity: the world (extended) instance under NEW_JOB.
+        result=metrics(self.engine.trace,trajectory_export(self.world,plan,trace=self.engine.trace))
         result.update(process_delay=sum(duration_delay(self.config,a) for a in self.engine.intervals if a['type']=='PROCESS'),
             handling_delay=sum(duration_delay(self.config,a) for a in self.engine.intervals if a['type'] not in {'PROCESS','MOVE','EMPTY_MOVE'}),
             replans=len(self.replans),retries=len(self.retries),safe_stops=len(self.safe_stops))
