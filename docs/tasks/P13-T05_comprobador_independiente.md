@@ -163,7 +163,8 @@ separado hace fallar exactamente su test; `to_ticks` con suelo en lugar de techo
 ## Resultados
 
 - Oráculo del Decisor `check_independent_checker.py`: **ORACLE PASS**.
-- `tests/unit/test_independent_history.py`: 42 passed.
+- `tests/unit/test_independent_history.py`: 47 passed (ciclo 3).
 - Diez oráculos de no regresión de P13 (T02c, T03a, T03b, T04a2, T04b, T04b2, T04v, T04c1, T04c2b,
   T04c3b): ORACLE PASS los diez, sobre el árbol confirmado.
-- Suite completa (`run_suite.sh -q -p no:cacheprovider`) sobre el commit de los tests: 1658 tests, 0 fallos, rc 0, 12 min 56 s.
+- Suite completa (`run_suite.sh -q -p no:cacheprovider`) sobre el commit de los tests del ciclo 3 (d355021): 1663 tests, 0 fallos, rc 0.
+- Oráculo del Decisor y diez oráculos de P13 repetidos sobre d355021 confirmado: ORACLE PASS los once.
