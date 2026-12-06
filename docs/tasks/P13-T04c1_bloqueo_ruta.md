@@ -58,4 +58,6 @@ Tipo FEATURE, riesgo CRITICAL (toca `verify_execution`). Invariantes afectados: 
   adaptador, determinismo, reanudación desde checkpoints, validador (rechaza bundles reconstruidos con
   resúmenes de checkpoint recalculados, acepta el control y bloqueos inocuos/no expropiativos), CLI con
   centro fuera -> salida 2 sin `report.json`.
+- Con `--plan` sobre `instances/demo/cell.yaml`, un bloqueo en el origen del primer EMPTY_MOVE al arrancar da
+  `executable: false` con `PATH_BLOCKED: timeline:0` (test `test_plan_execution_through_a_block_is_not_executable`).
 - Oráculo del Decisor `check_path_blocked.py`: ORACLE PASS sobre la rama.

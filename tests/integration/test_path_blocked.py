@@ -281,3 +281,23 @@ def test_cli_center_outside_exits_2_without_report(tmp_path):
                        cwd=str(tmp_path), env=env, capture_output=True, text=True, timeout=300)
     assert p.returncode == 2, p.stdout + p.stderr
     assert not (out / 'report.json').exists()
+
+
+# ---------- --plan: the world does not wait; the validator still enforces (EMPTY_MOVE link) ----------
+
+def test_plan_execution_through_a_block_is_not_executable(tmp_path):
+    from fms.cli import main
+    from fms.simulation.plan_execution import plan_actions, run_plan
+    cell = ROOT / 'instances/demo/cell.yaml'
+    out = tmp_path / 'solve'
+    assert main(['--root', str(ROOT), 'solve', '--profile', 'spatial-portfolio', '--portfolio-strategy', 'portfolio',
+                 '--instance', str(cell), '--out', str(out)]) == 0
+    instance, plan = load_instance(cell), json.loads((out / 'plan.json').read_text())
+    empty = min((a for a in plan_actions(plan) if a['type'] == 'EMPTY_MOVE'), key=lambda a: a['start'])
+    segs = [s for s in plan['trajectories'] if s.get('action_id') == 'timeline/' + empty['id']]
+    assert segs, 'EMPTY_MOVE segments are linked as timeline/<id>'
+    origin = min(segs, key=lambda s: s['start'])['start_position']
+    receipt = run_plan(instance, plan, {'seed': 0, 'path_blocked': [
+        {'center': origin, 'radius': 0.1, 'start': const(empty['start']), 'duration': const(1)}]})
+    assert not receipt['executable']
+    assert f"PATH_BLOCKED: {empty['id']}" in json.dumps(receipt['diagnostics'])
