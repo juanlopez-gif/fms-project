@@ -1,5 +1,6 @@
 """Seeded, action-keyed simulation disturbances; never changes nominal inputs."""
 import hashlib
+import math
 from typing import Literal
 from pydantic import Field, StrictInt, StrictStr, model_serializer, model_validator
 from fms.domain.schemas import StrictModel
@@ -24,6 +25,18 @@ class Unavailability(StrictModel):
         if self.duration.minimum<1:raise ValueError('unavailability duration must be at least one tick')
         return self
 
+class Blockage(StrictModel):
+    """Seeded PATH_BLOCKED window [start, start+duration) in which a movement whose
+    realized route passes within ``radius`` of ``center`` cannot START (non-preemptive)."""
+    center: list[float] = Field(min_length=2, max_length=2)  # [x, y]
+    radius: float = Field(gt=0)
+    start: Delay
+    duration: Delay
+    @model_validator(mode='after')
+    def positive(self):
+        if self.duration.minimum<1:raise ValueError('blockage duration must be at least one tick')
+        return self
+
 WINDOW_FIELDS={'machine_unavailable':('MACHINE_UNAVAILABLE','machine'),'amr_unavailable':('AMR_UNAVAILABLE','vehicle')}
 
 class PerturbationConfig(StrictModel):
@@ -39,13 +52,14 @@ class PerturbationConfig(StrictModel):
     recover: bool = False
     machine_unavailable: list[Unavailability] = Field(default_factory=list)
     amr_unavailable: list[Unavailability] = Field(default_factory=list)
+    path_blocked: list[Blockage] = Field(default_factory=list)
     @model_serializer(mode='wrap')
     def _omit_empty_windows(self, handler):
         # Configurations without windows keep their historical dump and hash.
         data=handler(self)
         # Likewise a default (zero) transport delay is omitted.
         if data.get('transport')==Delay().model_dump():data.pop('transport',None)
-        for name in WINDOW_FIELDS:
+        for name in (*WINDOW_FIELDS,'path_blocked'):
             if not data.get(name):data.pop(name,None)
         return data
     @model_validator(mode='after')
@@ -109,3 +123,32 @@ def realize_movement(config, action, segments):
     hold=stationary(first['vehicle_id'],first['start_position'],first['start_yaw'],action['start'],action['start']+d,
         loaded=first.get('loaded',False),action_id=first.get('action_id'),job_id=first.get('job_id'),kind=first['type'])
     return [hold]+[dict(s,start=s['start']+d,end=s['end']+d) for s in segments]
+
+
+def realize_path_blocks(config):
+    """Realized PATH_BLOCKED windows in configuration order.
+
+    Keys (seed:PATH_BLOCKED:index:field) are disjoint from every other draw.
+    """
+    config=PerturbationConfig.model_validate(config)
+    blocks=[]
+    for index,rule in enumerate(config.path_blocked):
+        key=f'{config.seed}:PATH_BLOCKED:{index}'
+        start=_uniform(rule.start,key+':start')
+        blocks.append(dict(kind='PATH_BLOCKED',index=index,center=list(rule.center),radius=rule.radius,
+            start=start,end=start+_uniform(rule.duration,key+':duration')))
+    return blocks
+
+
+def _segment_distance(c, a, b):
+    """Euclidean distance from point c to the straight segment a-b."""
+    dx,dy=b[0]-a[0],b[1]-a[1];length=dx*dx+dy*dy
+    u=0.0 if length==0 else max(0.0,min(1.0,((c[0]-a[0])*dx+(c[1]-a[1])*dy)/length))
+    return math.hypot(a[0]+u*dx-c[0],a[1]+u*dy-c[1])
+
+
+def blocking(blocks, t, segments):
+    """Blocks active at tick t (start <= t < end) that the given realized segments
+    (straight lines start_position -> end_position, holds included) cross within radius."""
+    return [b for b in blocks if b['start']<=t<b['end'] and any(
+        _segment_distance(b['center'],s['start_position'],s['end_position'])<=b['radius']+1e-9 for s in segments)]

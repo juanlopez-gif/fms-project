@@ -7,7 +7,8 @@ from copy import deepcopy, copy
 from fms.adapters import HardwareCommand, Observation, SimulatedHardware, SimulatedVision
 from fms.domain.observed_state import ControllerCheckpoint
 from fms.simulation.engine import Engine, Violation
-from fms.simulation.perturbations import PerturbationConfig, duration_delay, draw, realize_movement, window_resource
+from fms.simulation.perturbations import (PerturbationConfig, blocking, duration_delay, draw, realize_movement,
+    realize_path_blocks, window_resource)
 from fms.validation.spacetime import digest, plan_digest
 
 
@@ -32,6 +33,11 @@ class Controller:
         for w in self.engine.windows():
             ref=window_resource(w)
             if ref['id'] not in known[ref['kind']]:raise ValueError(f"{w['kind']}: unknown {ref['kind']} {ref['id']}")
+        # PATH_BLOCKED windows are world-only: the dispatcher never reads them.
+        self.blocks=realize_path_blocks(self.config)
+        for b in self.blocks:
+            x,y=b['center']
+            if not (0<=x<=instance.layout.width and 0<=y<=instance.layout.height):raise ValueError(f"PATH_BLOCKED: center {b['center']} outside the instance")
         self.hardware=SimulatedHardware();self.vision=SimulatedVision()
         self.paths=[];self.timelines=[]
         self.positions={v.id:list(v.initial_position) for v in instance.vehicles}
@@ -59,10 +65,10 @@ class Controller:
             received_at=t+draw(self.config,'observation',oid),state=state).model_dump(mode='json'))
     def resume_world(self,t,before=None):
         """World step while the dispatcher waits: a resource returns at the end of
-        its active window and the world captures an observation there. The
+        its active window (or a blocked path reopens) and the world captures an observation there. The
         dispatcher never reads the windows; it only receives that observation.
         Returns True once something is deliverable now, False if nothing to do."""
-        ends=[w['end'] for w in self.engine.windows() if w['start']<=t<w['end'] and w['end']<=self.instance.horizon and (before is None or w['end']<before)]
+        ends=[w['end'] for w in list(self.engine.windows())+self.blocks if w['start']<=t<w['end'] and w['end']<=self.instance.horizon and (before is None or w['end']<before)]
         if not ends:return False
         self.engine.advance(min(ends),[]);self.capture()
         return True
@@ -141,6 +147,11 @@ class Controller:
         # World step: the realized duration is applied just before the physical start.
         # A transport delay holds the vehicle at its origin pose, then the route runs shifted.
         if movement is not None:movement=realize_movement(self.config,a,movement)
+        # A movement whose realized route (hold included) crosses an active blocked path
+        # cannot start; rejected before any physical or adapter effect (non-preemptive).
+        if movement and a['type'] in {'MOVE','EMPTY_MOVE'}:
+            hit=blocking(self.blocks,a['start'],movement)
+            if hit:raise Violation('PATH_BLOCKED',f"path blocked in [{hit[0]['start']},{hit[0]['end']})",a['id'],a.get('vehicle_id') or 'geometry',e.state.timestamp)
         a=self.prepare(a)
         trial=copy(e);trial.state=deepcopy(e.state);trial.intervals=[]
         trial.trace=e.trace.model_copy(update=dict(events=[],snapshots=[],diagnostics=[]))
