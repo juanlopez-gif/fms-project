@@ -33,6 +33,23 @@ def cancelled_jobs(config,events,now):
     return {jid:at for jid,at in effective.items() if at<=now}
 
 
+def new_jobs(instance,config,events,*,finished=False):
+    """NEW_JOB: the world instance (instance plus the declared new jobs) rebuilt from ``config``.
+    Rejects any action of a job neither in the instance nor declared and a START of a new job
+    before its arrival; with ``finished`` also a declared new job without its final unload."""
+    from fms.simulation.perturbations import extended_instance,realize_new_jobs
+    world=extended_instance(instance,config);known={j.id for j in world.jobs}
+    arrivals={n['job_id']:n['at'] for n in realize_new_jobs(config)}
+    for ev in events:
+        jid=ev['action'].get('job_id')
+        if jid is not None and jid not in known:raise ValueError(f"NEW_JOB: {ev['action']['id']} acts on undeclared job {jid}")
+        if ev['type']=='START' and jid in arrivals and ev['timestamp']<arrivals[jid]:
+            raise ValueError(f"NEW_JOB: {ev['action']['id']} of {jid} starts at {ev['timestamp']} before its arrival at {arrivals[jid]}")
+    done={ev['action'].get('job_id') for ev in events if ev['type']=='END' and ev['action']['type']=='D_sink'}
+    if finished and set(arrivals)-done:raise ValueError(f"NEW_JOB: declared new job {sorted(set(arrivals)-done)[0]} does not finish")
+    return world
+
+
 def _unfinished(state,cancelled):
     """Pieces not DONE, except those of effectively cancelled jobs (never started)."""
     return any(p['stage']!='DONE' and jid not in cancelled for jid,p in state.pieces.items())
@@ -146,8 +163,9 @@ def _verify_checkpoint(instance, checkpoint, *, include_geometry=False, replay_e
         hashed=dict(raw);claimed=hashed.pop('digest')
         if claimed!=digest(hashed):raise ValueError('checkpoint digest differs')
         if raw['instance_hash']!=instance.content_hash():raise ValueError('checkpoint instance differs')
+        world=new_jobs(instance,raw['config'],raw['trace']['events'])
         if replay_engine is None:
-            e = replay_prefix(instance, raw['trace'], raw['config'])
+            e = replay_prefix(world, raw['trace'], raw['config'])
         else:
             # This engine belongs to one live controller and one immutable scenario.
             for key in ('code_snapshot','instance_hash','mode','time_unit','seed','initial_state'):
@@ -211,7 +229,8 @@ def verify_hold(instance, checkpoint):
                   scope='begun actions drain; custody and vehicle footprints held to horizon')
     if not prefix['valid']:
         return report
-    engine = replay_prefix(instance, checkpoint['trace'], checkpoint['config'])
+    from fms.simulation.perturbations import extended_instance
+    engine = replay_prefix(extended_instance(instance, checkpoint['config']), checkpoint['trace'], checkpoint['config'])
     boundaries = {instance.horizon, *(a['end'] for a in engine.state.active.values()),
                   *(w.start for m in instance.machines for w in m.calendar)}
     try:
@@ -270,15 +289,17 @@ def verify_execution(instance,bundle):
                 aid=ev['action']['id'];links={aid,'timeline/'+aid} if ev['action']['type']=='EMPTY_MOVE' else {aid}
                 if blocking(blocks,ev['timestamp'],[s for s in plan['trajectories'] if s.get('action_id') in links]):
                     raise ValueError(f"PATH_BLOCKED: {aid} starts through a blocked path")
+        world=new_jobs(instance,config,trace['events'],finished=True)
         cancelled=cancelled_jobs(config,trace['events'],float('inf'))
-        if cancelled:
-            # The production plan of an execution with cancelled jobs covers the others.
+        if cancelled or world is not instance:
+            # The production plan covers the extended instance (NEW_JOB) minus the cancelled
+            # jobs; it keeps the identity of the given instance.
             if plan['instance_hash']!=instance.content_hash():raise ValueError('plan instance differs')
-            produced=type(instance).model_validate(dict(instance.model_dump(mode='json'),jobs=[j.model_dump(mode='json') for j in instance.jobs if j.id not in cancelled]))
+            produced=type(world).model_validate(dict(world.model_dump(mode='json'),jobs=[j.model_dump(mode='json') for j in world.jobs if j.id not in cancelled]))
             temporal=timing(produced,dict(plan,instance_hash=produced.content_hash()),spatial=True,perturbations=config)
         else:temporal=timing(instance,plan,spatial=True,perturbations=config)
         diagnostics.extend(temporal['violations'])
-        e=replay_prefix(instance,trace,config)
+        e=replay_prefix(world,trace,config)
         cancelled={jid:at for jid,at in cancelled.items() if at<=e.state.timestamp}
         if trace['status']!='COMPLETED' or _unfinished(e.state,cancelled) or e.state.active:raise ValueError('physical execution did not finish')
         if e.intervals!=bundle['physical_actions']:raise ValueError('physical action history differs')

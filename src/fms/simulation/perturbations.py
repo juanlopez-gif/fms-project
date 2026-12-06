@@ -42,6 +42,12 @@ class Cancellation(StrictModel):
     job_id: StrictStr
     at: Delay
 
+class NewJob(StrictModel):
+    """Seeded NEW_JOB order: from tick ``at`` a copy of a template job of the instance exists."""
+    job_id: StrictStr
+    template_job_id: StrictStr
+    at: Delay
+
 WINDOW_FIELDS={'machine_unavailable':('MACHINE_UNAVAILABLE','machine'),'amr_unavailable':('AMR_UNAVAILABLE','vehicle')}
 
 class PerturbationConfig(StrictModel):
@@ -59,13 +65,14 @@ class PerturbationConfig(StrictModel):
     amr_unavailable: list[Unavailability] = Field(default_factory=list)
     path_blocked: list[Blockage] = Field(default_factory=list)
     job_cancelled: list[Cancellation] = Field(default_factory=list)
+    new_job: list[NewJob] = Field(default_factory=list)
     @model_serializer(mode='wrap')
     def _omit_empty_windows(self, handler):
         # Configurations without windows keep their historical dump and hash.
         data=handler(self)
         # Likewise a default (zero) transport delay is omitted.
         if data.get('transport')==Delay().model_dump():data.pop('transport',None)
-        for name in (*WINDOW_FIELDS,'path_blocked','job_cancelled'):
+        for name in (*WINDOW_FIELDS,'path_blocked','job_cancelled','new_job'):
             if not data.get(name):data.pop(name,None)
         return data
     @model_validator(mode='after')
@@ -74,6 +81,8 @@ class PerturbationConfig(StrictModel):
             raise ValueError('unknown failure action type')
         jobs=[c.job_id for c in self.job_cancelled]
         if len(jobs)!=len(set(jobs)):raise ValueError('job_cancelled: repeated job_id')
+        jobs=[n.job_id for n in self.new_job]
+        if len(jobs)!=len(set(jobs)):raise ValueError('new_job: repeated job_id')
         return self
 
 
@@ -177,3 +186,33 @@ def effective_cancellations(cancellations, events):
     with timestamp < at (a later cancellation of a begun job has no effect)."""
     return {c['job_id']:c['at'] for c in cancellations
         if not any(e['type']=='START' and e['action'].get('job_id')==c['job_id'] and e['timestamp']<c['at'] for e in events)}
+
+
+def realize_new_jobs(config):
+    """Realized NEW_JOB orders in configuration order.
+
+    Keys (seed:NEW_JOB:index:at) are disjoint from every other draw.
+    """
+    config=PerturbationConfig.model_validate(config)
+    return [dict(kind='NEW_JOB',index=index,job_id=rule.job_id,template_job_id=rule.template_job_id,
+        at=_uniform(rule.at,f'{config.seed}:NEW_JOB:{index}:at')) for index,rule in enumerate(config.new_job)]
+
+
+def extended_instance(instance, config):
+    """Pure: the instance plus its NEW_JOB copies in configuration order (the instance itself
+    without any). A copy keeps the template's load class and alternatives, renames operation k
+    to ``<job_id>_O<k>`` and is released at its arrival tick ``at``."""
+    from fractions import Fraction
+    arrivals=realize_new_jobs(config)
+    if not arrivals:return instance
+    jobs={j.id:j for j in instance.jobs};rows=[]
+    unit=Fraction(str(instance.time_unit.seconds_per_tick))
+    for n in arrivals:
+        if n['job_id'] in jobs:raise ValueError(f"NEW_JOB: job {n['job_id']} already exists in the instance")
+        template=jobs.get(n['template_job_id'])
+        if template is None:raise ValueError(f"NEW_JOB: unknown template job {n['template_job_id']}")
+        release=float(unit*n['at'])
+        if Fraction(str(release))/unit!=n['at']:raise ValueError(f"NEW_JOB: arrival {n['at']} is not representable in seconds")
+        rows.append(dict(template.model_dump(mode='json'),id=n['job_id'],release=release,
+            operations=[dict(op.model_dump(mode='json'),id=f"{n['job_id']}_O{k}") for k,op in enumerate(template.operations)]))
+    return type(instance).model_validate(dict(instance.model_dump(mode='json'),jobs=[j.model_dump(mode='json') for j in instance.jobs]+rows))
