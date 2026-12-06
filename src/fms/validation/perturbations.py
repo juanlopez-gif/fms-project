@@ -242,6 +242,14 @@ def verify_execution(instance,bundle):
             or trajectories['horizon']!=instance.horizon):
             raise ValueError('trajectory snapshot, instance or horizon differs')
         if trajectories.get('segments')!=plan['trajectories'] or trajectories.get('trace_hash')!=digest(trace) or trajectories.get('plan_hash')!=plan_digest(plan):raise ValueError('trajectory evidence identity differs')
+        # PATH_BLOCKED: no movement may START while its realized route crosses an active block.
+        from fms.simulation.perturbations import realize_path_blocks,blocking
+        blocks=realize_path_blocks(config)
+        for ev in trace['events'] if blocks else []:
+            if ev['type']=='START' and ev['action']['type'] in {'MOVE','EMPTY_MOVE'}:
+                aid=ev['action']['id'];links={aid,'timeline/'+aid} if ev['action']['type']=='EMPTY_MOVE' else {aid}
+                if blocking(blocks,ev['timestamp'],[s for s in plan['trajectories'] if s.get('action_id') in links]):
+                    raise ValueError(f"PATH_BLOCKED: {aid} starts through a blocked path")
         temporal=timing(instance,plan,spatial=True,perturbations=config)
         diagnostics.extend(temporal['violations'])
         e=replay_prefix(instance,trace,config)
