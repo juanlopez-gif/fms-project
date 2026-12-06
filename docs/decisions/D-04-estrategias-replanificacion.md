@@ -1,0 +1,305 @@
+# D-04 — Estrategias de replanificación S0–S3 y su descomposición en tareas
+
+- **Estado:** decidido (P13-T07b). Fecha: 2026-12-06.
+- **Alcance:** decisión documental. No cambia código, tests, esquema, invariantes ni planes de fase; no
+  ejecuta campañas y no cita ninguna cifra de makespan como resultado.
+- **Entradas:** el código de `main` en `67adb7d`, `docs/decisions/0013-observed-residual-control.md`,
+  `docs/decisions/D-02-metodo-produccion.md`, los informes de P13-T05, P13-T06 y P13-T07a y
+  `docs/BACKLOG.md` (P13-T07a-NF1, P13-T07a-NF3, P13-T05-NF2, P13-T05-NF5).
+- **Invariantes afectados:** INV-009 (pasado inmutable) e INV-010 (trabajo en curso preservado). Este
+  documento define cómo los cumplirán S0–S3; no cambia su texto.
+
+## Contexto
+
+El plan de P13 pide en P13-T07 cuatro estrategias comparables: S0 sin replanificación, S1 voraz (la actual),
+S2 reparación local y S3 reoptimización CP-SAT del trabajo residual con el pasado congelado. Hoy solo hay un
+S0 parcial (se detiene en la primera desviación) y S1. S2 y S3 no existen, su semántica no está escrita y S3
+choca con un límite del esquema: no se puede declarar un estado inicial con piezas a medio procesar, buffers
+ocupados ni AMR cargados. AGENTS.md §12 prohíbe crear arquitectura sin decisión. Este documento fija la
+semántica de cada estrategia contra el código real, cómo cada una cumple la puerta de P13 (ejecución
+verificada por el comprobador independiente, pasado inmutable, trabajo en curso preservado, estados honestos)
+y las tareas de implementación.
+
+Reglas comunes a S0–S3 (se aplican además de lo que dice cada sección):
+
+1. **Un solo mundo.** Todas las estrategias se ejecutan sobre el `Engine` del controlador (`Controller`),
+   que parte del estado inicial de la instancia y aplica las perturbaciones sembradas. Nadie sustituye la
+   instancia por otra con estado inicial arbitrario ni reinicia trabajos (ADR 0013).
+2. **Ejecución no expropiativa.** Una acción iniciada termina en su fin real; ninguna estrategia la
+   interrumpe, la retrasa ni le cambia recursos. Una pieza a bordo de un AMR solo puede descargarse en el
+   destino de su `MOVE` ya iniciado.
+3. **Plan terminal reconstruido.** El plan que se publica es el reconstruido a partir de la historia física
+   (acciones, `vehicle_timeline`, trayectorias realizadas), como hace hoy `dispatch` con `assemble`. Es el
+   único plan que `verify_execution` acepta, porque exige que cada acción del plan coincida con su intervalo
+   físico.
+4. **Verificación independiente.** El estado `FEASIBLE` de una ejecución solo se publica si
+   `verify_execution` (repetidor `History`, sin `Engine`) la acepta. Si la estrategia termina antes, la
+   retención se certifica con `verify_hold`, como hoy.
+5. **Estados sin reinterpretar.** Ninguna estrategia publica `INFEASIBLE` salvo S3 cuando CP-SAT lo prueba
+   sobre su modelo residual, y entonces con ese alcance. `UNKNOWN` y `TIMEOUT` nunca se leen como
+   `INFEASIBLE`.
+6. **Realizaciones emparejadas.** Toda comparación usa `realization_key=job_sequence` (P13-T07a): la misma
+   operación física (trabajo, tipo, ordinal) recibe el mismo retraso sea cual sea la estrategia.
+
+## Punto de partida
+
+Lo que hay hoy, leído en el código (solo rutas existentes):
+
+- `src/fms/simulation/plan_execution.py` (`run_plan`, `PlanExecution`): ejecuta un plan `FLEET_SPATIAL`
+  arrancando cada acción y cada fila `EMPTY_MOVE` en su tick planificado con su duración real sembrada. Si una
+  acción sigue en curso en su fin planificado (`PLAN_DEVIATION`), no arranca nada más, drena lo empezado y se
+  detiene (`SAFE_STOP`, o `SAFE_STOP_FAILED` si `verify_hold` rechaza la retención). No retemporiza ni
+  reencamina nada. `validate_input` rechaza `fail_action_type`, `job_cancelled` y `new_job` sobre un plan
+  dado. Es el S0 parcial: con perturbaciones no produce resultados completos (P13-T07a-NF3: con los tres
+  retrasos activos, en 7 de 8 semillas no completa ninguna acción).
+- `src/fms/simulation/controller.py` (`Controller`, `run`): bucle cerrado sobre un `Engine` del mundo con
+  perturbaciones, observaciones con latencia, adaptador simulado, checkpoints verificados en vivo con
+  `History` y reconciliación del prefijo observado. `run` delega la decisión en `dispatch`. Es S1.
+- `src/fms/experiments/local.py` (`dispatch`): despachador serial voraz que, con controlador, enumera
+  intenciones residuales a partir de la creencia observada (`Controller.belief`), las prueba con un
+  pre-chequeo nominal y un interbloqueo espacial (`check_prefix_geometry`), y al final reconstruye el plan con
+  `assemble` y lo pasa a `verify_execution`. Su presupuesto (`max_seconds`) es de pared (`time.monotonic`),
+  también en la construcción de grafos y rutas; agotarlo da `TIMEOUT`. Sin intención admisible ni eventos
+  futuros certifica `DEADLOCK` con `classify_dispatch_wait` (P13-T06) o deja `UNKNOWN`.
+- `src/fms/simulation/diagnostics.py` (`classify_dispatch_wait`): certificado de espera circular sobre
+  custodia de máquinas, buffers y vehículos en las etapas C_source, C, L, U y D; fuera de eso, `UNKNOWN`.
+- `src/fms/scheduling/replan.py`: `restore` autentica un checkpoint con `verify_checkpoint` y reconstruye el
+  `Engine` reproduciendo la traza; `replan` solo llama a `controller.run(checkpoint=…)`. No hay otra
+  replanificación del planificador. Su docstring lo dice: los estados iniciales arbitrarios siguen
+  rechazados.
+- `src/fms/simulation/fms_state.py` (`FMSState`, P13-T01): vista tipada y validada de un snapshot del
+  motor (trabajos, operaciones, acciones en curso con `planned_end`, máquinas, brazos, AMR con carga,
+  buffers, docks, transportes, acciones completadas). Hoy no la usa ningún otro módulo de `src/`.
+- `src/fms/domain/schemas.py`: `Vehicle.initial_load` y `Buffer.initial_jobs` existen pero cualquier valor
+  no vacío da `UNSUPPORTED_FEATURE` (arbitrary initial vehicle load / buffer state).
+- `src/fms/simulation/engine.py` (`Engine`): estado inicial siempre construido desde la instancia (piezas en
+  `source`, buffers vacíos, AMR sin carga); transiciones transaccionales; `next_ordinal` para
+  `job_sequence`.
+- `src/fms/simulation/perturbations.py` (`PerturbationConfig`): retrasos de proceso, manipulación,
+  transporte y observación, ventanas de indisponibilidad, rutas bloqueadas, cancelaciones, trabajos nuevos y
+  `realization_key` (`action` o `job_sequence`).
+- `src/fms/validation/perturbations.py` (`verify_execution`, `verify_hold`, `verify_checkpoint`) y
+  `src/fms/validation/history.py` (`History`): comprobador independiente (P13-T05). `verify_execution` repite
+  la traza con `History`, exige traza `COMPLETED`, que el plan cubra exactamente las acciones físicas y que
+  ninguna acción del plan reescriba su intervalo, y valida la geometría con el validador espacial.
+- `src/fms/scheduling/fleet_model.py` (`build_model`, `solve`): modelo CP-SAT temporal de asignación y
+  secuencias de flota desde el estado inicial de la instancia; usa `max_time_in_seconds` (pared) y omite
+  colisiones espaciales.
+- `src/fms/routing/portfolio.py` (`solve`, método de producción de D-02) y
+  `src/fms/routing/work_budget.py` (reloj de trabajo determinista de P12-T03): el portafolio acepta
+  `warm_start` de un plan completo validado, pero no un prefijo fijado ni un estado intermedio.
+- `src/fms/routing/parallel_timing.py`: reparación CP-SAT de desplazamientos enteros de excursiones de un
+  plan completo validado con rutas fijas (`fixed_excursion_offsets`), con presupuesto determinista.
+- `src/fms/cli.py`: `simulate --plan` con perturbaciones usa `run_plan`; `--replan` usa `controller.run`;
+  `--plan` junto con `--replan` se rechaza ("replanning over a supplied plan is not implemented").
+- Tests que fijan lo actual: `tests/integration/test_plan_execution.py`
+  (`test_deviation_holds_without_retiming`), `tests/integration/test_controller_deadlock.py` y
+  `tests/unit/test_paired_realizations.py`.
+
+## S0
+
+Sin replanificación: conserva las asignaciones (máquina por operación, AMR por misión), la secuencia de cada
+recurso y las rutas geométricas del plan nominal, y solo desplaza en el tiempo (right-shift). Sustituye a la
+parada en la primera desviación como estrategia comparada; el modo actual de `run_plan` (parada) se conserva
+como opción por defecto para no cambiar `test_deviation_holds_without_retiming`, y S0 es un modo explícito
+(`on_deviation='shift'`).
+
+- Disparo: ninguno. S0 no decide nada nuevo; en cada tick arranca la siguiente acción pendiente de cada
+  recurso cuando se cumplen sus condiciones de arranque (abajo). Una desviación no detiene la ejecución.
+- Pasado: S0 no reescribe nada: solo elige el tick de arranque de acciones aún no iniciadas, nunca antes de
+  su tick planificado ni antes del tick actual del motor. Las acciones completadas quedan en la traza del
+  `Engine` y el plan terminal se reconstruye de ella (regla común 3), de modo que INV-009 se cumple por
+  construcción y lo comprueba `verify_execution`.
+- En curso: no expropiativa (regla común 2). Una acción pendiente arranca solo si: (i) todas las acciones
+  anteriores del mismo recurso en el plan nominal (máquina, brazo, AMR, buffer) han terminado; (ii) su
+  predecesora en la cadena física de la pieza ha terminado; (iii) el `Engine` la acepta. Así una pieza a
+  bordo solo se descarga con la `D`/`D_sink` de su misión, en su AMR y en su dock (INV-010).
+- Colisiones: las trayectorias de una acción desplazada son las nominales trasladadas en el tiempo; antes
+  de arrancar un movimiento se prueba su ruta realizada contra las ya comprometidas y las poses de espera con
+  `check_prefix_geometry`, como en `Controller.execute`. Si no pasa, la acción espera (el AMR queda parado en
+  su pose, segmento estacionario) y se reintenta en el siguiente evento. La geometría final la valida
+  `verify_execution`.
+- Verificación: el plan terminal reconstruido y el bundle pasan por `verify_execution` (repetidor `History`,
+  sin el `Engine` que los produjo). Si no se completa, `verify_hold` certifica la retención.
+- INFEASIBLE: nunca. Si una espera no se resuelve sin eventos futuros, `DEADLOCK` con el certificado de
+  P13-T06 (`classify_dispatch_wait` sobre el estado físico) cuando lo cubre; si no, `UNKNOWN` (por ejemplo,
+  un bloqueo espacial entre AMR que esperan). Ambos con retención verificada.
+- Determinismo: no hay búsqueda ni presupuesto de pared; las condiciones de arranque se evalúan en orden
+  (tick, id). Misma instancia, plan y semilla dan la misma traza, el mismo plan terminal y las mismas
+  métricas.
+
+## S1
+
+`controller.run` tal como está, sin cambios de semántica.
+
+- Disparo: cada vez que el despachador puede decidir: tras cada fin de acción observado, cada observación
+  entregada y cada evento del mundo que lo despierta (`resume_world`: fin de ventana, cancelación, trabajo
+  nuevo). No hay plan explícito que se rehaga: cada checkpoint a mitad de una acción de duración positiva
+  (y cada `restore`) añade a `replans` una reconciliación `status='RESIDUAL_DISPATCH'`.
+- Pasado: `_record_reconciliation` exige que el checkpoint sea un prefijo exacto y autenticado de la traza y
+  nunca reescribe eventos; las acciones completadas no se tocan (INV-009). Lo comprueba
+  `verify_checkpoint` en vivo con `History` y `verify_execution` al final.
+- En curso: `belief` no decide mientras una acción propia de duración positiva no esté observada terminada;
+  `finish_active` drena sin reiniciar; la custodia de la pieza a bordo se conserva (INV-010, ADR 0013).
+- Colisiones: cada intención pasa el pre-chequeo nominal y `check_prefix_geometry` (`SPATIAL_INTERLOCK`)
+  antes del arranque físico; `PATH_BLOCKED` rechaza un movimiento que cruza un bloqueo activo.
+- Verificación: `dispatch` reconstruye el plan con `assemble` y llama a `verify_execution`; `FEASIBLE`
+  solo si es `executable`.
+- INFEASIBLE: nunca. Publica `TIMEOUT`, `UNKNOWN` o `DEADLOCK` (certificado de P13-T06) con retención
+  verificada por `verify_hold`.
+- Determinismo: las decisiones son deterministas, pero el presupuesto de `dispatch` es de pared
+  (`time.monotonic`, también en grafos y rutas). Misma semilla da mismas trazas y métricas solo en las
+  ejecuciones que terminan sin `TIMEOUT`; P13-T08 registra cada `TIMEOUT` como tal y no lo repite hasta que
+  salga otro resultado. Cambiar este presupuesto sería cambiar S1 y queda fuera de D-04.
+
+## S2
+
+Reparación local: ante una perturbación solo se recalculan las acciones afectadas; el resto conserva el plan
+vigente (asignación, secuencia por recurso, ruta y tick).
+
+- Disparo: (a) desviación: una acción sigue en curso en su fin planificado (el mismo evento que hoy produce
+  `PLAN_DEVIATION`), o su fin real se observa antes; (b) evento del mundo observado: inicio de una ventana
+  de indisponibilidad de máquina o AMR, ruta bloqueada, cancelación o trabajo nuevo. Sin disparo, S2 ejecuta
+  como S0.
+- Pasado: igual que S0: lo completado y lo iniciado nunca entra en el conjunto reparable; el plan vigente
+  solo cambia en acciones no iniciadas. INV-009 por construcción y `verify_execution` al final.
+- En curso: no expropiativa. Las acciones en curso se tratan como intervalos fijos con fin estimado
+  `planned_end` de `FMSState.running` (o el tick actual + 1 si ya lo superó); la misión de una pieza a bordo
+  conserva AMR y destino (INV-010).
+- Colisiones: las acciones reparadas se reencaminan o retemporizan contra todas las trayectorias no
+  reparables (fijas) y pasan `check_prefix_geometry` antes de arrancar; si una reparación no pasa, sus
+  acciones esperan como en S0.
+- Verificación: como S0: plan terminal reconstruido y `verify_execution`; `verify_hold` si se detiene.
+- INFEASIBLE: nunca; la reparación es heurística. Si no encuentra reparación admisible para un disparo,
+  registra `REPAIR_NOT_FOUND` en `replans` y sigue con el plan vigente desplazado (S0); si la espera no se
+  resuelve, `DEADLOCK` (certificado P13-T06) o `UNKNOWN`.
+- Determinismo: el conjunto afectado y la reparación son funciones del estado observado y del plan vigente,
+  recorridos en orden (tick, id); presupuesto de trabajo (contador), no de pared. Misma semilla, mismos
+  planes y métricas.
+
+Definición operativa de **acción afectada** en un disparo en el tick `t` (cierre transitivo, solo acciones
+no iniciadas):
+
+1. semillas: las acciones no iniciadas que usan el recurso perturbado (máquina o AMR indisponible, el AMR o
+   la máquina de la acción retrasada) y cuyo intervalo planificado empieza antes del fin estimado de la
+   perturbación; las del trabajo cancelado; las que cruzan una ruta bloqueada activa; para un trabajo nuevo,
+   ninguna (sus acciones se insertan detrás de las existentes);
+2. se añade toda acción no iniciada que sigue a una afectada en la secuencia de un mismo recurso o en la
+   cadena de la misma pieza y cuyo arranque planificado sea anterior al fin estimado de su predecesora;
+3. se añade todo movimiento no iniciado cuya trayectoria, desplazada al nuevo tick, entra en conflicto
+   geométrico con otra trayectoria comprometida.
+
+Las demás acciones conservan asignación, secuencia, ruta y tick. Solo las afectadas pueden cambiar de
+recurso alternativo (máquina alternativa, otro AMR compatible) o de tick.
+
+## S3
+
+Reoptimización CP-SAT (componentes del método de D-02) del trabajo residual a partir del estado observado
+(`FMSState`) en el disparo, con las acciones completadas congeladas y las acciones en curso como intervalos
+fijos no expropiables. Entre disparos ejecuta el plan vigente como S0.
+
+- Disparo: los mismos eventos que S2. Además, como máximo un disparo por tick y un mínimo de ticks entre
+  reoptimizaciones fijado en la tarea de implementación (para acotar el número de llamadas al solver).
+- Pasado: las acciones completadas entran en el modelo residual como constantes (inicio y fin reales,
+  recurso elegido), no como variables; el plan residual solo contiene acciones no iniciadas con inicio
+  ≥ `t`. El plan terminal se reconstruye de la traza (regla común 3), así que INV-009 se comprueba con
+  `verify_execution`, no se supone.
+- En curso: cada acción de `FMSState.running` es un intervalo fijo con su recurso y fin estimado
+  `max(planned_end, t + 1)`; las decisiones ligadas a ella quedan fijadas (máquina de la operación en
+  curso y su `U`; AMR, destino y `D`/`D_sink` de una misión con pieza a bordo). No son expropiables
+  (INV-010). Si el fin real supera la estimación, es un nuevo disparo.
+- Colisiones: las rutas de los movimientos residuales se planifican con las trayectorias comprometidas
+  (realizadas y en curso) y las poses de espera como reservas fijas; el plan residual completo pasa el
+  validador espacial antes de adoptarse y cada movimiento pasa `check_prefix_geometry` antes de arrancar.
+  Un plan residual que no lo pasa no se adopta (se sigue con el vigente).
+- Verificación: plan terminal reconstruido y `verify_execution` (sin `Engine`); `verify_hold` si se
+  detiene. Cada plan residual adoptado se guarda en `replans` con su estado de solver, su presupuesto y su
+  diferencia con el anterior.
+- INFEASIBLE: si CP-SAT devuelve `INFEASIBLE` sobre el modelo residual, se publica ese estado para ese
+  disparo con su alcance ("modelo residual en `t`, horizonte de la instancia, duraciones nominales del
+  residuo"), la ejecución sigue con el plan vigente y, si no puede completarse, termina en retención
+  verificada. `UNKNOWN` (presupuesto agotado sin solución) conserva el plan vigente y se registra como
+  `UNKNOWN`; nunca se lee como `INFEASIBLE`. `MODEL_INVALID` se publica como tal.
+- Determinismo: presupuesto determinista de P12-T03 (`work_budget`, unidades de trabajo y
+  `max_deterministic_time` de CP-SAT) con un solo worker y semilla fija; el tiempo de pared es solo
+  telemetría. Misma semilla da mismos planes residuales, misma traza y mismas métricas; si el tope de pared
+  de seguridad actúa, `work_budget` lo registra y la ejecución se marca no reproducible.
+- Estado residual: **modelo interno de residuo, sin cambiar el esquema científico.** El modelo residual es
+  el de la instancia original completa (todos los trabajos desde `source` en el tick 0, como construye hoy
+  el `Engine`) en el que el prefijo físico se fija: acciones completadas como intervalos constantes con su
+  duración real y acciones en curso como intervalos fijos; solo lo no iniciado es variable. No hace falta
+  declarar piezas a medio procesar, buffers ocupados ni AMR cargados, porque se deducen del prefijo fijado.
+  Motivos en el código: `schemas.py` rechaza `initial_load` e `initial_jobs` con `UNSUPPORTED_FEATURE`;
+  `replan.restore` rechaza estados iniciales arbitrarios; el `Engine` siempre parte del estado de la
+  instancia y `verify_execution` repite una única traza desde ese estado, de modo que una instancia residual
+  con estado inicial rompería la verificación de la ejecución completa. Extender el esquema sería riesgo
+  CRITICAL y tarea propia, y no es necesario para S3. Coste: los constructores CP-SAT (`fleet_model`, las
+  etapas del portafolio) imponen hoy duraciones nominales y no aceptan intervalos fijados; la tarea P13-T07g
+  añade esa entrada interna (intervalos fijados por clave física trabajo/tipo/ordinal, la de
+  `realization_owner`) sin tocar el esquema. Si los componentes del portafolio no admiten el prefijo fijado
+  sin reescribirlos, la alternativa mínima es el modelo temporal de `fleet_model` con prefijo fijado más el
+  enrutado de los movimientos residuales con reservas fijas, y la tarea lo declara con evidencia.
+
+## Evaluación (P13-T08)
+
+- Realizaciones: las mismas para S0–S3, con `realization_key=job_sequence`; misma instancia, mismo plan
+  nominal (el de D-02 con presupuesto determinista) y misma configuración de perturbaciones por semilla.
+  Antes de apoyar P13-T08 en la clave se resuelve **P13-T07a-NF1** (tarea P13-T07c: caso con trabajos de
+  ≥ 2 operaciones y retrasos de proceso y manipulación que hace fallar a un validador que ignore el ordinal).
+- **P13-T07a-NF3** (S0 se detiene en la primera desviación) se resuelve con el modo S0 de desplazamiento
+  (P13-T07d). P13-T08 evalúa S0 en ese modo; el modo de parada no es una estrategia comparada.
+- Métricas por ejecución: estado final; makespan (fin del último `D_sink`); retraso: no hay fechas de
+  entrega hasta P20, así que se define como el retraso de finalización respecto al plan nominal, por trabajo
+  (fin real de su `D_sink` menos fin nominal), con suma y máximo; tiempo de solver (unidades deterministas
+  de `work_budget` y, como telemetría, segundos de pared; 0 en S0); número de replanificaciones (disparos
+  que cambian el plan vigente; en S1, que no tiene plan vigente, se informan las reconciliaciones de
+  `replans` con ese nombre y no se comparan como si fueran replanificaciones).
+- Estabilidad (cambios respecto al plan anterior): en cada replanificación se comparan el plan vigente y el
+  nuevo sobre las acciones no iniciadas, emparejadas por clave física (trabajo o vehículo, tipo, ordinal),
+  no por id. Se cuentan (i) operaciones que cambian de máquina, (ii) misiones que cambian de AMR, (iii)
+  acciones cuyo inicio cambia, y (iv) la suma de |Δinicio| en ticks. La estabilidad de una ejecución es la
+  suma sobre sus replanificaciones. S0 tiene estabilidad 0 en (i)–(ii) por definición; S1 no tiene plan
+  previo explícito y se informa como no aplicable salvo (i)–(ii) frente al plan nominal.
+- Ejecuciones no completadas: `SAFE_STOP`, `DEADLOCK`, `UNKNOWN`, `TIMEOUT` e `INVALID` se cuentan por
+  estrategia con su estado; no se descartan en silencio. Las comparaciones emparejadas de makespan usan solo
+  semillas en que todas las estrategias comparadas completan, y se informa cuántas son.
+- Coste de cómputo declarado (cota superior; P13-T08 la congela antes de medir): 4 estrategias × 2
+  instancias × 3 perfiles de perturbación × 10 semillas = 240 ejecuciones; presupuesto por ejecución: S0
+  sin solver; S1 `max_seconds` 120 de pared; S2 y S3 ≤ 20 disparos × 10 s nominales deterministas = 200 s
+  nominales; procesos simultáneos ≤ 6 (CP-SAT con 1 worker; ≤ 8 núcleos de la máquina); memoria ≤ 1,5 GB por
+  proceso, ≤ 9 GB en total (≤ 13 GB de la máquina); duración total ≤ 240 × 200 s / 6 ≈ 2,3 h en el peor
+  caso, en tramos reanudables que caben en una sesión.
+- H1 no se toca ni orienta el diseño: se publica el resultado que salga.
+
+## Tareas de implementación
+
+En orden de ejecución. Ninguna mezcla corrección con benchmark; la medición es P13-T08.
+
+| id | objetivo | tipo | riesgo | ficheros previstos | dependencias | comprobación mecánica (falla hoy, pasa con la tarea) |
+|---|---|---|---|---|---|---|
+| P13-T07c | Resolver P13-T07a-NF1: caso de validación con trabajos de varias operaciones y retrasos de proceso y manipulación que discrimina un validador que ignora el ordinal | TEST | CRITICAL | 2 | P13-T07a | test nuevo en `tests/unit/test_paired_realizations.py` que falla con la mutación M2 de `History._delay` (ordinal 0) aplicada por el oráculo y pasa sin ella |
+| P13-T07d | S0: modo `on_deviation='shift'` de `run_plan` (right-shift con condiciones de arranque, interbloqueo espacial, plan terminal reconstruido, DEADLOCK o UNKNOWN); el modo de parada sigue por defecto | FEATURE | HIGH | 5 | P13-T07c | `run_plan` con retrasos de proceso, manipulación y transporte y `on_deviation='shift'` devuelve `FEASIBLE` aceptado por `verify_execution` (hoy `TypeError`, y sin el argumento `SAFE_STOP`) |
+| P13-T07e | Interfaz común `run_strategy(instance, plan, config, strategy)` para S0 y S1 (S1 = `controller.run` sin cambios) y métricas de estabilidad y retraso por clave física | FEATURE | HIGH | 5 | P13-T07d | `run_strategy` con S0 y S1 sobre la misma semilla `job_sequence` devuelve métricas `stability` y `completion_delay` (hoy el módulo no existe) |
+| P13-T07f | S2: disparos, conjunto afectado según D-04 y reparación local con presupuesto de trabajo; `REPAIR_NOT_FOUND` registrado | FEATURE | HIGH | 6 | P13-T07e | con una ventana de indisponibilidad de máquina, S2 termina `FEASIBLE` aceptado por `verify_execution` y solo cambian acciones del conjunto afectado (hoy la estrategia no existe) |
+| P13-T07g | Modelo residual CP-SAT con prefijo fijado (completadas constantes, en curso fijas, clave física), sin cambiar el esquema, con presupuesto determinista | FEATURE | HIGH | 6 | P13-T07e | dado un checkpoint de una ejecución perturbada, el plan residual conserva exactamente las acciones completadas y en curso y pasa el validador espacial (hoy no hay entrada de prefijo fijado) |
+| P13-T07h | S3: bucle de reoptimización con disparos, adopción de planes residuales, estados `INFEASIBLE`/`UNKNOWN` con alcance y registro en `replans` | FEATURE | HIGH | 5 | P13-T07g | S3 con retraso de proceso termina `FEASIBLE` aceptado por `verify_execution` y dos ejecuciones con la misma semilla dan la misma traza (hoy la estrategia no existe) |
+| P13-T07i | CLI: `simulate --strategy S0/S1/S2/S3` sobre `run_strategy`, con rechazo explícito de combinaciones no soportadas | FEATURE | HIGH | 4 | P13-T07h | `fms simulate --strategy S3` en un clon limpio sale con 0 y publica un bundle `executable` (hoy el argumento no existe y sale con 2) |
+
+## Alternativas descartadas
+
+- **Extender el esquema con estado inicial (`initial_load`, `initial_jobs`, piezas a medio procesar) para
+  S3.** Sería un cambio del esquema científico (riesgo CRITICAL, compatibilidad de `plan_hash`, validadores
+  y oráculo por enumeración) y además rompe la verificación de una única traza desde el estado de la
+  instancia. El prefijo fijado da lo mismo sin tocar el esquema.
+- **Reiniciar trabajos o sustituir la instancia por una residual "limpia".** Duplica piezas y reescribe la
+  historia física; ADR 0013 ya lo descartó y viola INV-009/INV-010.
+- **S0 como la parada actual en la primera desviación.** No produce resultados completos con perturbaciones
+  (P13-T07a-NF3) y dejaría a S0 fuera de la comparación emparejada.
+- **S3 como resolución completa desde cero en cada disparo, con `warm_start` del portafolio.** `warm_start`
+  exige un plan completo validado desde el tick 0 y no fija el prefijo realizado: el plan resultante podría
+  mover acciones ya ejecutadas.
+- **Expropiar acciones en curso (interrumpir y reiniciar) en S2 o S3.** Contradice la ejecución no
+  expropiativa del controlador y la custodia física; no es representable en el `Engine` sin cambiar su
+  semántica.
+- **Escalar de S2 a S3 cuando la reparación local falla.** Mezclaría dos estrategias y haría la comparación
+  ilegible; S2 registra `REPAIR_NOT_FOUND` y sigue desplazando.
