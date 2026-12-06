@@ -73,8 +73,11 @@ class PlanExecution:
     def _movement(self, a):
         """Realized segments: a seeded transport delay holds the vehicle at its origin first."""
         from fms.simulation.perturbations import realize_movement
+        from fms.simulation.perturbations import realization_ordinals
         nominal = sorted(self.segments.get(_segment_key(a), []), key=lambda s: (s['start'], s['end']))
-        return realize_movement(self.c.config, a, nominal)
+        # Called for started actions only: their ordinal is fixed by the physical start order.
+        ordinal = realization_ordinals(self.c.engine.trace.events).get(a['id']) if self.c.config.realization_key == 'job_sequence' else None
+        return realize_movement(self.c.config, a, nominal, ordinal)
 
     def _observe(self):
         c = self.c
@@ -165,6 +168,19 @@ class PlanExecution:
         record.update(drained=not self.active, drained_at=c.engine.state.timestamp,
                       retained_state=c.engine.state.export())
 
+    def _prepare(self, batch):
+        """Realized durations of a batch; with job_sequence an earlier member of the batch
+        with the same owner and type counts as started before (batch order: start, id)."""
+        c = self.c
+        if c.config.realization_key != 'job_sequence':
+            return [c.prepare(a) for a in batch]
+        from fms.simulation.perturbations import realization_owner
+        out = []
+        for a in batch:
+            same = sum(1 for b in out if (realization_owner(b), b['type']) == (realization_owner(a), a['type']))
+            out.append(c.prepare(a, c.engine.next_ordinal(a) + same))
+        return out
+
     # --- main loop -------------------------------------------------------
     def run(self):
         c = self.c; e = c.engine
@@ -186,7 +202,7 @@ class PlanExecution:
                 return self._hold(t, f'PLAN_DEVIATION: action {late[0]} still running at its planned end {t} '
                                      f'(actual end {late_action["end"]}); no new action starts, begun work drains',
                                   violation)
-            starts = [c.prepare(a) for a in self.pending if a['start'] == t]
+            starts = self._prepare([a for a in self.pending if a['start'] == t])
             try:
                 self._step(t, starts)
             except Violation as exc:

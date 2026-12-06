@@ -19,7 +19,9 @@ as before and ``HistoryViolation`` carries a diagnostic):
 * START identity (never twice), ``start == t``, ``end`` within the horizon,
   positive services;
 * seeded durations: PROCESS and arm services last nominal ticks (rounded up)
-  plus the seeded delay of ``expected_delay``; movements are timed by geometry;
+  plus the seeded delay of ``expected_delay`` (draw event: the action id, or under
+  ``realization_key='job_sequence'`` job-or-vehicle/type/ordinal counted from the
+  replayed STARTs); movements are timed by geometry;
 * seeded unavailability windows: no START using a machine or vehicle inside one;
   machine calendar: no load, process or unload overlapping a window;
 * piece stage order C_source -> MOVE -> D -> L -> PROCESS -> U -> C -> MOVE ...
@@ -144,8 +146,14 @@ class History:
     def _delay(self, action):
         if self.config is None:
             return 0
-        from fms.validation.perturbations import expected_delay
-        return expected_delay(self.config, action['type'], action['id'])
+        from fms.validation.perturbations import expected_delay, realization_event
+        if self.config.get('realization_key', 'action') == 'action':
+            return expected_delay(self.config, action['type'], action['id'])
+        # job_sequence: ordinal = replayed STARTs of the same job (or vehicle) and type.
+        owner = realization_event(action, 0)
+        k = sum(1 for ev in self.trace.events if ev['type'] == 'START' and ev['action']['id'] != action['id']
+                and realization_event(ev['action'], 0) == owner)
+        return expected_delay(self.config, action['type'], action['id'], realization_event(action, k))
 
     # ------------------------------------------------------------------ batches
     def advance(self, t, starts):

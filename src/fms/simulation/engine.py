@@ -38,6 +38,9 @@ class Engine:
         self.state=State(pieces={j.id:dict(location=loc('source','source'),stage='C_source',index=0,machine=None,ready=ticks(j.release,self.unit)) for j in instance.jobs},vehicles={v.id:dict(location=v.initial_location_ref.model_dump() if v.initial_location_ref else loc('initial',v.id),cargo=None,mission=None,active=None,ready=ticks(v.availability,self.unit)) for v in instance.vehicles},machines={m.id:None for m in instance.machines},arms={r.id:None for r in instance.arms},buffers={b.id:dict(pieces=[],reservations=[]) for b in instance.buffers})
         self.trace=SimulationTrace(instance_hash=instance.content_hash(),plan_hash=plan_hash,code_snapshot=code_snapshot,mode=mode,time_unit=instance.time_unit.model_dump(),seed=instance.seeds.scenario,initial_state=self.state.export(),model_profile='FLEET_SPATIAL' if spatial else 'FLEET_TEMPORAL')
         self.intervals=[]
+        # action id -> (owner, type) of every started action (append-only, shared by copies);
+        # the ordinal of a new start counts started actions of the physical state (rolled back with it).
+        self._realized={}
     def fail(self,code,detail,a,resource=None):
         raise Violation(code,detail,a.get('id','engine'),resource or a.get('vehicle_id') or a.get('machine_id') or a.get('job_id') or 'engine',self.state.timestamp)
     def duration(self, v, mode, origin,destination):
@@ -58,10 +61,16 @@ class Engine:
             if len(b['reservations'])>self.bs[bid].capacity:self.fail('BUFFER_CAPACITY','reserved slots exceed capacity',a,bid)
             if len(set(b['pieces']))!=len(b['pieces']):self.fail('CONSERVATION','duplicated buffer piece',a,bid)
         self.check_places(a)
+    def next_ordinal(self,a):
+        """Realization ordinal of an action about to start: started actions (active or
+        completed in the physical state) of the same owner (job or vehicle) and type."""
+        from fms.simulation.perturbations import realization_owner
+        key=(realization_owner(a),a['type']);s=self.state
+        return sum(1 for aid in [*s.completed,*s.active] if aid!=a['id'] and self._realized.get(aid)==key)
     def actual_duration(self,a,nominal):
         if self.perturbations is None:return nominal
-        from fms.simulation.perturbations import duration_delay
-        return nominal+duration_delay(self.perturbations,a)
+        from fms.simulation.perturbations import duration_delay, keyed_by_sequence
+        return nominal+duration_delay(self.perturbations,a,self.next_ordinal(a) if keyed_by_sequence(self.perturbations) else None)
     def windows(self):
         """Realized seeded unavailability of the perturbed world; none nominally."""
         if self.perturbations is None:return []
@@ -178,6 +187,8 @@ class Engine:
                 if k in {'D','D_sink'}:v['cargo']=None
             p['ready']=a['end']
         s.active[aid]=deepcopy(a)
+        from fms.simulation.perturbations import realization_owner
+        self._realized[aid]=(realization_owner(a),k)
         self.emit('START',a)
     def complete(self,a):
         s=self.state;k=a['type'];vid=a.get('vehicle_id');v=s.vehicles.get(vid)
