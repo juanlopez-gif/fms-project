@@ -172,3 +172,32 @@ def test_checkpoint_resume_with_job_sequence(scenario):
     for key in ('process_delay', 'handling_delay', 'makespan'):
         assert resumed['metrics'][key] == greedy['metrics'][key]
     assert verify_execution(instance, resumed['bundle'])['executable'] is True
+
+
+def test_job_sequence_ordinal_multi_operation(tmp_path):
+    """P13-T07c (P13-T07a-NF1): J1 of route_templates has two operations, so its services and
+    its PROCESS repeat (ordinal >= 1). A validator that keys every draw with ordinal 0 must fail
+    here: the realized delays are checked against the draw with the true ordinal and at least
+    one of them differs from the draw with ordinal 0."""
+    data = json.loads((ROOT / 'instances/benchmarks/route_templates.json').read_text()); data['horizon'] = 700
+    (tmp_path / 'rt700.json').write_text(json.dumps(data))
+    instance = load_instance(tmp_path / 'rt700.json')
+    wide = dict(distribution='uniform', minimum=1, maximum=9)
+    cfg = dict(seed=17, process=wide, handling=wide, realization_key='job_sequence')
+    result = run(instance, cfg, max_seconds=30)
+    assert result['status'] == 'FEASIBLE' and result['executable'], result.get('diagnostics')
+    assert verify_execution(instance, result['bundle'])['executable'] is True
+    events = result['bundle']['trace']['events']
+    keyed = keyed_events(events)
+    repeated = discriminant = 0
+    for aid, (a, duration) in realized(events).items():
+        if a['type'] in MOVES:
+            continue
+        event = keyed[aid]
+        owner, ordinal = event.rsplit('/', 1)
+        draw = formula(cfg, a['type'], event)
+        assert duration - nominal(instance, a) == draw, (aid, event)
+        if int(ordinal) >= 1:
+            repeated += 1
+            discriminant += draw != formula(cfg, a['type'], owner + '/0')
+    assert repeated >= 1 and discriminant >= 1
