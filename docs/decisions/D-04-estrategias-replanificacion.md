@@ -303,3 +303,44 @@ En orden de ejecución. Ninguna mezcla corrección con benchmark; la medición e
   semántica.
 - **Escalar de S2 a S3 cuando la reparación local falla.** Mezclaría dos estrategias y haría la comparación
   ilegible; S2 registra `REPAIR_NOT_FOUND` y sigue desplazando.
+
+## Enmienda P13-T07d4 — interbloqueo de S0 y parada honesta ante ciclos de docks
+
+Fecha: 2026-12-10. Tareas: P13-T07d2 (interbloqueo), P13-T07d3 (movimiento de duración nominal 0 retrasado)
+y P13-T07d4 (cierre con tests e informe `docs/tasks/P13-T07d4_s0_desplazamiento.md`). Solo se añade esta
+sección; el texto anterior se conserva como registro.
+
+- **Sustitución del punto «Colisiones» de §S0.** S0 ya no usa `check_prefix_geometry` como condición de
+  arranque (P13-T07d mostró que, con relleno estacionario hasta el horizonte o truncado a lo comprometido,
+  bloquea incluso el plan sin perturbación). Lo sustituye el interbloqueo `NominalOrderInterlock` de
+  `src/fms/simulation/plan_execution.py`:
+  - Ocupaciones por AMR: espera inicial W0, acción A1, espera W1, …, An y aparcamiento final Wn hasta el
+    horizonte; cada una con su huella barrida nominal y, si la tiene, el dock o aparcamiento que retiene.
+  - (a) Orden espacial nominal: para cada par de ocupaciones de AMR distintos cuyas huellas se cortan sin
+    tener en cuenta el tiempo (distancias de `fms.validation.spatial`, radio más margen) o que retienen el
+    mismo dock o aparcamiento, y que en el plan nominal son disjuntas en el tiempo, la posterior no se entra
+    hasta que el AMR de la anterior ha entrado en su ocupación siguiente. Arrancar Ak entra en Ak y, a su fin,
+    en Wk: ambas se comprueban.
+  - (c) Seguridad bajo incertidumbre: un movimiento solo arranca si, para todo retraso de transporte que
+    permite la distribución DECLARADA, su ruta nominal trasladada no se acerca a las rutas ya comprometidas
+    (movimientos iniciados, con su ruta realizada; movimientos del mismo lote, con todas sus variantes) ni a
+    los AMR parados en su pose actual, hasta que terminan todas esas rutas. No hay apuestas.
+  - (b) Causalidad: solo lee el plan nominal, el estado observado del `Engine`, las acciones iniciadas y las
+    distribuciones declaradas; nunca una duración realizada no terminada, un retraso sembrado no iniciado, la
+    semilla, el caso, la instancia o el plan concretos.
+  - (d) Sin ninguna perturbación de duración declarada (ni ventanas ni bloqueos de ruta), el interbloqueo no
+    se instancia: el plan nominal validado es su propio certificado y se reproduce exactamente.
+  - (f) Si una acción no puede arrancar, su AMR espera parado y se reintenta en el siguiente evento;
+    `verify_execution` es el juez final de la geometría (si rechaza, `INVALID`).
+  - Movimiento de duración nominal 0 alargado por el retraso de transporte sembrado: el AMR queda parado en
+    su pose durante el intervalo real (segmento estacionario del tipo del movimiento), igual que
+    `realize_movement` antepone la espera a un movimiento con ruta (semántica 9 de P13-T07d4).
+- **Planes con ciclo de precedencias de docks.** Si el orden nominal de ocupación de docks contiene un ciclo
+  con arista estricta (como la rotación de 4 AMR por `source_dock`, `dock_M2` y `sink_dock`, t=54..94, del
+  plan canónico de `cell.yaml`; hallazgo P13-T07d2-NF1), ninguna política causal que conserve el orden y no
+  apueste lo completa con duraciones inciertas. S0 se detiene entonces de forma honesta (`DEADLOCK` o
+  `UNKNOWN`, con la retención certificada por `verify_hold`). **Eso es un resultado de S0**, no un fallo:
+  P13-T08 lo mide como tal (tasa de compleción) y S0 no se modifica para evitarlo.
+- **S2 y S3.** Donde este documento dice «como S0» (ejecución sin disparo de S2, ejecución entre disparos
+  de S3), las tareas P13-T07e…h deben decidir de forma explícita cómo tratan ese ciclo (heredar la parada
+  honesta de S0, o romperlo con su reparación o reoptimización) y documentarlo en su contrato.
