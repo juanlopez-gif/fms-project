@@ -8,8 +8,12 @@ running at its planned end, that is a plan deviation: no new action starts,
 begun work drains non-preemptively and the controller holds (SAFE_STOP), or, if
 the engine or verify_hold rejects the retained state, SAFE_STOP_FAILED. No
 action is ever retimed or rerouted here. No hardware is contacted.
+
+With ``on_deviation='shift'`` (D-04 S0, no replanning) a deviation never stops
+the run: the nominal plan is right-shifted (see ``ShiftExecution``) and the
+terminal plan is rebuilt from the physical history with the nominal action ids.
 """
-from copy import deepcopy
+from copy import copy, deepcopy
 from fms.adapters import HardwareCommand
 from fms.simulation.controller import Controller
 from fms.simulation.engine import Violation
@@ -63,6 +67,7 @@ class PlanExecution:
             if s.get('action_id'):
                 self.segments.setdefault(s['action_id'], []).append(s)
         self.pending = sorted(plan_actions(plan), key=lambda a: (a['start'], a['id']))
+        self.planned_start = {a['id']: a['start'] for a in self.pending}
         self.planned_end = {a['id']: a['end'] for a in self.pending}
         self.active = {}
 
@@ -70,14 +75,22 @@ class PlanExecution:
     def _moving(self):
         return [a for a in self.active.values() if a['type'] in MOVES]
 
-    def _movement(self, a):
-        """Realized segments: a seeded transport delay holds the vehicle at its origin first."""
+    def _route(self, a, ordinal):
+        """Realized segments of ``a``: the nominal ones translated to its actual start (no
+        translation without a shift), then a seeded transport delay holds the vehicle at its
+        origin first."""
         from fms.simulation.perturbations import realize_movement
+        delta = a['start'] - self.planned_start[a['id']]
+        nominal = [dict(s, start=s['start'] + delta, end=s['end'] + delta) if delta else s
+                   for s in sorted(self.segments.get(_segment_key(a), []), key=lambda s: (s['start'], s['end']))]
+        return realize_movement(self.c.config, a, nominal, ordinal)
+
+    def _movement(self, a):
+        """Realized segments of a started action."""
         from fms.simulation.perturbations import realization_ordinals
-        nominal = sorted(self.segments.get(_segment_key(a), []), key=lambda s: (s['start'], s['end']))
         # Called for started actions only: their ordinal is fixed by the physical start order.
         ordinal = realization_ordinals(self.c.engine.trace.events).get(a['id']) if self.c.config.realization_key == 'job_sequence' else None
-        return realize_movement(self.c.config, a, nominal, ordinal)
+        return self._route(a, ordinal)
 
     def _observe(self):
         c = self.c
@@ -213,23 +226,372 @@ class PlanExecution:
         return None
 
 
-def run_plan(instance, plan, config=None, *, max_events=100000):
-    """Execute ``plan`` under the seeded scenario; returns a receipt for export_run."""
+class NominalOrderInterlock:
+    """Start interlock of S0 under uncertainty (D-04, amendment P13-T07d2).
+
+    Occupations: each AMR runs through W0, A1, W1, ..., An, Wn, where Ak is a
+    physical action (movement or dock service, with its nominal swept route) and
+    Wk the stationary wait after it (W0: initial pose; Wn: final parking to H).
+    Two occupations of different AMRs conflict when their swept disks intersect
+    regardless of time (``fms.validation.spatial`` distances) or they hold the same
+    dock or parking. (a) Nominal spatial order: for a conflicting pair that is
+    disjoint in time in the nominal plan, the later one is entered only after the
+    earlier one has been left (its AMR entered its next occupation). Starting Ak
+    enters Ak and, at its end, Wk, so both must be cleared. (c) A movement starts
+    only if, for every transport delay allowed by the DECLARED distribution, its
+    route (nominal, translated to now) is clear of the routes already committed
+    (started movements, realized) and of every AMR held still at its current pose
+    until all those routes end: no bet on another AMR leaving in time. Only the
+    nominal plan, the observed physical state, started actions and declared
+    distributions are read (b); never a seed, a case or a realized duration of an
+    unfinished action.
+    """
+    def __init__(self, instance, plan, actions, segments):
+        from fms.validation.spatial import TOL, _segments_distance
+        self.instance = instance; self.segments = segments
+        self.radius = {v.id: v.profile.radius + v.profile.margin for v in instance.vehicles}
+        self.tol = max(TOL, getattr(getattr(instance, 'spatial_config', None), 'tolerance', TOL))
+        docks = {('dock', d.id) for d in instance.docks} | {('parking', p.id) for p in instance.parking_slots}
+        self.items = {}; self.index = {}
+        for v in instance.vehicles:
+            own = sorted([a for a in actions if a.get('vehicle_id') == v.id], key=lambda a: (a['start'], a['end'], a['id']))
+            ref = v.initial_location_ref
+            place = (ref.kind, ref.id) if ref is not None and (ref.kind, ref.id) in docks else None
+            pose = list(v.initial_position); start = 0; items = []
+            for a in own:
+                items.append(dict(kind='wait', start=start, end=a['start'], route=[(pose, pose)], place=place))
+                route = sorted(segments.get(_segment_key(a), []), key=lambda s: (s['start'], s['end']))
+                self.index[a['id']] = (v.id, len(items))
+                if a['type'] in MOVES:
+                    end = a['destination'] if a['type'] == 'EMPTY_MOVE' else dict(kind='dock', id=a['destination_dock_id'])
+                    place = (end['kind'], end['id']) if (end['kind'], end['id']) in docks else None
+                    service = None
+                else:
+                    service = place = next((('dock', r['id']) for r in a['resources'] if r['kind'] == 'dock'), place)
+                items.append(dict(kind='action', id=a['id'], start=a['start'], end=a['end'], place=service,
+                                  route=[(s['start_position'], s['end_position']) for s in route] or [(pose, pose)]))
+                if route:
+                    pose = list(route[-1]['end_position'])
+                start = a['end']
+            items.append(dict(kind='wait', start=start, end=instance.horizon, route=[(pose, pose)], place=place))
+            self.items[v.id] = items
+
+        def conflict(x, y, threshold):
+            if x['place'] is not None and x['place'] == y['place']:
+                return True
+            return any(_segments_distance(p, q, r, s) <= threshold + self.tol for p, q in x['route'] for r, s in y['route'])
+        # preds[(vid, k)]: occupations of other AMRs that must be left before occupation k is entered.
+        self.preds = {(v, k): [] for v, items in self.items.items() for k in range(len(items))}
+        vids = sorted(self.items)
+        for n, v in enumerate(vids):
+            for w in vids[n + 1:]:
+                threshold = self.radius[v] + self.radius[w]
+                for i, x in enumerate(self.items[v]):
+                    for j, y in enumerate(self.items[w]):
+                        before = x['end'] <= y['start'] and not y['end'] <= x['start']
+                        after = y['end'] <= x['start'] and not x['end'] <= y['start']
+                        if (before or after) and conflict(x, y, threshold):
+                            if before:
+                                self.preds[(w, j)].append((v, i))
+                            else:
+                                self.preds[(v, i)].append((w, j))
+
+    def _left(self, run, vid, k, started):
+        """True once AMR ``vid`` has entered the occupation after ``k``."""
+        items = self.items[vid]
+        if k + 1 >= len(items):
+            return False
+        state = run.c.engine.state
+        if items[k + 1]['kind'] == 'action':
+            aid = items[k + 1]['id']
+            return aid in started or aid in state.active or aid in state.completed
+        return items[k]['id'] in state.completed
+
+    def _variants(self, run, a, t):
+        """Possible routes of movement ``a`` started at ``t``: nominal translated, after any
+        stationary hold allowed by the declared transport distribution (never the seeded one)."""
+        rule = run.c.config.transport
+        delta = t - run.planned_start[a['id']]
+        nominal = [dict(s, start=s['start'] + delta, end=s['end'] + delta)
+                   for s in sorted(self.segments.get(_segment_key(a), []), key=lambda s: (s['start'], s['end']))]
+        out = []
+        for d in range(rule.minimum, rule.maximum + 1):
+            route = [dict(x, start=x['start'] + d, end=x['end'] + d) for x in nominal]
+            if d and route:
+                p = route[0]['start_position']
+                route.insert(0, dict(start=t, end=t + d, start_position=p, end_position=p))
+            out.append(route)
+        return out
+
+    def _clear(self, left, right, threshold):
+        from fms.validation.spatial import _closest
+        for a in left:
+            for b in right:
+                lo = max(a['start'], b['start']); hi = min(a['end'], b['end'])
+                if lo <= hi and _closest(a, b, lo, hi)[0] <= threshold + self.tol:
+                    return False
+        return True
+
+    def admits(self, run, a, t, batch):
+        vid = a.get('vehicle_id')
+        if vid is None:
+            return True
+        started = {b['id'] for b in batch}
+        _, k = self.index[a['id']]
+        for n in (k, k + 1):
+            if not all(self._left(run, v, i, started) for v, i in self.preds[(vid, n)]):
+                return False
+        if a['type'] not in MOVES or not self.segments.get(_segment_key(a)):
+            return True
+        # Committed future of the other AMRs: started routes (realized), routes started in this
+        # batch (every declared delay), and otherwise the current pose held still.
+        others = {}
+        for x in run._moving():
+            others[x['vehicle_id']] = [run._movement(x)]
+        for b in batch:
+            if b['type'] in MOVES and self.segments.get(_segment_key(b)):
+                others[b['vehicle_id']] = self._variants(run, b, t)
+        mine = self._variants(run, a, t)
+        until = max([t] + [s['end'] for routes in [mine, *others.values()] for r in routes for s in r])
+
+        def padded(route, position):
+            end = route[-1]['end'] if route else t
+            pose = route[-1]['end_position'] if route else position
+            return route + ([dict(start=end, end=until, start_position=pose, end_position=pose)] if until > end else [])
+        for v in self.items:
+            if v == vid:
+                continue
+            routes = [padded(r, None) for r in others[v]] if v in others else [padded([], run.c.positions[v])]
+            threshold = self.radius[v] + self.radius[vid]
+            for route in mine:
+                own = padded(route, None)
+                if not all(self._clear(own, other, threshold) for other in routes):
+                    return False
+        return True
+
+
+class ShiftExecution(PlanExecution):
+    """D-04 S0 (no replanning): right-shift of the nominal plan.
+
+    Assignments, per-resource sequences and routes are kept; only start ticks move.
+    At each event tick (candidates in (planned tick, id) order) a pending action
+    starts only if (i) the tick is at or after its planned tick, (ii) every earlier
+    action of each of its resources in the nominal order has ended, (iii) its
+    predecessor in the physical chain of its piece has ended, (iv) the Engine
+    accepts it and, when a duration perturbation is declared, the spatial interlock
+    (``NominalOrderInterlock``, D-04 amendment P13-T07d2) admits it. Otherwise it
+    waits and is retried at the next event. Begun actions are never rewritten
+    (non-preemptive). If pending actions remain with no future event, the run holds:
+    DEADLOCK when ``classify_dispatch_wait`` certifies it, else UNKNOWN. No search,
+    no wall clock.
+    """
+    def __init__(self, instance, plan, config):
+        super().__init__(instance, plan, config)
+        self.status = None
+        self.certificate = None
+        order = lambda a: (a['start'], a['end'], a['id'])
+        chains = {}
+        for a in self.pending:
+            for r in a['resources']:
+                chains.setdefault((r['kind'], r['id']), []).append(a)
+            if a.get('job_id') is not None:
+                chains.setdefault(('job', a['job_id']), []).append(a)
+        # Physical predecessors of each action: the previous one on each resource and on its piece.
+        self.after = {a['id']: set() for a in self.pending}
+        for rows in chains.values():
+            rows = sorted(rows, key=order)
+            for prev, a in zip(rows, rows[1:]):
+                self.after[a['id']].add(prev['id'])
+        # D-04 S0 (d): without any declared duration perturbation, start delay or path
+        # block every duration is certain and the validated nominal plan certifies itself.
+        cfg = self.c.config
+        uncertain = (any(getattr(cfg, k).maximum > 0 for k in ('process', 'handling', 'transport'))
+                     or bool(self.c.engine.windows()) or bool(self.c.blocks))
+        self.interlock = NominalOrderInterlock(instance, plan, self.pending, self.segments) if uncertain else None
+
+    def _route(self, a, ordinal):
+        """As ``PlanExecution._route``; a movement without nominal segments (zero nominal
+        duration) that the world lengthens with its seeded transport delay holds the AMR
+        still at its current pose for the realized interval (D-04 S0, semantics 9), so the
+        realized trajectory covers it exactly as ``realize_movement`` holds a routed one."""
+        segments = super()._route(a, ordinal)
+        if segments or a['type'] not in MOVES or a['end'] <= a['start']:
+            return segments
+        from fms.routing.reservations import stationary
+        vid = a['vehicle_id']; loaded = a['type'] == 'MOVE'
+        return [stationary(vid, self.c.positions[vid], self.c.yaws[vid], a['start'], a['end'], loaded=loaded,
+                           action_id=_segment_key(a), job_id=a.get('job_id') if loaded else None, kind=a['type'])]
+
+    def _trial(self, t, starts):
+        """Copy of the Engine (full event prefix) advanced at ``t`` with ``starts``; raises Violation."""
+        e = self.c.engine
+        trial = copy(e); trial.state = deepcopy(e.state); trial.intervals = []
+        trial.trace = e.trace.model_copy(update=dict(events=list(e.trace.events), snapshots=[], diagnostics=[]))
+        trial.advance(t, starts)
+        return trial
+
+    def _select(self, t):
+        """Batch that starts at ``t`` under conditions (i)-(iv)."""
+        from fms.simulation.perturbations import realization_owner
+        c = self.c; e = c.engine
+        done = set(e.state.completed)
+        keyed = c.config.realization_key == 'job_sequence'
+        batch = []
+        for a in self.pending:
+            if a['start'] > t or not self.after[a['id']] <= done:
+                continue
+            if self.interlock is not None and not self.interlock.admits(self, a, t, batch):
+                continue
+            shifted = dict(deepcopy(a), start=t, end=t + a['end'] - a['start'])
+            ordinal = None
+            if keyed:
+                ordinal = e.next_ordinal(shifted) + sum(
+                    1 for b in batch if (realization_owner(b), b['type']) == (realization_owner(a), a['type']))
+            prepared = c.prepare(shifted, ordinal) if keyed else c.prepare(shifted)
+            try:
+                self._trial(t, batch + [prepared])
+            except Violation:
+                continue
+            batch.append(prepared)
+        return batch
+
+    def _next_event(self, t):
+        """Next tick after ``t`` at which something can change, or None."""
+        e = self.c.engine
+        ticks = [a['end'] for a in self.active.values()]
+        ticks += [a['start'] for a in self.pending if a['start'] > t]
+        ticks += [w['end'] for w in e.windows() if w['end'] > t]
+        ticks += [w.end for m in self.instance.machines for w in m.calendar if w.end > t]
+        ticks = [x for x in ticks if t < x <= self.instance.horizon]
+        return min(ticks) if ticks else None
+
+    def _blocked(self, t):
+        """No pending action can start and no event remains: certified DEADLOCK or UNKNOWN."""
+        from fms.simulation.diagnostics import classify_dispatch_wait
+        waiting = [a['id'] for a in self.pending]
+        proof = classify_dispatch_wait(self.c.engine, waiting)
+        self.status = 'DEADLOCK' if proof['status'] == 'DEADLOCK' else 'UNKNOWN'
+        self.certificate = proof
+        self._hold(t, f'{self.status}: S0 right-shift cannot start any of {len(waiting)} pending actions '
+                      f'(first {waiting[0]}) and no future event remains; '
+                      + ('closed wait certified by classify_dispatch_wait' if self.status == 'DEADLOCK'
+                         else 'not certified as a deadlock (not an infeasibility proof)'))
+
+    def _rejected(self, t, violation):
+        self.status = 'UNKNOWN'
+        self._hold(t, f'S0_EXECUTION_REJECTED: {violation["code"]} {violation["action_id"]}', violation)
+
+    def run(self):
+        c = self.c; e = c.engine
+        e.check_conservation({'id': 'initial_state', 'job_id': 'all'})
+        self._observe()
+        t = e.state.timestamp
+        while self.pending or self.active:
+            starts = self._select(t) if self.pending else []
+            if starts:
+                try:
+                    self._step(t, starts)
+                except Violation as exc:
+                    return self._rejected(e.state.timestamp, exc.diagnostic)
+                started = {a['id'] for a in starts}
+                self.pending = [a for a in self.pending if a['id'] not in started]
+                continue  # a zero-duration start may enable another start at the same tick
+            nxt = self._next_event(t)
+            if nxt is None:
+                return self._blocked(t)
+            try:
+                self._step(nxt, [])
+            except Violation as exc:
+                return self._rejected(e.state.timestamp, exc.diagnostic)
+            t = nxt
+        return None
+
+    def terminal_plan(self):
+        """Terminal plan rebuilt from the physical history, with the nominal action ids."""
+        from fms.domain.spatial_solution import SpatialSolution
+        from fms.routing.reservations import stationary
+        from fms.routing.spatial_export import assemble
+        from fms.simulation.engine import loc
+        c = self.c; e = c.engine; instance = self.instance; plan = self.plan
+        physical = {a['id']: a for a in e.intervals}
+        actions = [dict(deepcopy(a), start=physical[a['id']]['start'], end=physical[a['id']]['end'])
+                   for a in plan['actions']]
+        rows = {r['action_id']: r['id'] for r in plan['vehicle_timeline'] if r.get('action_id')}
+        timelines = [dict(deepcopy(r), id=rows.get(r['action_id'], r['id'])) for r in c.timelines if r['type'] != 'WAIT']
+        paths = deepcopy(c.paths)
+        # Stationary gaps (waits, unused vehicles, terminal dwell), as the local dispatcher fills them.
+        for v in instance.vehicles:
+            entries = sorted([x for x in timelines if x['vehicle_id'] == v.id], key=lambda x: (x['start'], x['end']))
+            cursor = 0; where = v.initial_location_ref.model_dump() if v.initial_location_ref else loc('initial', v.id)
+            pos = list(v.initial_position); yaw = v.initial_yaw; loaded = False; job_id = None
+            for row in entries + [dict(start=instance.horizon, end=instance.horizon, type='SENTINEL')]:
+                if row['start'] > cursor:
+                    timelines.append(dict(id=f'wait/{v.id}/{cursor}', type='WAIT', vehicle_id=v.id, mission_id=None,
+                                          action_id=None, start=cursor, end=row['start'], origin=deepcopy(where),
+                                          destination=deepcopy(where), loaded=loaded))
+                    paths.append(stationary(v.id, pos, yaw, cursor, row['start'], loaded=loaded, job_id=job_id))
+                if row['type'] == 'SENTINEL':
+                    break
+                where = row['destination']; cursor = row['end']
+                own = [s for s in c.paths if s['vehicle_id'] == v.id and s['end'] == cursor and s['start'] >= row['start']]
+                if own:
+                    pos = own[-1]['end_position']; yaw = own[-1]['end_yaw']
+                if row['type'] in {'C', 'C_source'}:
+                    loaded = True; job_id = physical[row['action_id']]['job_id']
+                elif row['type'] in {'D', 'D_sink'}:
+                    loaded = False; job_id = None
+        derived = {'actions', 'assignments', 'resource_reservations', 'terminal_states', 'vehicle_sequences',
+                   'vehicle_timeline', 'vehicle_reservations', 'vehicle_terminal_states', 'trajectories',
+                   'movement_objective', 'validation_report', 'execution_profile', 'optimization_passes'}
+        result = {k: deepcopy(v) for k, v in plan.items() if k not in derived}
+        # An executed history is a feasible incumbent with a trivial bound, never a solver certificate;
+        # it is attested by verify_execution on its bundle, not by the nominal validation report.
+        heuristic = plan['method'] != 'joint_cp_sat'
+        result.update(status='FEASIBLE', objective=max(a['end'] for a in actions if a['type'] == 'D_sink'),
+                      best_bound=0.0, gap=1.0, solver_invoked=False, lexicographic_optimal=False,
+                      method=plan['method'] if heuristic else 'local_dispatch',
+                      metadata=dict(deepcopy(plan.get('metadata', {})), bound_kind='trivial_nonnegative',
+                                    execution=dict(strategy='S0_right_shift', nominal_plan_hash=plan_digest(plan),
+                                                   nominal_method=plan['method'])))
+        terminal = assemble(instance, actions, deepcopy(plan['assignments']), deepcopy(plan['vehicle_sequences']),
+                            sorted(timelines, key=lambda x: (x['vehicle_id'], x['start'], x['end'])),
+                            sorted(paths, key=lambda x: (x['vehicle_id'], x['start'], x['end'])), **result)
+        return SpatialSolution.model_validate(terminal.model_dump()).model_dump(mode='json')
+
+
+def run_plan(instance, plan, config=None, *, max_events=100000, on_deviation='hold'):
+    """Execute ``plan`` under the seeded scenario; returns a receipt for export_run.
+
+    ``on_deviation``: 'hold' (default) stops at the first deviation (SAFE_STOP);
+    'shift' runs D-04 S0, the right-shift of the nominal plan (``ShiftExecution``).
+    """
     from fms.validation.perturbations import verify_execution, verify_hold
+    if on_deviation not in ('hold', 'shift'):
+        raise ValueError(f"on_deviation must be 'hold' or 'shift', got {on_deviation!r}")
     validate_input(instance, plan, {} if config is None else config, max_events=max_events)
-    run = PlanExecution(instance, plan, {} if config is None else config)
+    shift = on_deviation == 'shift'
+    run = (ShiftExecution if shift else PlanExecution)(instance, plan, {} if config is None else config)
     run.run()
     c = run.c
     receipt = dict(method='plan_execution', plan_hash=plan_digest(plan), diagnostics=[], executable=False)
+    if shift:
+        receipt['on_deviation'] = 'shift'
     if not c.safe_stops:
-        bundle = c.bundle(plan)
+        terminal = run.terminal_plan() if shift else plan
+        bundle = c.bundle(terminal)
         bundle['report'] = verify_execution(instance, bundle)
         c.final_bundle = bundle
         executable = bundle['report']['executable']
         receipt.update(status='FEASIBLE' if executable else 'INVALID', executable=executable, bundle=bundle,
-                       plan=plan, diagnostics=list(bundle['report']['diagnostics']))
+                       plan=terminal, diagnostics=list(bundle['report']['diagnostics']))
+        if shift:
+            receipt['terminal_plan_hash'] = plan_digest(terminal)
         if executable:
-            receipt['metrics'] = c.metrics(plan)
+            receipt['metrics'] = c.metrics(terminal)
+    elif shift:
+        receipt.update(status=run.status, diagnostics=[c.safe_stops[-1]['reason']])
+        if run.certificate is not None:
+            receipt['certificate'] = run.certificate
     else:
         receipt.update(status='SAFE_STOP', diagnostics=[c.safe_stops[-1]['reason']])
     receipt.update(config=c.config.model_dump(mode='json'), actual_trace=c.engine.trace.model_dump(mode='json'),
@@ -242,6 +604,8 @@ def run_plan(instance, plan, config=None, *, max_events=100000):
     c.pending_segments = []
     if receipt['status'] != 'FEASIBLE':
         receipt['actual_trace']['status'] = receipt['status']
+    # S0 (semantics 6): every action executed but the bundle rejected is INVALID, not a hold.
+    if receipt['status'] != 'FEASIBLE' and not (shift and not c.safe_stops):
         receipt['safe_stop_report'] = verify_hold(instance, receipt['checkpoint'])
         if not receipt['safe_stop_report']['valid']:
             receipt['status'] = receipt['actual_trace']['status'] = 'SAFE_STOP_FAILED'
