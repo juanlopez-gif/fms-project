@@ -226,6 +226,150 @@ class PlanExecution:
         return None
 
 
+class NominalOrderInterlock:
+    """Start interlock of S0 under uncertainty (D-04, amendment P13-T07d2).
+
+    Occupations: each AMR runs through W0, A1, W1, ..., An, Wn, where Ak is a
+    physical action (movement or dock service, with its nominal swept route) and
+    Wk the stationary wait after it (W0: initial pose; Wn: final parking to H).
+    Two occupations of different AMRs conflict when their swept disks intersect
+    regardless of time (``fms.validation.spatial`` distances) or they hold the same
+    dock or parking. (a) Nominal spatial order: for a conflicting pair that is
+    disjoint in time in the nominal plan, the later one is entered only after the
+    earlier one has been left (its AMR entered its next occupation). Starting Ak
+    enters Ak and, at its end, Wk, so both must be cleared. (c) A movement starts
+    only if, for every transport delay allowed by the DECLARED distribution, its
+    route (nominal, translated to now) is clear of the routes already committed
+    (started movements, realized) and of every AMR held still at its current pose
+    until all those routes end: no bet on another AMR leaving in time. Only the
+    nominal plan, the observed physical state, started actions and declared
+    distributions are read (b); never a seed, a case or a realized duration of an
+    unfinished action.
+    """
+    def __init__(self, instance, plan, actions, segments):
+        from fms.validation.spatial import TOL, _segments_distance
+        self.instance = instance; self.segments = segments
+        self.radius = {v.id: v.profile.radius + v.profile.margin for v in instance.vehicles}
+        self.tol = max(TOL, getattr(getattr(instance, 'spatial_config', None), 'tolerance', TOL))
+        docks = {('dock', d.id) for d in instance.docks} | {('parking', p.id) for p in instance.parking_slots}
+        self.items = {}; self.index = {}
+        for v in instance.vehicles:
+            own = sorted([a for a in actions if a.get('vehicle_id') == v.id], key=lambda a: (a['start'], a['end'], a['id']))
+            ref = v.initial_location_ref
+            place = (ref.kind, ref.id) if ref is not None and (ref.kind, ref.id) in docks else None
+            pose = list(v.initial_position); start = 0; items = []
+            for a in own:
+                items.append(dict(kind='wait', start=start, end=a['start'], route=[(pose, pose)], place=place))
+                route = sorted(segments.get(_segment_key(a), []), key=lambda s: (s['start'], s['end']))
+                self.index[a['id']] = (v.id, len(items))
+                if a['type'] in MOVES:
+                    end = a['destination'] if a['type'] == 'EMPTY_MOVE' else dict(kind='dock', id=a['destination_dock_id'])
+                    place = (end['kind'], end['id']) if (end['kind'], end['id']) in docks else None
+                    service = None
+                else:
+                    service = place = next((('dock', r['id']) for r in a['resources'] if r['kind'] == 'dock'), place)
+                items.append(dict(kind='action', id=a['id'], start=a['start'], end=a['end'], place=service,
+                                  route=[(s['start_position'], s['end_position']) for s in route] or [(pose, pose)]))
+                if route:
+                    pose = list(route[-1]['end_position'])
+                start = a['end']
+            items.append(dict(kind='wait', start=start, end=instance.horizon, route=[(pose, pose)], place=place))
+            self.items[v.id] = items
+
+        def conflict(x, y, threshold):
+            if x['place'] is not None and x['place'] == y['place']:
+                return True
+            return any(_segments_distance(p, q, r, s) <= threshold + self.tol for p, q in x['route'] for r, s in y['route'])
+        # preds[(vid, k)]: occupations of other AMRs that must be left before occupation k is entered.
+        self.preds = {(v, k): [] for v, items in self.items.items() for k in range(len(items))}
+        vids = sorted(self.items)
+        for n, v in enumerate(vids):
+            for w in vids[n + 1:]:
+                threshold = self.radius[v] + self.radius[w]
+                for i, x in enumerate(self.items[v]):
+                    for j, y in enumerate(self.items[w]):
+                        before = x['end'] <= y['start'] and not y['end'] <= x['start']
+                        after = y['end'] <= x['start'] and not x['end'] <= y['start']
+                        if (before or after) and conflict(x, y, threshold):
+                            if before:
+                                self.preds[(w, j)].append((v, i))
+                            else:
+                                self.preds[(v, i)].append((w, j))
+
+    def _left(self, run, vid, k, started):
+        """True once AMR ``vid`` has entered the occupation after ``k``."""
+        items = self.items[vid]
+        if k + 1 >= len(items):
+            return False
+        state = run.c.engine.state
+        if items[k + 1]['kind'] == 'action':
+            aid = items[k + 1]['id']
+            return aid in started or aid in state.active or aid in state.completed
+        return items[k]['id'] in state.completed
+
+    def _variants(self, run, a, t):
+        """Possible routes of movement ``a`` started at ``t``: nominal translated, after any
+        stationary hold allowed by the declared transport distribution (never the seeded one)."""
+        rule = run.c.config.transport
+        delta = t - run.planned_start[a['id']]
+        nominal = [dict(s, start=s['start'] + delta, end=s['end'] + delta)
+                   for s in sorted(self.segments.get(_segment_key(a), []), key=lambda s: (s['start'], s['end']))]
+        out = []
+        for d in range(rule.minimum, rule.maximum + 1):
+            route = [dict(x, start=x['start'] + d, end=x['end'] + d) for x in nominal]
+            if d and route:
+                p = route[0]['start_position']
+                route.insert(0, dict(start=t, end=t + d, start_position=p, end_position=p))
+            out.append(route)
+        return out
+
+    def _clear(self, left, right, threshold):
+        from fms.validation.spatial import _closest
+        for a in left:
+            for b in right:
+                lo = max(a['start'], b['start']); hi = min(a['end'], b['end'])
+                if lo <= hi and _closest(a, b, lo, hi)[0] <= threshold + self.tol:
+                    return False
+        return True
+
+    def admits(self, run, a, t, batch):
+        vid = a.get('vehicle_id')
+        if vid is None:
+            return True
+        started = {b['id'] for b in batch}
+        _, k = self.index[a['id']]
+        for n in (k, k + 1):
+            if not all(self._left(run, v, i, started) for v, i in self.preds[(vid, n)]):
+                return False
+        if a['type'] not in MOVES or not self.segments.get(_segment_key(a)):
+            return True
+        # Committed future of the other AMRs: started routes (realized), routes started in this
+        # batch (every declared delay), and otherwise the current pose held still.
+        others = {}
+        for x in run._moving():
+            others[x['vehicle_id']] = [run._movement(x)]
+        for b in batch:
+            if b['type'] in MOVES and self.segments.get(_segment_key(b)):
+                others[b['vehicle_id']] = self._variants(run, b, t)
+        mine = self._variants(run, a, t)
+        until = max([t] + [s['end'] for routes in [mine, *others.values()] for r in routes for s in r])
+
+        def padded(route, position):
+            end = route[-1]['end'] if route else t
+            pose = route[-1]['end_position'] if route else position
+            return route + ([dict(start=end, end=until, start_position=pose, end_position=pose)] if until > end else [])
+        for v in self.items:
+            if v == vid:
+                continue
+            routes = [padded(r, None) for r in others[v]] if v in others else [padded([], run.c.positions[v])]
+            threshold = self.radius[v] + self.radius[vid]
+            for route in mine:
+                own = padded(route, None)
+                if not all(self._clear(own, other, threshold) for other in routes):
+                    return False
+        return True
+
+
 class ShiftExecution(PlanExecution):
     """D-04 S0 (no replanning): right-shift of the nominal plan.
 
@@ -234,12 +378,12 @@ class ShiftExecution(PlanExecution):
     starts only if (i) the tick is at or after its planned tick, (ii) every earlier
     action of each of its resources in the nominal order has ended, (iii) its
     predecessor in the physical chain of its piece has ended, (iv) the Engine
-    accepts it and, for a movement, its realized route (the nominal one translated
-    in time, with the seeded transport hold) passes ``check_prefix_geometry`` against
-    the committed routes and the waiting poses. Otherwise it waits and is retried at
-    the next event. Begun actions are never rewritten (non-preemptive). If pending
-    actions remain with no future event, the run holds: DEADLOCK when
-    ``classify_dispatch_wait`` certifies it, else UNKNOWN. No search, no wall clock.
+    accepts it and, when a duration perturbation is declared, the spatial interlock
+    (``NominalOrderInterlock``, D-04 amendment P13-T07d2) admits it. Otherwise it
+    waits and is retried at the next event. Begun actions are never rewritten
+    (non-preemptive). If pending actions remain with no future event, the run holds:
+    DEADLOCK when ``classify_dispatch_wait`` certifies it, else UNKNOWN. No search,
+    no wall clock.
     """
     def __init__(self, instance, plan, config):
         super().__init__(instance, plan, config)
@@ -258,6 +402,12 @@ class ShiftExecution(PlanExecution):
             rows = sorted(rows, key=order)
             for prev, a in zip(rows, rows[1:]):
                 self.after[a['id']].add(prev['id'])
+        # D-04 S0 (d): without any declared duration perturbation, start delay or path
+        # block every duration is certain and the validated nominal plan certifies itself.
+        cfg = self.c.config
+        uncertain = (any(getattr(cfg, k).maximum > 0 for k in ('process', 'handling', 'transport'))
+                     or bool(self.c.engine.windows()) or bool(self.c.blocks))
+        self.interlock = NominalOrderInterlock(instance, plan, self.pending, self.segments) if uncertain else None
 
     def _trial(self, t, starts):
         """Copy of the Engine (full event prefix) advanced at ``t`` with ``starts``; raises Violation."""
@@ -270,13 +420,14 @@ class ShiftExecution(PlanExecution):
     def _select(self, t):
         """Batch that starts at ``t`` under conditions (i)-(iv)."""
         from fms.simulation.perturbations import realization_owner
-        from fms.validation.perturbations import check_prefix_geometry
         c = self.c; e = c.engine
         done = set(e.state.completed)
         keyed = c.config.realization_key == 'job_sequence'
-        batch = []; routes = []
+        batch = []
         for a in self.pending:
             if a['start'] > t or not self.after[a['id']] <= done:
+                continue
+            if self.interlock is not None and not self.interlock.admits(self, a, t, batch):
                 continue
             shifted = dict(deepcopy(a), start=t, end=t + a['end'] - a['start'])
             ordinal = None
@@ -285,20 +436,10 @@ class ShiftExecution(PlanExecution):
                     1 for b in batch if (realization_owner(b), b['type']) == (realization_owner(a), a['type']))
             prepared = c.prepare(shifted, ordinal) if keyed else c.prepare(shifted)
             try:
-                trial = self._trial(t, batch + [prepared])
+                self._trial(t, batch + [prepared])
             except Violation:
                 continue
-            route = []
-            if prepared['type'] in MOVES and prepared['end'] > prepared['start']:
-                route = self._route(prepared, ordinal)
-                committed = [s for x in self._moving() for s in self._movement(x)]
-                try:
-                    check_prefix_geometry(self.instance, dict(
-                        trace=trial.trace.model_dump(mode='json'), state=trial.state.export(), paths=c.paths,
-                        timelines=c.timelines, pending_segments=committed + routes + route, yaws=c.yaws))
-                except ValueError:
-                    continue
-            batch.append(prepared); routes += route
+            batch.append(prepared)
         return batch
 
     def _next_event(self, t):
