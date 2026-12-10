@@ -344,3 +344,43 @@ sección; el texto anterior se conserva como registro.
 - **S2 y S3.** Donde este documento dice «como S0» (ejecución sin disparo de S2, ejecución entre disparos
   de S3), las tareas P13-T07e…h deben decidir de forma explícita cómo tratan ese ciclo (heredar la parada
   honesta de S0, o romperlo con su reparación o reoptimización) y documentarlo en su contrato.
+
+## Enmienda P13-T07e — interfaz común `run_strategy` y definición exacta de las métricas
+
+Fecha: 2026-12-10. Tarea: P13-T07e (informe `docs/tasks/P13-T07e_interfaz_estrategias.md`). Solo se añade
+esta sección; el texto anterior se conserva.
+
+- **Interfaz.** `fms.simulation.strategies.run_strategy(instance, plan, config, strategy, *, max_seconds=10.,
+  max_events=100000, code_snapshot=None)`. `S0` → `run_plan(instance, plan, config, max_events=…,
+  on_deviation='shift')`; `S1` → `fms.simulation.controller.run(instance, config, max_seconds=…,
+  max_events=…, code_snapshot=…)` (S1 decide sin el plan; el plan solo es la referencia nominal de las
+  métricas). `S2`/`S3` → `NotImplementedError` hasta P13-T07f/h; cualquier otro valor (también en
+  minúsculas) → `ValueError`. El recibo devuelto es el de la estrategia sin modificar ninguna clave, más
+  `strategy` y `strategy_metrics`. Las métricas las calcula la función pública
+  `strategy_metrics(strategy, receipt, plan)`, reutilizable por P13-T07f/h y P13-T08.
+- **Fuente.** Solo `receipt['actual_trace']['events']` (eventos `START`/`END` del `Engine`) y el plan
+  nominal, igual para todas las estrategias. Sin tiempo de pared ni aleatoriedad.
+- **Clave física.** Acciones con `job_id`: `('job/<job_id>', tipo, ordinal)`. En la traza, el ordinal es el
+  número de `START` anteriores del mismo trabajo y tipo (como `realization_ordinals`); en el plan nominal, el
+  rango por `(start, end, id)` entre las acciones del mismo trabajo y tipo. Las acciones sin trabajo
+  (`EMPTY_MOVE`) no se emparejan. Nunca se empareja por id (S1 usa ids `policy/N`).
+- **`strategy_metrics`** = `{strategy, status, makespan, completion_delay, stability, reconciliations}`:
+  - `status` = `receipt['status']`, sin reinterpretar.
+  - `completion_delay.per_job[j]`, para cada `job_id` de un `D_sink` del plan nominal: timestamp del `END` de
+    su `D_sink` en la traza menos el `end` nominal de su `D_sink`; `None` si no terminó. `sum` y `max` sobre
+    todos; `None` si algún `per_job` es `None`.
+  - `makespan`: máximo timestamp de `END` de `D_sink` en la traza si todos los trabajos nominales
+    terminaron; si no, `None`. Nunca 0 en lugar de `None`.
+  - `stability.vs_nominal`: `machine_changes` = `PROCESS` emparejadas (clave en nominal y en traza) con
+    `machine_id` distinta; `vehicle_changes` = `MOVE` emparejadas con `vehicle_id` distinta;
+    `unmatched_nominal` = claves nominales sin `START`; `unmatched_actual` = claves con `START` ausentes del
+    nominal.
+  - `stability.{replanifications, machine_changes, vehicle_changes, start_changes, abs_start_shift}` (suma
+    sobre replanificaciones, §Evaluación): S0 no replanifica → 0; S1 no tiene plan vigente explícito →
+    `None` (no aplicable). S2/S3 los definirán sus tareas.
+  - `reconciliations` = `len(receipt['replans'])`; en S1 son reconciliaciones `RESIDUAL_DISPATCH`, no
+    replanificaciones, y se informan con ese nombre.
+- **Ciclo de docks (P13-T07d2-NF1).** `run_strategy` no cambia la semántica de ninguna estrategia: S0 hereda
+  la parada honesta de la enmienda P13-T07d4 (`DEADLOCK`/`UNKNOWN` con `verify_hold`) y S1 conserva su
+  comportamiento actual. Ambas se miden como lo que son: un recibo no `FEASIBLE` conserva su estado y su
+  `safe_stop_report`, y sus métricas incompletas son `None`.
