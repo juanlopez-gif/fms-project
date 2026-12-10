@@ -384,3 +384,37 @@ esta sección; el texto anterior se conserva.
   la parada honesta de la enmienda P13-T07d4 (`DEADLOCK`/`UNKNOWN` con `verify_hold`) y S1 conserva su
   comportamiento actual. Ambas se miden como lo que son: un recibo no `FEASIBLE` conserva su estado y su
   `safe_stop_report`, y sus métricas incompletas son `None`.
+
+## Enmienda P13-T07f1
+
+**División de P13-T07f.** S2 se entrega en tres tareas: **P13-T07f1** (conjunto afectado, reglas 1 y 2,
+función pura `fms.simulation.repair.affected_set`), **P13-T07f2** (regla 3 geométrica y disparo
+`PATH_BLOCKED`) y **P13-T07f3** (ejecución de S2 con reparación local, `REPAIR_NOT_FOUND` y
+`run_strategy('S2')`). Hasta P13-T07f3, `run_strategy('S2')` sigue dando `NotImplementedError`.
+
+**Definición exacta implementada** — `affected_set(plan, trigger, *, started=()) ->
+{'seeds', 'affected', 'estimated_start'}` (listas ordenadas de ids; `estimated_start` = id → entero de cada
+acción afectada, ordenado por id). No modifica el plan ni el disparo; el resultado no depende del orden de
+`started`; sin tiempo de pared ni aleatoriedad.
+
+- Universo: `plan['actions']` (las `EMPTY_MOVE` de `vehicle_timeline` no entran). Orden global
+  `(start, end, id)`. Recursos de una acción: `{(r['kind'], r['id'])}`. `started` = ids ya iniciados
+  (completados o en curso): nunca son semilla ni afectados ni propagan.
+- Regla 1 (semillas, cada una con una cota inferior de arranque `bound`):
+  - `MACHINE_UNAVAILABLE` / `AMR_UNAVAILABLE` `{kind, resource_id, start, end}` (ventana realizada como en
+    `realize_unavailability`): no iniciadas que usan `('machine'|'vehicle', resource_id)` con `start`
+    planificado `< end` (estricto); `bound = end`.
+  - `DEVIATION` `{kind, action_id, estimated_end}`: `action_id` debe existir y estar en `started` (si no,
+    `ValueError`); semillas = no iniciadas que comparten con ella un recurso `machine` o `vehicle` con
+    `start < estimated_end`; `bound = estimated_end`.
+  - `JOB_CANCELLED` `{kind, job_id}`: todas las no iniciadas del trabajo; `bound` = su `start` planificado.
+  - `NEW_JOB`: ninguna semilla. `PATH_BLOCKED`: `NotImplementedError` (P13-T07f2). Otro tipo: `ValueError`.
+- Regla 2 (cierre, una sola pasada por el orden global): una secuencia por recurso `(kind, id)` y una por
+  pieza `('job', job_id)`, cada una en el orden global. Para cada no iniciada `y`: `lo = bound(y)` si es
+  semilla; para cada secuencia que contiene `y` y cada afectada `p` anterior a `y` en ella con
+  `start(y) < est_end(p)` (estricto), `lo = max(lo, est_end(p))`. Si `lo` existe, `y` es afectada con
+  `estimated_start(y) = max(start(y), lo)` y `est_end(y) = estimated_start(y) + (end(y) − start(y))`.
+
+**Decisión pendiente: ciclo de docks (P13-T07d2-NF1).** Cómo trata S2 la espera circular de docks (parada
+honesta como S0 o reparación que la rompa) la decide P13-T07f3, que es la que ejecuta S2; esta enmienda no
+la toma.
