@@ -76,6 +76,7 @@ P11: clon limpio del remoto, 1300 passed, CI PASS; merge `ce0beef`). Detalle en 
 
 ## Siguiente
 
+- P13-T07e verificada PASS (FEATURE, HIGH; interfaz común `run_strategy` para S0 y S1 con métricas de retraso y estabilidad por clave física de D-04; S2/S3 `NotImplementedError`; oráculo ORACLE PASS, suite completa exit 0; commit `906aa19`; pendiente de merge). Hallazgo: P13-T07e-NF1. Siguiente: P13-T07f…h (S2/S3), P13-T08 y P13-GATE.
 - P13-T07d4 verificada PASS (FEATURE, HIGH; S0 `run_plan(on_deviation='shift')` con interbloqueo de orden nominal; parada honesta en el ciclo de docks de `cell.yaml`; oráculo ORACLE PASS, suite completa 1688 passed; commit `07770ac`; pendiente de merge). Hallazgos: P13-T07d2-NF1/NF2, P13-T07d3-NF1, P13-T07d4-V-NF1 en BACKLOG. Siguiente: P13-T07e…h (S2/S3, deben decidir el tratamiento del ciclo), P13-T08 y P13-GATE.
 - P13-T07c verificada PASS (FEATURE, CRITICAL; test `test_job_sequence_ordinal_multi_operation` que mata las mutaciones M2 y M4 del ordinal de `job_sequence`; resuelve P13-T07a-NF1; solo tests e informe, `src/` intacto; commit `f30b499`; pendiente de merge). Siguiente: P13-T07d… según la tabla de D-04, antes de P13-T08 y P13-GATE.
 - P13-T07b verificada PASS (DOCUMENTATION, HIGH; decisión D-04 con la semántica de S0–S3 y la descomposición en P13-T07c…P13-T07i; solo documentación; commit `e9a2857`; pendiente de merge). Siguiente: P13-T07c (resolver P13-T07a-NF1) y el resto de la tabla de D-04 antes de P13-T08 y P13-GATE.
