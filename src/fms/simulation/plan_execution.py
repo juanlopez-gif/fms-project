@@ -409,6 +409,19 @@ class ShiftExecution(PlanExecution):
                      or bool(self.c.engine.windows()) or bool(self.c.blocks))
         self.interlock = NominalOrderInterlock(instance, plan, self.pending, self.segments) if uncertain else None
 
+    def _route(self, a, ordinal):
+        """As ``PlanExecution._route``; a movement without nominal segments (zero nominal
+        duration) that the world lengthens with its seeded transport delay holds the AMR
+        still at its current pose for the realized interval (D-04 S0, semantics 9), so the
+        realized trajectory covers it exactly as ``realize_movement`` holds a routed one."""
+        segments = super()._route(a, ordinal)
+        if segments or a['type'] not in MOVES or a['end'] <= a['start']:
+            return segments
+        from fms.routing.reservations import stationary
+        vid = a['vehicle_id']; loaded = a['type'] == 'MOVE'
+        return [stationary(vid, self.c.positions[vid], self.c.yaws[vid], a['start'], a['end'], loaded=loaded,
+                           action_id=_segment_key(a), job_id=a.get('job_id') if loaded else None, kind=a['type'])]
+
     def _trial(self, t, starts):
         """Copy of the Engine (full event prefix) advanced at ``t`` with ``starts``; raises Violation."""
         e = self.c.engine
@@ -591,6 +604,8 @@ def run_plan(instance, plan, config=None, *, max_events=100000, on_deviation='ho
     c.pending_segments = []
     if receipt['status'] != 'FEASIBLE':
         receipt['actual_trace']['status'] = receipt['status']
+    # S0 (semantics 6): every action executed but the bundle rejected is INVALID, not a hold.
+    if receipt['status'] != 'FEASIBLE' and not (shift and not c.safe_stops):
         receipt['safe_stop_report'] = verify_hold(instance, receipt['checkpoint'])
         if not receipt['safe_stop_report']['valid']:
             receipt['status'] = receipt['actual_trace']['status'] = 'SAFE_STOP_FAILED'
