@@ -619,3 +619,22 @@ S0 con `metadata.execution.strategy = 'S3_residual_reoptimization'`. Sin reloj d
 los bloqueos de la perturbación (la ejecución los respeta igualmente). No reasigna recursos ni reordena
 misiones de AMR (P13-T07g). Un desborde largo consume una llamada por tick hasta `MAX_REOPTIMIZATIONS`;
 después los disparos se registran como `SKIPPED`. P13-T08 lo mide tal cual.
+
+## Enmienda P13-T07i
+
+**Interfaz CLI.** `fms simulate --instance I --plan P [--perturbations C] --strategy S0|S1|S2|S3 --out D`
+ejecuta `run_strategy(instance, plan, config, S, max_seconds=--routing-seconds, max_events=--max-events)` y
+publica el recibo con `export_run` (`receipt.json` con `strategy` y `strategy_metrics`, `replans.jsonl` con
+`receipt['replans']`, `perturbation_bundle.json` si hay bundle, verificable con `fms verify-perturbation`).
+`--strategy` es el único flag nuevo; sin él `simulate` no cambia.
+
+**Combinaciones rechazadas (exit 2, antes de reclamar `--out`).** Sin `--plan` (S0/S2/S3 ejecutan el plan
+nominal y S1 lo necesita para las métricas frente al nominal); con `--replan`, `--repair` o `--checkpoint`
+(son caminos del controlador, no de las estrategias); con `--mode` distinto de `replay`. Un valor fuera de
+S0–S3 lo rechaza argparse con 2. Un `ValueError` de `run_strategy` (plan no FLEET_SPATIAL, perturbación no
+soportada) sale con 2 sin publicar: `--out` se reclama solo después de que `run_strategy` devuelva.
+
+**Códigos de salida.** 0 si el resultado es `executable`; 4 si no (UNKNOWN/DEADLOCK no se presentan como
+éxito, INV-011); 2 en rechazos y errores. Stdout: JSON con `status`, `executable`, `strategy` y `out`.
+
+**S1** ignora el plan para ejecutar (despacho residual voraz) y lo usa solo para las métricas.

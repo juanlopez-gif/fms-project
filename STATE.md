@@ -76,6 +76,7 @@ P11: clon limpio del remoto, 1300 passed, CI PASS; merge `ce0beef`). Detalle en 
 
 ## Siguiente
 
+- P13-T07i verificada PASS (FEATURE, HIGH; CLI `fms simulate --strategy S0|S1|S2|S3` sobre `run_strategy`, rechazos explícitos con exit 2; oráculo ORACLE PASS, suite completa 1757 passed (exit 0); commit `58da2d1`; pendiente de merge). Sin hallazgos nuevos. Siguiente: P13-T08.
 - P13-T07h verificada PASS (FEATURE, HIGH; S3 con bucle de reoptimización CP-SAT residual, `run_strategy('S3')` y `reoptimization.py`; oráculo ORACLE PASS, suite completa 1743 passed (exit 0); commit `3f181ad`; pendiente de merge). Hallazgos: P13-T07h-NF1 y NF2. Siguiente: P13-T08.
 - P13-T07g verificada PASS (FEATURE, HIGH; modelo residual CP-SAT con prefijo fijado `solve_residual` en `residual.py`; oráculo ORACLE PASS (12 cortes OPTIMAL), 7 tests nuevos passed, suite completa exit 0; commit `f73885c`; pendiente de merge). Hallazgos: P13-T07g-NF1 y NF2. Siguiente: P13-T07h (bucle S3), P13-T08.
 - P13-T07f3 verificada PASS (FEATURE, HIGH; ejecución de S2 con reparación local por retemporización y `REPAIR_NOT_FOUND`, `run_strategy('S2')`; oráculo ORACLE PASS, suite completa exit 0; commit `bcaefb6`; pendiente de merge). Hallazgo: P13-T07f3-NF1. Siguiente: P13-T07g…h (S3), P13-T08 y P13-GATE.
