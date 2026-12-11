@@ -103,6 +103,7 @@ def _main(argv=None):
     simulation.add_argument('--repair',action='store_true',help='explicit simulated repair before checkpoint resumption')
     simulation.add_argument('--checkpoint',type=Path,help='resume a replay-authenticated controller checkpoint')
     simulation.add_argument('--routing-seconds',type=float,default=10.)
+    simulation.add_argument('--strategy',choices=('S0','S1','S2','S3'),help='D-04 strategy over --plan')
     portability=commands.add_parser('portability')
     portability.add_argument('--config',type=Path,required=True)
     portability.add_argument('--out',type=Path,required=True)
@@ -260,6 +261,20 @@ def _main(argv=None):
             from fms.visualization.gantt import gantt
             if args.max_events < 0: raise ValueError("max-events must be nonnegative")
             instance = load_instance(args.instance)
+            if args.strategy is not None:
+                if args.plan is None:raise ValueError('--strategy requires --plan')
+                if args.replan or args.repair or args.checkpoint:raise ValueError('--strategy cannot be combined with --replan, --repair or --checkpoint')
+                if args.mode != 'replay':raise ValueError('--strategy requires --mode replay')
+                from fms.simulation.strategies import run_strategy
+                from fms.simulation.portability import export_run
+                config=_config_file(args.perturbations, 'perturbations') if args.perturbations else {}
+                if type(config) is not dict:raise ValueError('perturbations must be a configuration object')
+                raw_plan=_read_object(args.plan, 'plan')
+                result=run_strategy(instance, raw_plan, config, args.strategy, max_seconds=args.routing_seconds, max_events=args.max_events, code_snapshot=build_snapshot())
+                output = claim_output(args.out)
+                export_run(result, output, instance=instance)
+                print(json.dumps(dict(status=result['status'],executable=result.get('executable',False),strategy=args.strategy,out=str(args.out)),indent=2))
+                return 0 if result.get('executable') else 4
             if args.plan is not None and (args.perturbations or args.checkpoint or args.replan):
                 if args.replan:raise ValueError('--plan with --replan is unsupported: replanning over a supplied plan is not implemented')
                 if args.checkpoint:raise ValueError('--plan cannot resume a checkpoint')
