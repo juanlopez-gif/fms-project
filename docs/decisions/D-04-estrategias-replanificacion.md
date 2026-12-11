@@ -638,3 +638,177 @@ soportada) sale con 2 sin publicar: `--out` se reclama solo después de que `run
 éxito, INV-011); 2 en rechazos y errores. Stdout: JSON con `status`, `executable`, `strategy` y `out`.
 
 **S1** ignora el plan para ejecutar (despacho residual voraz) y lo usa solo para las métricas.
+
+## Enmienda P13-T09 — completitud de S0–S3 en las demos
+
+Fecha: 2026-12-11. Tarea: P13-T09a (informe `docs/tasks/P13-T09a_decision_completitud.md`). Solo se añade
+esta sección; el texto anterior se conserva como registro. Origen: la puerta P13-GATE exige resultados
+completos y en P13-T08 ninguna de las 160 ejecuciones de `cell` y `expanded` termina (S0/S2/S3 `UNKNOWN`
+por el ciclo de docks, P13-T07d2-NF1 y P13-T08-NF2; S1 `TIMEOUT` por los 120 s de pared, P13-T08-V-NF1).
+Instrucción del usuario del 11-dic-2026, opción (a). Justificación única: completitud exigida por la puerta.
+
+**Diagnóstico medido en `main` (`f9a9941`)** — `cell`, `delay_low`, semilla 0, `realization_key=job_sequence`,
+plan nominal de `run_evaluation.py` (digest `77d733a1…`, el del manifiesto de P13-T08):
+
+- S0 se detiene `UNKNOWN` con 52 de 112 acciones físicas terminadas (48 de las 102 acciones del plan y 4 filas
+  EMPTY_MOVE), ninguna en curso, último evento en t=73 y sin evento futuro; retención `verify_hold` válida.
+  Posiciones: AMR0 en `dock_M2` con J3, AMR1 vacío en `sink_dock`, AMR2 en `dock_M1` con J0, AMR3 en
+  `source_dock` con J2. Ciclo de `NominalOrderInterlock` (regla (a), orden nominal de ocupaciones): `J3 MOVE
+  3` de AMR0 (`dock_M2`→`sink_dock`) espera a que AMR1 deje `sink_dock` (`timeline:78`); `timeline:78` de AMR1
+  (`sink_dock`→`source_dock`) espera a que termine `J2 MOVE 0` de AMR3; `J2 MOVE 0` (`source_dock`→`dock_M2`)
+  espera a que AMR0 deje `dock_M2` (y a `J0 MOVE 2` de AMR2, que también espera a AMR0). Arista estricta: AMR1
+  necesita el FIN del movimiento de AMR3, que necesita el INICIO del de AMR0, que necesita el INICIO del de
+  AMR1.
+- Por qué `UNKNOWN` y no `DEADLOCK`: `ShiftExecution._blocked` solo consulta `classify_dispatch_wait`, que
+  certifica esperas de custodia del despachador SERIAL (cualquier AMR compatible, buffers de destino). En este
+  estado AMR1 está vacío y libre para J1/J5, así que el conjunto cerrado de custodia es vacío
+  (`STALLED_ENGINE`). La espera real es de ORDEN (reglas (i), (ii) y (a) de S0), que ese certificado no
+  modela.
+- Cierre medido: en las 18 ejecuciones S0 de `cell` (2 perfiles × semillas 0..8) toda acción pendiente (60)
+  tiene una condición (i), (ii) o (a) incumplida cuya liberación exige que arranque otra pendiente, y no hay
+  acciones en curso: el atasco es un conjunto de espera cerrado, certificable.
+- `expanded` (plan nominal digest `fbe29e0f…`, el del manifiesto): S0 se detiene `UNKNOWN` en las 18
+  ejecuciones con 69 acciones físicas terminadas, 205 pendientes y ninguna en curso. 204 pendientes tienen
+  testigo (i), (ii) o (a); la restante, `J11 MOVE 2` de AMR3 (`dock_M3`→`dock_M0`, con J11 a bordo), la
+  bloquea solo la regla (c): su ruta pasa junto a AMR4, parado vacío en `dock_M2`, cuya siguiente acción (`J2
+  C`) también está pendiente. Con ese testigo de holgura el conjunto de espera es cerrado en las 18.
+- S2 (11 `REPAIRED`) y S3 (18 llamadas `OPTIMAL` adoptadas, 3,817 s deterministas) se detienen en el mismo
+  estado. S3 no responde al atasco porque en él no hay disparo (no hay evento), y sus residuales conservan
+  asignación y orden de misiones, de modo que la rotación por los tres docks llenos se mantiene.
+- S1 (medición): sobre la misma realización con tope de pared de 1800 s (en vez de 120 s): sigue `TIMEOUT`
+  («finite wall/event/route budget exhausted»). Contador determinista medido: unidades de trabajo de
+  `fms.routing.work_budget` (`used()`, una por expansión de A* o fila de grafo) = 18 600 227 en 1800,4 s (≈ 10
+  300 unidades/s en esta máquina), de ellas 18 598 525 expansiones de `reservations.route` en 145 llamadas: 44
+  `FOUND` y 101 `BUDGET_EXHAUSTED` (cada una agota `max_states = 200000`). Progreso: 26 acciones terminadas,
+  último evento en t=77, 0 de 6 trabajos entregados; el tick simulado avanza cada vez más despacio (t=19 a 244
+  s, t=49 a 914 s, t=69 a 1658 s). El coste lo dominan búsquedas de ruta que fracasan contra AMR parados
+  retenidos hasta el horizonte; con 120 s de pared S1 se para hacia t≈15-20.
+
+**Decisiones.**
+
+- Resultado completo: termina el lote (`FEASIBLE`, `executable` aceptado por `verify_execution`), o acaba en `INFEASIBLE` o `DEADLOCK` certificado por el comprobador independiente (abajo) con `verify_hold` válido; `UNKNOWN` y `TIMEOUT` NO cuentan como completos.
+  Una ejecución es completa si y solo si cumple esa regla, que es la condición 3 del usuario: un estado
+  explícito respaldado por una prueba de que no hay continuación. Tampoco cuentan `SAFE_STOP`,
+  `SAFE_STOP_FAILED`, `INVALID` ni los errores. El alcance del certificado se publica con el estado y un
+  `DEADLOCK` nunca se lee como `INFEASIBLE` de la instancia.
+- S0: no cambia su ejecución (enmienda P13-T07d4: mismo interbloqueo, mismas condiciones de arranque). Cambia
+  solo el diagnóstico de la parada: cuando no puede arrancar nada y no queda evento, `ShiftExecution`
+  construye un certificado de espera de orden (`order_wait`): estado en el tick de parada (acciones
+  terminadas, en curso — debe ser vacío —, plan del que se derivó el orden y su digest), y para cada acción
+  pendiente un testigo: la condición incumplida (`resource`/`chain` = (i)/(ii) con el id de la predecesora;
+  `interlock` = (a) con la ocupación del otro AMR y la acción pendiente cuyo arranque o fin la liberaría;
+  `clearance` = (c), solo para movimientos, con el AMR parado cuya pose corta la ruta para algún retraso
+  declarado y su siguiente acción pendiente, o `none` si ese AMR no tiene pendientes y no se moverá nunca). Si
+  el comprobador lo acepta, el estado es `DEADLOCK` con alcance «política S0: asignación, orden nominal y
+  rutas fijos, sin apuestas»; si no, se conserva el camino actual (`classify_dispatch_wait`; si tampoco
+  certifica, `UNKNOWN`). No es una prueba de que la instancia no tenga continuación, sino de que S0 no la
+  tiene. Consecuencia para la puerta: con la medición de arriba, las 36 paradas S0 de `cell` y `expanded` (dos
+  perfiles, semillas 0..8) son conjuntos de espera cerrados y pasarían a `DEADLOCK` certificado (completas en
+  el sentido de esta enmienda); P13-T08b lo mide con el comprobador y lo que no se certifique sigue siendo
+  `UNKNOWN` (no completo).
+- S1: presupuesto determinista en unidades de trabajo de `fms.routing.work_budget` (las que ya cuentan
+  `reservations.route` y `build_graph` mediante `now()`), medido como `used()` al final menos al inicio de
+  `dispatch`, más una unidad por iteración de decisión del bucle de despacho (para que ningún bucle sin
+  búsqueda quede sin contar). Valor: `S1_WORK_BUDGET = 20 000 000` unidades por ejecución, dimensionado con la
+  medición (cubre las 18,6 M unidades que S1 consumió en 1800 s de pared en `cell`, así que P13-T08b ve S1 al
+  menos tan lejos como este diagnóstico; ≈ 32 min en esta máquina). El límite de cada búsqueda de ruta y de
+  grafo pasa a ser lo que queda de ese presupuesto (en segundos nominales de `work_budget`), no lo que queda
+  de reloj; `time.monotonic` solo se registra como telemetría (`elapsed`) y no entra en ninguna decisión. Al
+  agotarlo S1 publica `TIMEOUT` con `budget = {type: 'deterministic', unit: 'work_units', limit, used}` y
+  retención `verify_hold`; `TIMEOUT` no cuenta como completo. Consecuencia declarada con evidencia: con la
+  medición de arriba es previsible que S1 siga sin completar `cell` y `expanded` con este presupuesto (no hay
+  extrapolación fiable: 0 trabajos entregados y progreso decreciente). Completar S1 exigiría cambiar S1 (su
+  despachador o su enrutado frente a AMR parados) o un presupuesto sin cota conocida; ninguna de las dos cosas
+  está autorizada por la instrucción del 11-dic-2026 (condición 4: solo el presupuesto) y no se hace aquí. Si
+  P13-T08b lo confirma, la puerta no se cumple para S1 y el Decisor pregunta al usuario.
+- S2: por su definición (reparación local por retemporización: cambia solo los ticks planificados de acciones
+  no iniciadas; no reasigna recursos ni reordena ni reencamina), S2 NO puede romper el ciclo: las condiciones
+  (i), (ii) y (a) de su ejecución se derivan del plan nominal (`LocalRepairExecution` no las recalcula) y el
+  ciclo está en ese orden, no en los ticks. S2 hereda la parada de S0 y la misma construcción del certificado
+  `order_wait`; el estado final lo certifica el comprobador (`DEADLOCK` con alcance «política S2: asignación y
+  orden nominales, solo retemporización»; si no lo acepta, `UNKNOWN`). S2 no gana disparo por atasco, ni
+  desvío, ni llamada a CP-SAT: no se convierte en S3 con otro nombre.
+- S3: gana un disparo `STALL`: cuando, en un tick `t`, no puede arrancar ninguna acción pendiente, no hay
+  acciones en curso y no queda evento futuro (la condición exacta de la parada de S0). Respuesta: (1) se
+  construye el certificado `order_wait` sobre el plan vigente; (2) se elige de forma determinista un desvío:
+  el primer AMR (por id) del conjunto cerrado que está vacío (sin pieza a bordo, INV-010) y parado en un dock,
+  y el primer aparcamiento libre (por duración de ruta y luego id) que no retiene ninguna ocupación pendiente;
+  su siguiente fila EMPTY_MOVE se sustituye por dos (dock→aparcamiento, aparcamiento→destino original),
+  enrutadas con `fms.routing.reservations.route` contra las trayectorias comprometidas y los AMR parados, con
+  presupuesto de trabajo determinista; las misiones con pieza (MOVE) conservan AMR, orden y ruta; (3)
+  `solve_residual` (P13-T07g, mismo `MAX_DETERMINISTIC_TIME = 10.0`, `SEED = 0`, 1 worker) retemporiza el plan
+  con el desvío, con pasado congelado (completadas constantes) y nada en curso; (4) se adopta solo si el
+  estado es `OPTIMAL`/`FEASIBLE`, el plan pasa los validadores del residual y, derivando el orden del plan
+  adoptado sobre el estado en `t`, el comprobador NO encuentra un conjunto de espera cerrado (alguna pendiente
+  queda sin testigo): así el plan adoptado no reproduce el ciclo en `t`. Cupo propio
+  `MAX_STALL_REOPTIMIZATIONS = 5` por ejecución (además de los 20 de P13-T07h), como máximo una llamada
+  `STALL` por tick. Si no hay AMR vacío en el conjunto cerrado, ni aparcamiento libre con ruta, ni residual
+  adoptable, o se agota el cupo: no se adopta, se registra `{strategy:'S3', trigger:'STALL', status,
+  adopted:false, reason}` en `receipt['replans']` y la ejecución termina en la parada de S0 con el certificado
+  `order_wait` del plan vigente (`DEADLOCK` con alcance «política S3: asignación y orden de misiones fijos;
+  desvío a aparcamiento agotado» si el comprobador lo acepta, si no `UNKNOWN`). Esto amplía la limitación de
+  P13-T07h solo en el desvío de un AMR vacío; no reasigna misiones ni máquinas. Métricas: el desvío cuenta en
+  `start_changes` como cambios del registro.
+- Comprobador: función nueva `verify_order_deadlock(instance, certificate, checkpoint)` en `fms.validation`
+  (módulo propio), sin importar `fms.simulation.engine`, `fms.simulation.plan_execution` ni el `Engine` que
+  produjo la ejecución: (1) autentica el prefijo y repite la traza con `History`
+  (`verify_hold`/`replay_prefix`) y exige retención válida; (2) del estado repetido obtiene terminadas y en
+  curso y exige en curso = ∅ y ningún evento futuro (fin de ventana, calendario, inicio planificado posterior)
+  antes del horizonte; (3) exige que el plan del certificado tenga el `plan_digest` declarado y que las
+  pendientes sean exactamente sus acciones y filas físicas no iniciadas; (4) recalcula de forma independiente,
+  a partir de ese plan y de la geometría de la instancia (`fms.validation.spatial`), las ocupaciones por AMR y
+  las precedencias (i), (ii) y (a) de D-04, y comprueba cada testigo: la arista existe en el orden
+  recalculado, está incumplida en el estado repetido y su liberación exige el arranque o el fin de una acción
+  del conjunto pendiente; un testigo `clearance` se comprueba recalculando con `fms.validation.spatial` la
+  distancia entre la ruta nominal trasladada (para cada retraso que permite la distribución declarada) y la
+  pose repetida del otro AMR, que debe quedar por debajo de la suma de radios y márgenes; (5) acepta solo si
+  TODA pendiente tiene un testigo válido (conjunto cerrado no vacío). Rechaza (con diagnóstico): checkpoint o
+  traza no auténticos, acciones en curso, un evento futuro, un digest o un conjunto pendiente distinto, un
+  testigo cuya arista no existe o ya está cumplida, un testigo que apunta a una acción terminada o fuera del
+  plan, un testigo `clearance` cuya distancia recalculada supera el umbral, una pendiente sin testigo y una
+  retención inválida. Un `INFEASIBLE` final no lo produce hoy ninguna estrategia (S3 publica `INFEASIBLE` solo
+  por disparo, con su alcance, y sigue): el comprobador lo rechaza por defecto como estado final (no hay
+  certificado que verificar) y el oráculo no lo cuenta como completo mientras no exista una prueba
+  verificable.
+- Oráculo: `tools/p13_evaluation/completeness.py` lee el manifiesto de P13-T08b y, por ejecución, el recibo
+  guardado (estado, `executable`, `bundle` o `checkpoint`, `certificate`). Regla PASS por ejecución: (`status
+  == 'FEASIBLE'` y `executable` y `verify_execution` del bundle guardado acepta) o (`status == 'DEADLOCK'` y
+  `verify_order_deadlock` acepta el certificado guardado). Un `DEADLOCK` de S1 (certificado de custodia de
+  P13-T06) cuenta solo si `classify_dispatch_wait` lo vuelve a dar sobre el estado repetido por `History`
+  desde el checkpoint (adaptador de P13-T09b), nunca sobre el `Engine` de la ejecución; sin eso es FAIL. Todo
+  lo demás (`UNKNOWN`, `TIMEOUT`, `INFEASIBLE` sin prueba, `SAFE_STOP*`, `INVALID`, error) es FAIL. Salida:
+  tabla por instancia × perfil × estrategia y código 0 solo si todas pasan. Mutaciones con las que debe fallar
+  (tests de la tarea del oráculo, probadas sobre `main` y contra la mutación antes de emitir cada contrato):
+  M1, el oráculo acepta `UNKNOWN` o `TIMEOUT` como completo; M2, el comprobador acepta un testigo (a) cuya
+  arista ya está cumplida (el otro AMR ya dejó la ocupación); M3, el comprobador acepta un certificado con una
+  acción en curso; M4, el oráculo cuenta un `DEADLOCK` sin volver a ejecutar el comprobador.
+- Batería: la congelada de P13-T08 sin cambios (`realization_key=job_sequence`); P13-T08b escribe en `results/p13_evaluation_b/` y no toca `results/p13_evaluation/`.
+  Detalle: instancias `cell`, `expanded` y `portable_cell` (mismos sha256), perfiles `delay_low` y
+  `delay_high`, semillas 0..8 más la repetición de la semilla 0, las cuatro estrategias (240 ejecuciones),
+  realizaciones con `realization_key=job_sequence`, el mismo plan nominal por instancia (`solve --profile
+  spatial-portfolio --portfolio-strategy portfolio`, mismos digests). P13-T08b escribe en un directorio nuevo
+  `results/p13_evaluation_b/` y NO toca `results/p13_evaluation/`; guarda por ejecución el recibo necesario
+  para el oráculo. Coste declarado: 240 ejecuciones; presupuesto por ejecución: S0 y S2 sin solver; S1 el
+  presupuesto determinista de arriba; S3 ≤ (20 + 5) llamadas × 10 s deterministas; procesos simultáneos ≤ 6 (≤
+  8 núcleos; CP-SAT con 1 worker); memoria ≤ 1,5 GB por proceso y ≤ 9 GB en total (≤ 13 GB de la máquina);
+  duración total estimada ≈ 5 h en 6 procesos (S1 40 × ≈ 32 min, S3 `expanded` 20 × ≈ 15 min, el resto
+  minutos), en tramos reanudables; tope de pared de seguridad por ejecución 3600 s que, si actúa, se registra
+  como error (no completo) y no decide nada más. EXPERIMENTS.md publica P13-T08 y P13-T08b lado a lado y qué
+  cambió.
+- H1: nada se ajusta para mejorar el makespan de S3 frente a S1 (ni el desvío, ni el cupo, ni el presupuesto
+  de S1 se eligieron mirando makespans: se dimensionan con medidas de completitud); H1 se publica con lo que
+  salga de P13-T08b, también si es desfavorable o `INCONCLUSIVE`.
+
+**Tareas.** Como mucho tres más en la serie (P13-T09b…d) y la repetición. Ninguna mezcla corrección con
+benchmark. La serie P13-T09 queda en cuatro tareas (P13-T09a…d). Pregunta abierta para el usuario, con la
+evidencia de S1 de arriba: si P13-T08b confirma que S1 agota su presupuesto determinista sin completar, la
+completitud de S1 exige cambiar S1 o un presupuesto mayor sin cota conocida, fuera de esta serie. Si al
+implementar hiciera falta una quinta tarea P13-T09, o cambiar el esquema científico, se
+para y se pregunta.
+
+| id | objetivo | tipo | riesgo | ficheros previstos | dependencias | comprobación mecánica (falla hoy, pasa con la tarea) |
+|---|---|---|---|---|---|---|
+| P13-T09b | Comprobador independiente `verify_order_deadlock`, adaptador `History` para el certificado de custodia de S1 y oráculo de completitud `tools/p13_evaluation/completeness.py`, con las mutaciones M1–M4 | FEATURE | CRITICAL | 6 | P13-T09a | `run_suite.sh tests/unit/test_order_deadlock_certificate.py tests/unit/test_p13_completeness_oracle.py` sale con 0 (hoy los ficheros no existen) y cada mutación M1–M4 aplicada por el test hace fallar su caso |
+| P13-T09c | S0/S2: certificado `order_wait` en la parada; S1: presupuesto determinista en unidades de trabajo en lugar del reloj de pared | FEATURE | HIGH | 7 | P13-T09b | `run_strategy` S0 y S2 sobre `cell` `delay_low` semilla 0 da `DEADLOCK` aceptado por `verify_order_deadlock` (hoy `UNKNOWN`) y el recibo de S1 publica `budget.type == 'deterministic'` con `used <= limit` y dos ejecuciones dan el mismo digest (hoy no hay presupuesto determinista) |
+| P13-T09d | S3: disparo `STALL` con desvío de un AMR vacío a aparcamiento, residual y adopción solo sin conjunto de espera cerrado; parada final certificada | FEATURE | HIGH | 6 | P13-T09c | `run_strategy` S3 sobre `cell` `delay_low` semilla 0 termina `FEASIBLE` aceptado por `verify_execution` o `DEADLOCK` aceptado por `verify_order_deadlock` (hoy `UNKNOWN`) y dos ejecuciones dan el mismo digest |
+| P13-T08b | Repetición de la evaluación emparejada con la batería congelada en `results/p13_evaluation_b/` y oráculo de completitud; EXPERIMENTS.md antes y después | SCIENTIFIC | HIGH | 6 | P13-T09d | `results/p13_evaluation_b/manifest.json` tiene 240 ejecuciones y `completeness.py` reproduce el veredicto por ejecución guardado en él (hoy el directorio no existe); `results/p13_evaluation/` idéntico a `main`. La completitud la juzga la puerta, no esta comprobación |
