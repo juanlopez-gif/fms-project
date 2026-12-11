@@ -86,6 +86,10 @@ def test_genuine_order_wait_certificate_is_accepted(stop):
 
 
 def test_M2_interlock_witness_of_an_edge_already_satisfied_is_rejected(stop):
+    """M2 (edge already left) is rejected. Note (P13-T09b2): with the release rule of the contract,
+    'release == occ.release(v, i) and release in pending' already implies 'not left', so dropping the
+    explicit 'not left' test is an equivalent mutant; this test documents the rejection, it cannot
+    isolate that clause."""
     instance, run, cert, cp = stop
     il = run.interlock
     pend = set(cert['pending'])
@@ -261,6 +265,172 @@ def test_clearance_witness_accepted_and_rejected(stop):
     c = copy.deepcopy(cert)
     c['witnesses'][service] = [dict(kind='clearance', vehicle=near[1], release=_next_pending(run, near[1]))]
     _rejected(instance, c, cp, 'ORDER_WAIT_WITNESS_INVALID')
+
+
+# ------------------------------------------------------------------ isolating cases (P13-T09b2)
+# Each case below breaks exactly one condition of the rejection list, so removing that single check
+# from the checker makes the test fail (verification of P13-T09b2, cycle 1: mutants V2, V5, V8, V9,
+# V13, V16, V24, V25, V26 and V27 survived the previous tests).
+
+def _only(instance, cert, cp, p, w):
+    c = copy.deepcopy(cert)
+    c['witnesses'][p] = [w]
+    return verify_order_deadlock(instance, c, copy.deepcopy(cp))
+
+
+def _release(il, v, i):
+    items = il.items[v]
+    return items[i + 1]['id'] if items[i + 1]['kind'] == 'action' else items[i]['id']
+
+
+def test_isolated_future_event_is_rejected(stop):
+    """Pending actions re-timed after the stop tick (same order, plan re-digested): only FUTURE_EVENT."""
+    instance, _, cert, cp = stop
+    pend = set(cert['pending'])
+    c = copy.deepcopy(cert)
+    plan = c['plan']
+    rows = [x for x in plan['actions'] if x['id'] in pend]
+    rows += [x for x in plan['vehicle_timeline'] if x.get('type') == 'EMPTY_MOVE' and x['id'] in pend]
+    shift = c['tick'] + 1 - min(x['start'] for x in rows)
+    assert max(x['end'] for x in rows) + shift <= instance.horizon
+    for x in rows:
+        x['start'] += shift
+        x['end'] += shift
+    keys = pend | {'timeline/' + x for x in pend}
+    for seg in plan['trajectories']:
+        if seg.get('action_id') in keys:
+            seg['start'] += shift
+            seg['end'] += shift
+    c['plan_digest'] = plan_digest(plan)
+    r = verify_order_deadlock(instance, c, copy.deepcopy(cp))
+    assert r['valid'] is False and _codes(r) == {'ORDER_WAIT_FUTURE_EVENT'}, r
+
+
+def test_isolated_immediate_predecessor_already_finished_is_rejected(stop):
+    instance, run, cert, cp = stop
+    done = set(cert['completed'])
+    p, q = next((p, q) for p in cert['pending'] for q in sorted(run.after[p]) if q in done)
+    r = _only(instance, cert, cp, p, dict(kind='resource', predecessor=q))
+    assert r['valid'] is False and _codes(r) == {'ORDER_WAIT_WITNESS_INVALID'}, r
+
+
+def test_isolated_nonexistent_interlock_edge_with_correct_pending_release_is_rejected(stop):
+    instance, run, cert, cp = stop
+    il = run.interlock
+    pend = set(cert['pending'])
+    found = None
+    for a in run.pending:
+        if not a.get('vehicle_id'):
+            continue
+        vid = a['vehicle_id']
+        _, k = il.index[a['id']]
+        for v in sorted(il.items):
+            if v == vid:
+                continue
+            for i in range(len(il.items[v]) - 1):
+                if (v, i) in il.preds[(vid, k)] or (v, i) in il.preds[(vid, k + 1)] or il._left(run, v, i, set()):
+                    continue
+                if _release(il, v, i) in pend:
+                    found = (a['id'], v, i, _release(il, v, i))
+                    break
+            if found:
+                break
+        if found:
+            break
+    assert found
+    r = _only(instance, cert, cp, found[0], dict(kind='interlock', vehicle=found[1], occupation=found[2], release=found[3]))
+    assert r['valid'] is False and _codes(r) == {'ORDER_WAIT_WITNESS_INVALID'}, r
+
+
+def test_isolated_genuine_interlock_edge_with_wrong_pending_release_is_rejected(stop):
+    instance, _, cert, cp = stop
+    p, w = next((p, w) for p, ws in sorted(cert['witnesses'].items()) for w in ws if w['kind'] == 'interlock')
+    assert _only(instance, cert, cp, p, w)['valid'] is True
+    other = next(x for x in cert['pending'] if x != w['release'])
+    r = _only(instance, cert, cp, p, dict(w, release=other))
+    assert r['valid'] is False and _codes(r) == {'ORDER_WAIT_WITNESS_INVALID'}, r
+
+
+def test_isolated_hold_invalid_is_rejected(stop, monkeypatch):
+    """An authentic checkpoint whose hold to the horizon fails: HOLD_INVALID for both checkers."""
+    import fms.validation.perturbations as vp
+    instance, _, cert, cp = stop
+    real = vp.verify_hold
+
+    def broken_hold(inst, checkpoint):
+        report = real(inst, checkpoint)
+        assert report['checkpoint_valid'] is True
+        return dict(report, valid=False, diagnostics=[dict(reason='hold fails')])
+
+    monkeypatch.setattr(vp, 'verify_hold', broken_hold)
+    r = verify_order_deadlock(instance, copy.deepcopy(cert), copy.deepcopy(cp))
+    assert r['valid'] is False and _codes(r) == {'HOLD_INVALID'}, r
+    r = verify_custody_deadlock(instance, dict(status='DEADLOCK', pending=list(cert['pending']), closed_jobs=[]),
+                                copy.deepcopy(cp))
+    assert r['valid'] is False and _codes(r) == {'HOLD_INVALID'}, r
+
+
+def test_isolated_custody_replay_not_deadlock_is_rejected(stop):
+    """Custody certificate over a state that is not a custody DEADLOCK, with the closed set it repeats."""
+    instance, _, cert, cp = stop
+    proof = dict(status='DEADLOCK', pending=list(cert['pending']), closed_jobs=[], cycle=['x', 'x'])
+    r = verify_custody_deadlock(instance, proof, copy.deepcopy(cp))
+    assert r['valid'] is False and _codes(r) == {'CUSTODY_NOT_DEADLOCK'}, r
+
+
+def test_isolated_interlock_without_declared_perturbation_is_rejected(cell):
+    """(a) applies only under a declared perturbation: the same edge is accepted under delay_low and
+    rejected under a nominal (all-zero) configuration at the same tick."""
+    instance, plan = cell
+    zero = dict(process=UNI(0, 0), handling=UNI(0, 0), transport=UNI(0, 0), seed=0, realization_key='job_sequence')
+    il = ShiftExecution(instance, plan, copy.deepcopy(DELAY_LOW)).interlock
+    p, w = None, None
+    for a in ShiftExecution(instance, plan, copy.deepcopy(DELAY_LOW)).pending:
+        if a.get('vehicle_id'):
+            _, k = il.index[a['id']]
+            edge = next(((v, i) for n in (k, k + 1) for v, i in sorted(il.preds[(a['vehicle_id'], n)])), None)
+            if edge:
+                p, w = a['id'], dict(kind='interlock', vehicle=edge[0], occupation=edge[1], release=_release(il, *edge))
+                break
+    assert p
+
+    def verdict(config):
+        run = ShiftExecution(instance, plan, copy.deepcopy(config))
+        assert (run.interlock is None) == (config is zero)
+        cp = run.c.checkpoint()
+        assert cp['timestamp'] == 0
+        cert = dict(kind='order_wait', schema_version=1, strategy='S0', tick=0, plan=plan,
+                    plan_digest=plan_digest(plan), completed=[], active=[],
+                    pending=sorted(a['id'] for a in run.pending), witnesses={p: [w]}, scope='test')
+        r = verify_order_deadlock(instance, cert, cp)
+        assert r['valid'] is False
+        return [d for d in r['diagnostics'] if d['code'] == 'ORDER_WAIT_WITNESS_INVALID' and p in d['detail']]
+
+    assert verdict(DELAY_LOW) == []
+    assert len(verdict(zero)) == 1
+
+
+def test_isolated_witness_for_a_non_pending_action_is_rejected(stop):
+    instance, _, cert, cp = stop
+    c = copy.deepcopy(cert)
+    c['witnesses'][cert['completed'][0]] = [dict(kind='resource', predecessor=cert['pending'][0])]
+    r = verify_order_deadlock(instance, c, copy.deepcopy(cp))
+    assert r['valid'] is False and _codes(r) == {'ORDER_WAIT_WITNESS_INVALID'}, r
+
+
+def test_isolated_completed_or_active_mismatch_is_rejected(stop):
+    instance, _, cert, cp = stop
+    for change in (dict(completed=cert['completed'][1:]), dict(active=[cert['pending'][0]])):
+        r = verify_order_deadlock(instance, dict(copy.deepcopy(cert), **change), copy.deepcopy(cp))
+        assert r['valid'] is False and _codes(r) == {'ORDER_WAIT_STATE_MISMATCH'}, (change, r)
+
+
+def test_isolated_clearance_just_above_the_threshold_is_rejected(stop):
+    """A held AMR less than one unit beyond the sum of radii and margins is not a clearance witness."""
+    instance, run, cert, cp = stop
+    p, v, dmin, limit = next(x for x in _clearance_pairs(instance, run, cert, cp) if x[3] + 1e-6 < x[2] < x[3] + 1.0)
+    r = _only(instance, cert, cp, p, dict(kind='clearance', vehicle=v, release=_next_pending(run, v)))
+    assert r['valid'] is False and _codes(r) == {'ORDER_WAIT_WITNESS_INVALID'}, r
 
 
 # ------------------------------------------------------------------ custody adapter (S1)
