@@ -351,7 +351,7 @@ class Controller:
         return result
 
 
-def run(instance,config=None,*,max_seconds=10.,max_events=100000,code_snapshot=None,checkpoint=None,repair=False,on_checkpoint=None):
+def run(instance,config=None,*,max_seconds=10.,max_events=100000,code_snapshot=None,checkpoint=None,repair=False,on_checkpoint=None,work_budget=None):
     from fms.experiments.local import dispatch
     from fms.scheduling.replan import restore
     if checkpoint is not None:
@@ -367,7 +367,8 @@ def run(instance,config=None,*,max_seconds=10.,max_events=100000,code_snapshot=N
     if checkpoint is None:
         c = Controller(instance, config, code_snapshot=code_snapshot)
     c.on_checkpoint = on_checkpoint
-    receipt=dispatch(instance,controller=c,max_seconds=max_seconds,max_events=max_events,code_snapshot=code_snapshot)
+    # work_budget (D-04 S1): deterministic work units decide the TIMEOUT instead of max_seconds.
+    receipt=dispatch(instance,controller=c,max_seconds=max_seconds,max_events=max_events,code_snapshot=code_snapshot,work_budget=work_budget)
     receipt.update(config=c.config.model_dump(mode='json'),actual_trace=c.engine.trace.model_dump(mode='json'),
         observations=c.vision.history(),pending_observations=c.pending_observations,commands=c.hardware.commands(),acknowledgements=c.hardware.history(),
         replans=c.replans,safe_stops=c.safe_stops,checkpoints=c.checkpoints,retries=c.retries,checkpoint=c.checkpoint())

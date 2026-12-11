@@ -868,3 +868,45 @@ trabajos cancelados) y acepta solo si el certificado y el resultado repetido son
 `closed_jobs` coinciden (`CUSTODY_NOT_DEADLOCK`, `CUSTODY_CLOSED_SET_MISMATCH`). Independencia: el módulo no
 importa el `Engine` ni las ejecuciones de estrategias y no construye ninguna; un `DEADLOCK` certificado es de
 la política, nunca un `INFEASIBLE` de la instancia.
+
+## Enmienda P13-T09c — producción del certificado `order_wait` (S0/S2) y presupuesto determinista de S1
+
+Concreta, sin cambiar el comprobador ni las decisiones anteriores, cómo produce la ejecución lo decidido en
+las Enmiendas P13-T09 y P13-T09b.
+
+**S0/S2 — cuándo y cómo se construye el certificado.** Solo `ShiftExecution` (S0) y `LocalRepairExecution`
+(S2), por clase exacta; S3 (`ReoptimizationExecution`) no lo construye hasta P13-T09d. En la parada
+(ninguna pendiente arranca, nada en curso, ningún evento futuro) y solo si `classify_dispatch_wait` no
+certifica DEADLOCK de custodia, se construye el `order_wait` con: `plan` = el plan NOMINAL recibido (también
+en S2, que solo retemporiza; las condiciones (i), (ii) y (a) de S2 se derivan del nominal), `plan_digest`,
+`tick`/`completed`/`active` del motor y `pending` = acciones físicas no iniciadas. Testigos de cada pendiente,
+en este orden y deterministas:
+- (i)/(ii): cada predecesora inmediata no iniciada (`after`); `kind = 'resource'` si comparte algún recurso
+  con la pendiente, `'chain'` si solo la une la cadena de la pieza.
+- (a): cada arista de `NominalOrderInterlock.preds` de las ocupaciones `k` y `k+1` de la pendiente no
+  cumplida y cuyo `release` es pendiente.
+- (c) `clearance`: solo para un `MOVE`/`EMPTY_MOVE` con ruta nominal que no tiene ningún testigo (i)/(ii)/(a)
+  y solo bajo perturbación declarada: un testigo por cada otro AMR `v` (orden de id) cuya pose parada
+  (`Controller.positions`, la que guarda el checkpoint) queda a distancia estrictamente menor que la suma de
+  radios y márgenes de algún segmento de la ruta nominal (`fms.validation.spatial._segments_distance`, la
+  misma geometría que el comprobador); `release` = siguiente pendiente de `v` por `(start, end, id)` del plan
+  nominal, o `null`.
+
+**Publicación.** `execution_receipt` llama a `verify_order_deadlock(instance, certificado, receipt['checkpoint'])`
+sobre el checkpoint del propio recibo. Si acepta: `status = DEADLOCK`, `certificate` = el `order_wait`, el
+certificado de custodia previo pasa a `custody_certificate` y el diagnóstico declara el alcance de la
+política (S0: asignación, orden nominal y rutas fijos, sin apuestas; S2: asignación y orden nominales, solo
+retemporización). Si no acepta, el recibo queda exactamente como antes (UNKNOWN con el certificado de
+custodia). La ejecución (arranques, ticks, parada, retención `verify_hold`) no cambia.
+
+**S1 — presupuesto determinista.** `S1_WORK_BUDGET = 20 000 000` unidades de trabajo
+(`fms.simulation.strategies`); `run_strategy(..., work_budget=None)` lo pasa por `controller.run` a
+`dispatch(..., work_budget=...)`. En ese modo el reloj es el contador de `fms.routing.work_budget` (relativo
+al inicio de `dispatch`, dentro de `work_budget.session()`), con una unidad por iteración del bucle de
+decisión; el límite efectivo de las búsquedas de grafo y de ruta es `limit − 8` unidades (reserva para las
+pocas unidades que una búsqueda cuenta tras su plazo), los grafos se construyen sin la caché entre
+ejecuciones y `max_seconds` no decide nada (el brazo coordinado, que usa tiempo de pared de CP-SAT, se
+rechaza con `work_budget`). El recibo publica `budget = {type: 'deterministic', unit: 'work_units', limit,
+used, max_events}` en todos los caminos de retorno, con `used` medido (nunca recortado); si alguna vez
+superase `limit`, `dispatch` lanza un error en lugar de publicar. `elapsed` sigue como telemetría. Sin
+`work_budget` (p. ej. `simulate --replan`) el comportamiento no cambia.

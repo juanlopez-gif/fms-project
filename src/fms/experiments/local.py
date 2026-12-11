@@ -41,17 +41,55 @@ def coordinated_arm_seed(instance,root,max_seconds):
         purpose='optimized production arm choices/priorities; no spatial bound'))
 
 
+# Units reserved below the limit of a deterministic budget: a route or graph search may count a few
+# units past its deadline before it stops, and published usage must never exceed the limit.
+WORK_RESERVE = 8
+
+
 def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
-             max_events=100000, admission='local', arms='local', controller=None):
+             max_events=100000, admission='local', arms='local', controller=None, work_budget=None):
+    """Local dispatch. With ``work_budget`` (D-04 S1) the deadline is ``work_budget`` units of the
+    deterministic work clock (``fms.routing.work_budget``) counted from the start of this call, one more
+    unit per decision iteration; ``max_seconds`` then decides nothing, graphs are built without the
+    cross-run cache and the receipt publishes ``budget = {type, unit, limit, used, max_events}``."""
     if isinstance(max_seconds,bool) or not isfinite(max_seconds) or max_seconds<0:
         raise ValueError('max_seconds must be finite and nonnegative')
+    if work_budget is None:
+        return _dispatch(instance,code_snapshot=code_snapshot,root=root,max_seconds=max_seconds,max_events=max_events,
+                         admission=admission,arms=arms,controller=controller,work=None)
+    from fms.routing import work_budget as clock
+    if isinstance(work_budget,bool) or not isinstance(work_budget,int) or work_budget<=0:
+        raise ValueError('work_budget must be a positive integer number of work units')
+    if arms=='coordinated':
+        raise ValueError('coordinated arms use a CP-SAT wall-time seed; unsupported with work_budget')
+    with clock.session():
+        base=clock.used()
+        receipt=_dispatch(instance,code_snapshot=code_snapshot,root=root,max_seconds=max_seconds,max_events=max_events,
+                          admission=admission,arms=arms,controller=controller,work=(clock,base+max(0,work_budget-WORK_RESERVE)))
+        used=clock.used()-base
+    if used>work_budget:
+        raise RuntimeError(f'deterministic budget overrun: {used} > {work_budget} work units')
+    receipt['budget']=dict(type=clock.BUDGET_TYPE,unit=clock.BUDGET_UNIT,limit=work_budget,used=used,max_events=max_events)
+    return receipt
+
+
+def _dispatch(instance, *, code_snapshot, root, max_seconds, max_events, admission, arms, controller, work):
     validate_event_budget(max_events)
     if admission not in {'local','advance'} or arms not in {'local','coordinated'}:
         raise ValueError('unknown admission/arm policy')
     if code_snapshot is None:
         from fms.orchestration.snapshot import build_snapshot
         code_snapshot=build_snapshot()
-    started=time.monotonic();deadline=started+max(0,max_seconds)
+    started=time.monotonic()
+    if work is None:
+        clock=time.monotonic;deadline=started+max(0,max_seconds)
+        def tick():pass
+    else:
+        # Deterministic: deadline and clock in nominal seconds of the work counter (never wall time).
+        wb,limit=work
+        clock=lambda:wb.used()/wb.UNITS_PER_SECOND;deadline=limit/wb.UNITS_PER_SECOND
+        def tick():
+            if wb.used()<limit:wb.charge(1)
     e=controller.engine if controller is not None else Engine(instance,mode='policy',code_snapshot=code_snapshot,spatial=True)
     used_ids=[a['id'] for a in e.intervals+list(e.state.active.values())]
     if controller is not None:used_ids += [c['action_id'] for c in controller.hardware.commands()]
@@ -88,15 +126,15 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
         key=(e.state.timestamp,vid,mode,origin['kind'],origin['id'],destination['kind'],destination['id'])
         if key not in routes:
             v=e.vs[vid]
-            if time.monotonic()>=deadline:return None
-            if vid not in graphs:graphs[vid]=build_graph(instance,v,deadline=deadline)
+            if clock()>=deadline:return None
+            if vid not in graphs:graphs[vid]=build_graph(instance,v,deadline=deadline,use_cache=work is None)
             holds=[stationary(other.id,positions[other.id],yaws[other.id],e.state.timestamp,instance.horizon)
                    for other in instance.vehicles if other.id!=vid]
             endpoint=next((item for item in [*instance.docks,*instance.parking_slots] if item.id==destination['id']),None)
             end_yaw=endpoint.yaw if endpoint is not None else None
             found=route(instance,v,origin['kind']+':'+origin['id'],destination['kind']+':'+destination['id'],
                 reservations=ReservationTable(instance,holds),start_time=e.state.timestamp,start_yaw=yaws[vid],
-                loaded=mode=='loaded',end_yaw=end_yaw,graph=graphs[vid],max_seconds=max(0,deadline-time.monotonic()))
+                loaded=mode=='loaded',end_yaw=end_yaw,graph=graphs[vid],max_seconds=max(0,deadline-clock()))
             routes[key]=found
         found=routes[key]
         return found['duration'] if found['status']=='FOUND' else None
@@ -245,7 +283,8 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
         while True:
             while observe() is None or not all(p['stage']=='DONE' or jid in cancelled() for jid,p in view.pieces.items()):
                 if controller is not None and controller.stopped:status='SAFE_STOP';break
-                if time.monotonic()>=deadline:status='TIMEOUT';break
+                tick()
+                if clock()>=deadline:status='TIMEOUT';break
                 progressed=False;blockers=[]
                 pending=sorted(view.pieces.items(),key=lambda item:(item[1]['ready'],item[0])) if view is not None else []
                 intents=[]
@@ -274,7 +313,7 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
                     status='SAFE_STOP'
                     break
                 if wait(e.state.timestamp,view):continue
-                status='TIMEOUT' if time.monotonic()>=deadline or any(r['status']=='BUDGET_EXHAUSTED' for r in routes.values()) else 'UNKNOWN'
+                status='TIMEOUT' if clock()>=deadline or any(r['status']=='BUDGET_EXHAUSTED' for r in routes.values()) else 'UNKNOWN'
                 if status=='UNKNOWN' and controller is not None and not controller.pending_observations and not controller.awaiting():
                     # No future event can resume the world and every observation is
                     # delivered: certify a custody cycle on the physical state (P-26).

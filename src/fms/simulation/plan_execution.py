@@ -389,6 +389,8 @@ class ShiftExecution(PlanExecution):
         super().__init__(instance, plan, config)
         self.status = None
         self.certificate = None
+        self.order_wait = None
+        self.nominal = plan
         order = lambda a: (a['start'], a['end'], a['id'])
         chains = {}
         for a in self.pending:
@@ -466,16 +468,81 @@ class ShiftExecution(PlanExecution):
         return min(ticks) if ticks else None
 
     def _blocked(self, t):
-        """No pending action can start and no event remains: certified DEADLOCK or UNKNOWN."""
+        """No pending action can start and no event remains: certified DEADLOCK or UNKNOWN.
+
+        When ``classify_dispatch_wait`` does not certify the stop, the S0/S2 policies also build an
+        ``order_wait`` certificate (D-04, amendments P13-T09b/P13-T09c); ``execution_receipt`` publishes
+        DEADLOCK only if ``verify_order_deadlock`` accepts it on the receipt's own checkpoint."""
         from fms.simulation.diagnostics import classify_dispatch_wait
         waiting = [a['id'] for a in self.pending]
         proof = classify_dispatch_wait(self.c.engine, waiting)
         self.status = 'DEADLOCK' if proof['status'] == 'DEADLOCK' else 'UNKNOWN'
         self.certificate = proof
+        strategy = self._order_wait_strategy()
+        if self.status != 'DEADLOCK' and strategy is not None and not self.active:
+            self.order_wait = self._order_wait(strategy)
         self._hold(t, f'{self.status}: S0 right-shift cannot start any of {len(waiting)} pending actions '
                       f'(first {waiting[0]}) and no future event remains; '
                       + ('closed wait certified by classify_dispatch_wait' if self.status == 'DEADLOCK'
                          else 'not certified as a deadlock (not an infeasibility proof)'))
+
+    # --- order_wait certificate (D-04, amendments P13-T09b and P13-T09c) -------
+    ORDER_WAIT_SCOPE = {
+        'S0': 'policy S0 (right-shift, no replanning): assignment, nominal order and routes fixed, no bets',
+        'S2': 'policy S2 (local repair): assignment and nominal order fixed, only retiming',
+    }
+
+    def _order_wait_strategy(self):
+        """'S0' or 'S2' for exactly ``ShiftExecution`` or ``LocalRepairExecution``; None otherwise (S3,
+        a subclass of S2, gets its own certificate in P13-T09d)."""
+        from fms.simulation.local_repair import LocalRepairExecution
+        return {ShiftExecution: 'S0', LocalRepairExecution: 'S2'}.get(type(self))
+
+    def _order_wait(self, strategy):
+        """Certificate ``order_wait`` of the stop: the NOMINAL plan (from which (i), (ii) and (a) are
+        derived, also for S2, which only retimes), the engine state and one list of witnesses per pending
+        physical action: (i)/(ii) unstarted immediate predecessors, (a) unmet nominal spatial order edges
+        with their pending release, and, for a movement with neither, (c) clearance against each AMR held
+        still whose pose its nominal swept route comes too close to (``fms.validation.spatial``)."""
+        from fms.validation.spatial import _segments_distance
+        st = self.c.engine.state
+        pending = {a['id']: a for a in self.pending}
+        nominal = sorted(plan_actions(self.nominal), key=lambda a: (a['start'], a['end'], a['id']))
+        il = self.interlock
+        witnesses = {}
+        for aid in sorted(pending):
+            a = pending[aid]
+            mine = {(r['kind'], r['id']) for r in a['resources']}
+            rows = []
+            for q in sorted(self.after[aid] & set(pending)):
+                shared = mine & {(r['kind'], r['id']) for r in pending[q]['resources']}
+                rows.append(dict(kind='resource' if shared else 'chain', predecessor=q))
+            vid = a.get('vehicle_id')
+            if il is not None and vid is not None and aid in il.index:
+                _, k = il.index[aid]
+                edges = sorted({e for n in (k, k + 1) for e in il.preds[(vid, n)]})
+                for v, i in edges:
+                    if il._left(self, v, i, set()):
+                        continue
+                    items = il.items[v]
+                    release = items[i + 1]['id'] if items[i + 1]['kind'] == 'action' else items[i]['id']
+                    if release in pending:
+                        rows.append(dict(kind='interlock', vehicle=v, occupation=i, release=release))
+            segments = sorted(self.segments.get(_segment_key(a), []), key=lambda s: (s['start'], s['end']))
+            if not rows and il is not None and vid is not None and a['type'] in MOVES and segments:
+                route = [(s['start_position'], s['end_position']) for s in segments]
+                for w in sorted(self.c.positions):
+                    if w == vid or w not in il.radius:
+                        continue
+                    pose = list(self.c.positions[w])
+                    if min(_segments_distance(pose, pose, x, y) for x, y in route) < il.radius[vid] + il.radius[w]:
+                        nxt = next((b['id'] for b in nominal if b.get('vehicle_id') == w and b['id'] in pending), None)
+                        rows.append(dict(kind='clearance', vehicle=w, release=nxt))
+            witnesses[aid] = rows
+        return dict(kind='order_wait', schema_version=1, strategy=strategy, tick=st.timestamp,
+                    plan=self.nominal, plan_digest=plan_digest(self.nominal), completed=sorted(st.completed),
+                    active=sorted(st.active), pending=sorted(pending), witnesses=witnesses,
+                    scope=self.ORDER_WAIT_SCOPE[strategy])
 
     def _rejected(self, t, violation):
         self.status = 'UNKNOWN'
@@ -608,6 +675,17 @@ def execution_receipt(instance, plan, run, *, shift):
     c.pending_segments = [s for a in run._moving() for s in run._movement(a)]
     receipt['checkpoint'] = c.checkpoint()
     c.pending_segments = []
+    order_wait = getattr(run, 'order_wait', None) if shift else None
+    if order_wait is not None and receipt['status'] == 'UNKNOWN':
+        # DEADLOCK only if the independent checker accepts the certificate on this receipt's checkpoint.
+        from fms.validation.order_deadlock import verify_order_deadlock
+        if verify_order_deadlock(instance, order_wait, receipt['checkpoint']).get('valid') is True:
+            receipt['custody_certificate'] = receipt.pop('certificate', None)
+            receipt.update(status='DEADLOCK', certificate=order_wait, diagnostics=[
+                f'DEADLOCK: {order_wait["scope"]}; none of the {len(order_wait["pending"])} pending actions can '
+                f'start at tick {order_wait["tick"]} and nothing is in progress or due; closed order wait accepted '
+                f'by verify_order_deadlock (certificate order_wait). A stop of the policy, not a statement '
+                f'about the instance'])
     if receipt['status'] != 'FEASIBLE':
         receipt['actual_trace']['status'] = receipt['status']
     # S0 (semantics 6): every action executed but the bundle rejected is INVALID, not a hold.
