@@ -121,3 +121,28 @@ Ninguno nuevo bloqueante. Ver la sección NEW FINDINGS del informe del Implement
 - **Suite completa** (`~/fms_prompts/fms/tools/run_suite.sh`): sobre el código de `b0348a9` (idéntico al de esta
   rama) dio `1775 passed`, exit 0 (sección anterior). La nueva ejecución lanzada en esta continuación no había
   terminado al cerrar la sesión del Implementador; el controlador y el Verificador la vuelven a ejecutar.
+
+### Continuación P13-T09b2 — ciclo 2 (tests que aíslan cada rechazo)
+
+- **Motivo.** El Verificador del ciclo 1 inyectó debilitamientos en el comprobador (quitar una comprobación de la
+  lista de rechazos) y diez sobrevivían a los tests y al oráculo: V2 (evento futuro), V5 (predecesora inmediata
+  ya terminada), V8 (arista (a) inexistente), V9 (`release` de la arista (a)), V13 (`HOLD_INVALID`), V16
+  (estado repetido de custodia no DEADLOCK), V24 ((a)/(c) sin perturbación declarada), V25 (testigo de una acción
+  no pendiente), V26 (`ORDER_WAIT_STATE_MISMATCH`) y V27 (umbral estricto de `clearance`). El código del
+  comprobador no cambia: solo se añaden diez tests en `tests/unit/test_order_deadlock_certificate.py`, cada uno
+  rompe una sola condición y exige exactamente su código (o, para V24, el mismo testigo aceptado bajo
+  `delay_low` y rechazado bajo una configuración nominal toda a cero en el mismo tick). `HOLD_INVALID` se
+  provoca sustituyendo en el test `verify_hold` por uno que conserva `checkpoint_valid=True` y devuelve
+  `valid=False`.
+- **Mutante equivalente.** V7 (quitar «arista no dejada», M2) es equivalente: `release == occ.release(v, i)` y
+  `release ∈ pending` ya implican que la ocupación no se ha dejado. El test M2 lo documenta y no se presenta como
+  prueba aislada de esa cláusula.
+- **Resultado de las mutaciones** (script del Verificador `verify_c1_evidence/mutate.py`, solo tests): V2, V5,
+  V8, V9, V13, V16, V24, V25, V26 y V27 → `tests KILL`; V7 → sobrevive (equivalente).
+- **Suite completa** (`run_suite.sh`, worktree limpio de la rama): `1785 passed`, exit 0.
+- **Oráculos** desde `~/fms_agent_runs/tasks/P13-T09b2/`: `check_t09b.py` → `ORACLE PASS`, exit 0;
+  `check_independence.py` → `STATIC PASS`, `CONTROL verify_hold without Engine PASS`, `DYNAMIC PASS`, exit 0.
+- **Pendiente para el Decisor** (hallazgo P13-T09b2-V-NF1 del Verificador): el comprobador no ata el plan del
+  certificado al de la ejecución (un plan sustituto con digest recalculado se acepta). La letra del contrato y de
+  D-04 solo exige `plan_digest(plan) == plan_digest`, y el contrato prohíbe reescribir el trabajo adoptado más
+  allá de lo necesario; no se cambia aquí.
