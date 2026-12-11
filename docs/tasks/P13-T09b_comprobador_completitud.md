@@ -104,3 +104,20 @@ exit 0.
 ## Hallazgos
 
 Ninguno nuevo bloqueante. Ver la sección NEW FINDINGS del informe del Implementador.
+
+## Continuación P13-T09b2
+
+- **Motivo del rediseño.** El contrato de P13-T09b fijaba `complexity_budget.max_new_cli_flags = 0`, incompatible
+  con la CLI exigida de `tools/p13_evaluation/completeness.py` y con el propio oráculo (que la llama con
+  `--root`). El Decisor verificó el defecto y P13-T09b2 sube el presupuesto a 1, acotando qué flag es: el
+  único flag nuevo del diff es `--root` de `tools/p13_evaluation/completeness.py`; la CLI `fms`
+  (`src/fms/cli.py`) no cambia y no tiene flags nuevos. Ningún criterio se relaja.
+- **Trabajo adoptado.** Se parte del commit `b0348a9` sin reescribirlo; esta continuación solo añade esta
+  sección (ningún cambio de código).
+- **Oráculos ejecutados desde `~/fms_agent_runs/tasks/P13-T09b2/`** (sha256 comprobados con `SHA256SUMS`), en un
+  worktree limpio de la rama:
+  - `check_t09b.py` → `ORACLE PASS`, exit 0.
+  - `check_independence.py` → `STATIC PASS`, `CONTROL verify_hold without Engine PASS`, `DYNAMIC PASS`, exit 0.
+- **Suite completa** (`~/fms_prompts/fms/tools/run_suite.sh`): sobre el código de `b0348a9` (idéntico al de esta
+  rama) dio `1775 passed`, exit 0 (sección anterior). La nueva ejecución lanzada en esta continuación no había
+  terminado al cerrar la sesión del Implementador; el controlador y el Verificador la vuelven a ejecutar.
