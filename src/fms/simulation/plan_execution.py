@@ -565,13 +565,19 @@ def run_plan(instance, plan, config=None, *, max_events=100000, on_deviation='ho
     ``on_deviation``: 'hold' (default) stops at the first deviation (SAFE_STOP);
     'shift' runs D-04 S0, the right-shift of the nominal plan (``ShiftExecution``).
     """
-    from fms.validation.perturbations import verify_execution, verify_hold
     if on_deviation not in ('hold', 'shift'):
         raise ValueError(f"on_deviation must be 'hold' or 'shift', got {on_deviation!r}")
     validate_input(instance, plan, {} if config is None else config, max_events=max_events)
     shift = on_deviation == 'shift'
     run = (ShiftExecution if shift else PlanExecution)(instance, plan, {} if config is None else config)
     run.run()
+    return execution_receipt(instance, plan, run, shift=shift)
+
+
+def execution_receipt(instance, plan, run, *, shift):
+    """Receipt of a finished execution ``run`` (as ``run_plan``); ``shift``: a ``ShiftExecution`` (or
+    subclass) with terminal plan and honest DEADLOCK/UNKNOWN hold, else a 'hold' ``PlanExecution``."""
+    from fms.validation.perturbations import verify_execution, verify_hold
     c = run.c
     receipt = dict(method='plan_execution', plan_hash=plan_digest(plan), diagnostics=[], executable=False)
     if shift:
