@@ -71,3 +71,32 @@ PYTHONPATH=<raíz>/src ~/fms_venv/bin/python tools/p13_evaluation/completeness.p
   es, 2 si el manifiesto no se puede leer.
 - Funciones importables: `evaluate(results_dir, root='.')` y `run_verdict(instance, run, receipt)`.
 - El manifiesto de P13-T08 (`results/p13_evaluation/`) no tiene recibos: da 1 (ninguna ejecución completa).
+
+## Repetición con planes congelados y recibos (`run_evaluation_b.py`, P13-T08b)
+
+Repite la evaluación de P13-T08 con el **mismo diseño congelado** (importa `DESIGN`, unidades, `config_for`,
+`schedule_digest`, `summarize` y `hypothesis_h1` de `run_evaluation.py`, sin modificarlo) sobre los planes
+nominales congelados de P13-T08, guarda el recibo completo de cada ejecución y juzga su completitud.
+
+```sh
+~/fms_venv/bin/python tools/p13_evaluation/run_evaluation_b.py \
+    --python ~/fms_venv/bin/python --out results/p13_evaluation_b \
+    --work artifacts/p13_evaluation_b --nominal-dir ~/fms_agent_runs/tasks/P13-T08b/nominal --jobs 6
+```
+
+- `--nominal-dir`: directorio con `cell.json`, `expanded.json` y `portable_cell.json`. **No se resuelve ningún
+  plan**: el driver aborta si el sha256 de un plan no es el congelado (`FROZEN_PLAN_SHA256`) o si su
+  `schedule_digest` difiere del `nominal_schedule_digest` de `results/p13_evaluation/manifest.json`.
+- Mismos rechazos que `run_evaluation.py` (`state/`, árbol sucio, `fms` importado fuera de `<árbol>/src`, WORK
+  dentro del repo fuera de `artifacts/`). `--jobs` ≤ 6.
+- Tope de pared de seguridad por ejecución: 3600 s (si actúa, fila con `error`, `receipt: null`, no completa; no
+  se repite). S1 corre con su presupuesto determinista `S1_WORK_BUDGET`.
+- Recibos: `~/fms_project/artifacts/p13_evaluation_b/<commit>/receipts/<instancia>__<perfil>__<semilla>__<estrategia>__<repeat>.json`
+  (JSON completo de `run_strategy`, ignorado por Git); el manifiesto guarda su ruta relativa `receipts/...`,
+  su `receipt_sha256` y `receipts_dir` absoluto. Filas reanudables en `WORK/<commit>/rows/`.
+- `run_digest` con la misma fórmula del WORKER de P13-T08 sobre el recibo guardado; `complete` y
+  `complete_reason` de `completeness.run_verdict` sobre el recibo guardado (falso si hay error).
+- Manifiesto `p13-evaluation-b-v1`: P13-T08 más `receipts_dir`, `nominal_plan_sha256`, `nominal_plan_digest`,
+  `design.s1_work_budget`, `design.nominal_source`, `completeness` por instancia × estrategia.
+- La completitud que cuenta para la puerta la juzga el oráculo del Decisor (`check_t08b.py`), que además ata cada
+  recibo a su fila (instancia, perfil, semilla, estrategia) y al plan congelado.
