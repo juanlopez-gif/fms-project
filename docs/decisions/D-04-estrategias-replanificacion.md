@@ -910,3 +910,69 @@ rechaza con `work_budget`). El recibo publica `budget = {type: 'deterministic', 
 used, max_events}` en todos los caminos de retorno, con `used` medido (nunca recortado); si alguna vez
 superase `limit`, `dispatch` lanza un error en lugar de publicar. `elapsed` sigue como telemetría. Sin
 `work_budget` (p. ej. `simulate --replan`) el comportamiento no cambia.
+
+## Enmienda P13-T09d — disparo `STALL` de S3 y certificado de su parada
+
+Fecha: 2026-12-11. Tarea: P13-T09d (informe `docs/tasks/P13-T09d_s3_stall.md`). Solo se añade esta sección.
+Concreta, sin cambiar el comprobador ni la decisión S3 de la Enmienda P13-T09, cómo la produce
+`fms.simulation.reoptimization.ReoptimizationExecution`.
+
+**Cuándo.** En el bucle de S2/S3, cuando no arranca nada en `t`, no hay nada en curso y no queda evento
+futuro (la parada de S0), S3 llama a `_stall(t)` antes de `_blocked(t)`; S2 no responde (devuelve falso y su
+traza no cambia). Cupo `MAX_STALL_REOPTIMIZATIONS = 5`: cuenta **registros** STALL (cada intento escribe uno,
+haya o no llamada a CP-SAT), como máximo uno por tick; agotado el cupo o repetido el tick no se escribe ningún
+registro más y la ejecución termina en la parada de S0. Es independiente de `MAX_REOPTIMIZATIONS` (los
+disparos DEVIATION/ventana) y de `MIN_REOPT_GAP`.
+
+**Elección determinista del desvío.**
+1. Se construye el `order_wait` del plan vigente en `t` (mismo constructor que S0/S2, plan = el vigente).
+2. Conjunto cerrado = AMR con alguna acción pendiente más los AMR citados por los testigos (`interlock`,
+   `clearance`). Se recorre por id y se toma el primero que, en el estado del motor, no lleva pieza
+   (`cargo` vacío, INV-010), está en un dock y cuya **siguiente** acción pendiente (orden `(start, end, id)`
+   del plan vigente) es una fila `EMPTY_MOVE` que sale de ese dock. Si no hay: `NO_EMPTY_AMR`.
+3. Aparcamientos libres: los que no ocupa ningún AMR y que no son origen ni destino de una `EMPTY_MOVE`
+   pendiente de **otro** AMR. Concreción: la ocupación pendiente del propio AMR desviado (en `cell` cada AMR
+   termina en su aparcamiento propio) no retiene su aparcamiento frente a él, porque las ocupaciones de un mismo
+   AMR son secuenciales y nunca chocan entre sí. Si no hay: `NO_FREE_PARKING`.
+4. Primer tramo dock→aparcamiento con `fms.routing.reservations.route` desde `t` contra los demás AMR
+   parados en su pose hasta el horizonte; se ordenan los aparcamientos con ruta por duración y luego id. Segundo
+   tramo aparcamiento→destino original desde el fin del primero, contra las trayectorias comprometidas (ninguna
+   está en curso en la parada): el destino original suele estar ocupado por un AMR parado, y el residual impone
+   después la separación exacta con las esperas y rutas de todos. Presupuesto de cada búsqueda:
+   `STALL_ROUTE_SECONDS = 10.0` segundos nominales del contador de trabajo de `fms.routing.work_budget`
+   (relativo al inicio de la búsqueda) y `max_states` por defecto: sin reloj de pared. Sin ruta en ningún
+   aparcamiento: `NO_PARKING_ROUTE`.
+5. Representación: la fila `<id>` se sustituye por `<id>:stall<t>:park` (dock→aparcamiento) y
+   `<id>:stall<t>:return` (aparcamiento→destino), `loaded = false`, `mission_id`/`action_id` nulos, con sus
+   trayectorias `timeline/<id nuevo>`; el resto de acciones pendientes (y sus trayectorias) se desplaza la misma
+   cantidad `max(0, d1 + d2 − duración original)` para que el plan de entrada a `solve_residual` conserve el
+   orden de cada recurso, de cada pieza y de cada AMR. Las acciones con pieza conservan AMR, orden y ruta.
+
+**Adopción.** `solve_residual` (10 s deterministas, semilla 0, 1 worker) con el prefijo causal en `t`. Se
+adopta solo si el estado es `OPTIMAL`/`FEASIBLE` (el residual ya aplica sus validadores) y, aplicando el plan
+adoptado (orden e interbloqueo derivados de él, pendientes con las filas nuevas), `verify_order_deadlock` sobre
+el certificado construido en `t` y el checkpoint del motor en `t` **no** lo acepta y todos sus diagnósticos son
+`ORDER_WAIT_UNCOVERED` (alguna pendiente sin testigo) u `ORDER_WAIT_FUTURE_EVENT` (queda un arranque planificado
+posterior): es decir, el plan adoptado no reproduce un conjunto de espera cerrado en `t`. Si lo acepta
+(`CLOSED_WAIT_REPRODUCED`) o falla por otro código (`CLOSED_WAIT_CHECK_FAILED`), se restaura el plan vigente.
+Registro: `{strategy: 'S3', tick, trigger: 'STALL', triggers: ['STALL'], started, prefix_events, detour,
+status, adopted, changes, reason[, scope, budget, plan_digest, closed_wait_check]}`; sin llamada a CP-SAT el
+estado es `SKIPPED`. `changes` incluye las dos filas nuevas con `from` = intervalo de la fila sustituida (así
+el desvío cuenta en `start_changes`).
+
+**Parada final.** `_order_wait_strategy` habilita `ReoptimizationExecution` (clase exacta) con estrategia
+`S3` y `_order_wait_plan` devuelve el plan vigente (`self.current`: último residual adoptado, por DEVIATION o
+STALL, o el nominal); el alcance es «policy S3 (residual reoptimization): assignment and mission order fixed;
+detour to parking exhausted». `execution_receipt` publica `DEADLOCK` solo si `verify_order_deadlock` acepta el
+certificado sobre el checkpoint del recibo; si no, `UNKNOWN` con el certificado de custodia. S0 y S2 no cambian
+(plan nominal, mismas trazas).
+
+**Testigos (c) `clearance` sobre un residual adoptado (hallazgo P13-T09b2-V-NF7).** El constructor toma la
+ruta de cada pendiente de `self.segments` (las trayectorias nominales, o las del residual para las filas nuevas
+del desvío) y el comprobador de `plan['trajectories']` del residual certificado; para una acción no iniciada
+ambas son la misma ruta trasladada en el tiempo (el residual no reencamina), así que los puntos barridos
+coinciden y la distancia a la pose parada del otro AMR es la misma. La solidez del testigo depende de que en la
+parada no haya **ninguna acción en curso**: la pose `checkpoint['positions'][v]` es entonces definitiva hasta
+que `v` arranque su siguiente pendiente (`release`). Con una acción en curso la pose cambiaría y el testigo no
+valdría; por eso el certificado solo se construye con `active` vacío y el comprobador rechaza
+`ORDER_WAIT_ACTIVE`.

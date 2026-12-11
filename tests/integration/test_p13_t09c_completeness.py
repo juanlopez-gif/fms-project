@@ -3,7 +3,7 @@
 S0/S2: when the right-shift stops with no possible start, nothing in progress and no future event, the
 production builds an ``order_wait`` certificate over the NOMINAL plan and publishes DEADLOCK only if the
 independent checker ``verify_order_deadlock`` accepts it on the receipt's own checkpoint; otherwise the
-previous honest UNKNOWN stays. S3 is unchanged (P13-T09d). S1: deterministic ``work_budget`` in work units
+previous honest UNKNOWN stays. S3 (P13-T09d) certifies its own stop on its current plan. S1: deterministic ``work_budget`` in work units
 (``S1_WORK_BUDGET``); the wall clock (``max_seconds``) decides nothing.
 """
 import json
@@ -105,11 +105,22 @@ def test_rejected_certificate_keeps_the_honest_unknown(cell, stops, monkeypatch)
     assert calls == ['S0', 'S2']
 
 
-def test_s3_is_unchanged_without_order_wait(cell):
+def test_s3_stop_is_complete_with_its_own_certificate(cell):
+    """P13-T09d replaces the UNKNOWN of S3: FEASIBLE accepted by verify_execution, or DEADLOCK with an S3
+    order_wait certificate on the current plan accepted by verify_order_deadlock (never labelled S0/S2)."""
+    from fms.validation.perturbations import verify_execution
     instance, plan = cell
     r = _json(run_strategy(instance, deepcopy(plan), deepcopy(DELAY_LOW), 'S3'))
-    assert r['status'] == 'UNKNOWN'
-    assert (r.get('certificate') or {}).get('kind') != 'order_wait' and 'custody_certificate' not in r
+    assert r['status'] in ('FEASIBLE', 'DEADLOCK')
+    if r['status'] == 'FEASIBLE':
+        assert r['executable'] and verify_execution(instance, r['bundle'])['executable'] is True
+        return
+    cert = r['certificate']
+    adopted = [x for x in r['replans'] if x['adopted']]
+    assert cert['kind'] == 'order_wait' and cert['strategy'] == 'S3' and 'S3' in cert['scope']
+    assert cert['plan_digest'] == plan_digest(cert['plan']) == (adopted[-1]['plan_digest'] if adopted else plan_digest(plan))
+    assert verify_order_deadlock(instance, cert, r['checkpoint']) == dict(valid=True, diagnostics=[])
+    assert any(x.get('trigger') == 'STALL' for x in r['replans'])
 
 
 def _budget(r, limit):

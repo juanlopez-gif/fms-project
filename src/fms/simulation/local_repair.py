@@ -108,6 +108,10 @@ class LocalRepairExecution(ShiftExecution):
                         p['start'], p['end'] = changes[p['id']]['to']
             self.repairs.append(record)
 
+    def _stall(self, t):
+        """Response to a stop (no start, nothing running, no future event). S2 has none (D-04): False."""
+        return False
+
     # --- main loop -----------------------------------------------------------
     def _next_event(self, t):
         ticks = [x for x in [super()._next_event(t)] if x is not None]
@@ -134,6 +138,8 @@ class LocalRepairExecution(ShiftExecution):
                 continue  # a zero-duration start may enable another start at the same tick
             nxt = self._next_event(t)
             if nxt is None:
+                if self._stall(t):
+                    continue  # S3 adopted a STALL detour at t: retry the starts at t
                 return self._blocked(t)
             ending = [a for a in self.active.values() if a['end'] == nxt]
             try:
