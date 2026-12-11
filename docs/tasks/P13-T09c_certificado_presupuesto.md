@@ -12,9 +12,9 @@ Tarea FEATURE, riesgo HIGH. Base `main` `ed0fdd3`. Semántica: D-04, Enmiendas P
   `status = DEADLOCK`, `certificate` = el `order_wait`, el certificado de custodia previo pasa a
   `custody_certificate` y el diagnóstico declara el alcance de la política (sin la palabra INFEASIBLE). Si
   no acepta, el recibo queda como antes (UNKNOWN con certificado de custodia). La ejecución no cambia.
-- `src/fms/simulation/local_repair.py`: `LocalRepairExecution` (S2, clase exacta) emite el certificado con
-  estrategia `S2` y el plan NOMINAL (no el retemporizado). S3 (`ReoptimizationExecution`, fichero no tocado)
-  no lo emite: la habilitación es por clase exacta.
+- La habilitación es por clase exacta (`ShiftExecution._order_wait_strategy`): `ShiftExecution` → `S0`,
+  `LocalRepairExecution` (S2) → `S2`, con el plan NOMINAL (no el retemporizado). S3
+  (`ReoptimizationExecution`, subclase de S2; `reoptimization.py` no se toca) no lo emite.
 - `src/fms/simulation/strategies.py`: `S1_WORK_BUDGET = 20_000_000`; `run_strategy(..., work_budget=None)`.
 - `src/fms/simulation/controller.py`: `run(..., work_budget=None)` lo pasa a `dispatch`.
 - `src/fms/experiments/local.py`: `dispatch(..., work_budget=None)`. Con presupuesto, el reloj es el

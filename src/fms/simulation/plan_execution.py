@@ -493,8 +493,10 @@ class ShiftExecution(PlanExecution):
     }
 
     def _order_wait_strategy(self):
-        """'S0' for this exact class; subclasses (S2, S3) decide their own certificate."""
-        return 'S0' if type(self) is ShiftExecution else None
+        """'S0' or 'S2' for exactly ``ShiftExecution`` or ``LocalRepairExecution``; None otherwise (S3,
+        a subclass of S2, gets its own certificate in P13-T09d)."""
+        from fms.simulation.local_repair import LocalRepairExecution
+        return {ShiftExecution: 'S0', LocalRepairExecution: 'S2'}.get(type(self))
 
     def _order_wait(self, strategy):
         """Certificate ``order_wait`` of the stop: the NOMINAL plan (from which (i), (ii) and (a) are
