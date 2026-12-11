@@ -508,3 +508,65 @@ rechazadas en S2.
 **Limitación declarada.** S2 no reasigna recursos (D-04 dice que las afectadas "pueden" cambiar de recurso;
 esta versión no lo implementa). Como la ejecución S0 ya desplaza a la derecha, la traza física de S2 puede
 coincidir con la de S0; P13-T08 lo mide tal cual.
+
+## Enmienda P13-T07g — modelo residual CP-SAT con prefijo fijado
+
+Modelo residual de S3 como función pura (`src/fms/scheduling/residual.py`). No cambia el texto anterior, ni
+ningún fichero existente de `src/`, ni el esquema científico (`Vehicle.initial_load`/`Buffer.initial_jobs`
+siguen sin usarse). El bucle de S3 (disparos, adopción, registros) es P13-T07h.
+
+**Interfaz.** `solve_residual(instance, plan, events, tick, *, max_deterministic_time=10.0, seed=0) -> dict`.
+`plan`: plan FLEET_SPATIAL vigente; `events`: eventos START/END de una traza del Engine (formato de
+`receipt['actual_trace']['events']`) con `timestamp <= tick`; `tick`: entero en `[0, horizon]`. No modifica
+sus argumentos y no lee nada más (ni semillas, ni duraciones realizadas no terminadas, ni la traza
+posterior): causalidad por construcción. Fuera de alcance → `ValueError` explícito: eventos que no son
+START/END (p. ej. `JOB_CANCELLED`, `NEW_JOB`), eventos posteriores a `tick`, END sin START y acciones que no
+están en el plan dado (P13-T07h decide qué hace S3 con ellas).
+
+**Prefijo.** Ids físicos: los de `plan['actions']` y los de las filas EMPTY_MOVE de
+`plan['vehicle_timeline']`. Completadas = ids con START y END en `events`; en curso = ids con START sin END.
+Salida `fixed = {'completed': sorted(...), 'running': sorted(...)}`. Intervalos: completada → `[START, END]`
+físicos; en curso → `[START, max(START + (end − start) del plan dado, tick + 1)]` (fin estimado). Conservan
+type/job/AMR/máquina/recursos (acciones) u origen/destino/AMR (filas EMPTY_MOVE). Sus segmentos de
+trayectoria son los del plan dado desplazados `START − start planificado` (trayectorias comprometidas); si el
+intervalo fijado es más largo que el nominal, el último segmento estacionario se alarga (o se añade una
+espera estacionaria en la última pose). Una acción de duración 0 que empieza y termina en `tick` es
+completada.
+
+**Qué es variable y qué fijo.** Variable: solo el tick de inicio de cada acción no iniciada (y fila
+EMPTY_MOVE), con su duración nominal, `start >= tick`, liberación del trabajo, disponibilidad del AMR y fin
+`<= horizon`. Fijo (alternativa mínima de D-04 §S3): asignación (máquina, AMR, brazo, docks), orden de
+misiones de cada AMR y rutas del plan dado (trasladadas rígidamente). Restricciones: cadena física de cada
+pieza y secuencia de cada AMR (precedencias), no solapamiento de brazos, máquinas (`L.start..U.end`), docks
+y parkings (servicios y esperas del AMR), capacidad de buffers (`D.start..L.end`, `U.start..C.end`),
+calendarios de máquina y separación geométrica exacta (distancia barrida de discos, `swept_distance` y
+`_contact_ticks` de `routing/parallel_timing`) entre rutas trasladadas y esperas estacionarias de AMR
+distintos, frente a las trayectorias comprometidas y entre sí. Objetivo: makespan (máximo fin de las
+acciones) y, a igualdad, la suma de inicios libres. Pista (hint): el plan dado desplazado a la derecha lo
+necesario por las cadenas y el orden dado de cada recurso; sin perturbación el residual no empeora el
+makespan del plan dado.
+
+**Presupuesto determinista (P12-T03).** `max_deterministic_time`, `num_workers = 1`, `random_seed = seed`;
+sin `max_time_in_seconds`, sin reloj de pared y sin aleatoriedad. Salida `budget = {max_deterministic_time,
+deterministic_time (consumido), workers: 1, seed}`. Dos llamadas iguales dan el mismo estado, `fixed` y
+`plan_digest`.
+
+**Estados y alcance.** Salida `{'status', 'plan', 'scope', 'budget', 'fixed', 'diagnostics', ...}`. `status`
+= nombre de CP-SAT sin reinterpretar (`OPTIMAL`, `FEASIBLE`, `INFEASIBLE`, `UNKNOWN`, `MODEL_INVALID`);
+`plan` solo con `OPTIMAL`/`FEASIBLE`, `None` en otro caso; `UNKNOWN` nunca se lee como `INFEASIBLE`.
+`OPTIMAL`/`INFEASIBLE` valen solo para este alcance (asignación y rutas fijas, duraciones nominales del
+residuo), nunca para el problema completo. Si la solución de CP-SAT no pasa
+`fms.validation.fleet.verify(..., spatial=True)` (salvo `DURATION` en ids del prefijo) y
+`fms.validation.spatial.verify`, `status = 'UNKNOWN'`, `plan = None` y el motivo en `diagnostics`. El plan
+devuelto es un plan FLEET_SPATIAL completo de la instancia original (mismo `instance_hash`, `horizon` e ids de
+acciones), registrado como incumbente heurístico (`status FEASIBLE`, cota trivial, `solver_invoked = False`
+como exige el esquema para el método del plan dado) con `metadata.residual = {tick, cp_sat_status,
+given_plan_method}`. `scope` nombra el alcance: `'modelo residual en t=<tick>, horizonte de la instancia,
+duraciones nominales del residuo; prefijo fijado …; asignación … y rutas fijas del plan dado; CP-SAT decide
+solo los ticks de inicio de lo no iniciado'`.
+
+**Limitación declarada.** Esta versión es la alternativa mínima: no reasigna máquina ni AMR, no cambia el
+orden de misiones de un AMR ni reencamina; solo retemporiza lo no iniciado. Las rutas se trasladan rígidas,
+así que un hueco que exigiera esperar a mitad de ruta no se explora. Un movimiento comprometido con retraso de
+transporte se representa con su ruta nominal trasladada más una espera final (no con la espera inicial de
+`realize_movement`).
