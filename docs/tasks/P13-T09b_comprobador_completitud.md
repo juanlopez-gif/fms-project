@@ -146,3 +146,15 @@ Ninguno nuevo bloqueante. Ver la sección NEW FINDINGS del informe del Implement
   certificado al de la ejecución (un plan sustituto con digest recalculado se acepta). La letra del contrato y de
   D-04 solo exige `plan_digest(plan) == plan_digest`, y el contrato prohíbe reescribir el trabajo adoptado más
   allá de lo necesario; no se cambia aquí.
+
+### Continuación P13-T09b2 — ciclo 3 (eventos futuros tardíos y definición de la arista (a))
+
+- **Motivo.** El Verificador del ciclo 2 (51 mutantes) halló cuatro debilitamientos no equivalentes que
+  sobrevivían: N9/N10 (fin de ventana de indisponibilidad o de calendario de máquina como evento futuro) y
+  N24/N23 (la arista (a) exige choque espacial y orden en el tiempo nominal). El comprobador no cambia.
+- **Tests nuevos.** `test_isolated_late_unavailability_end_is_a_future_event[window|calendar]`: S0 con
+  `[399, 400)` en M0 (configuración o calendario); en cada espera ociosa el certificado genuino da exactamente
+  `ORDER_WAIT_FUTURE_EVENT` y tras el fin se acepta. `test_isolated_interlock_edge_needs_spatial_clash_and_nominal_order`:
+  testigos (a) no dejados con `release` correcto y pendiente, (A) ordenados sin choque o (B) con choque pero
+  solapados (geometría recalculada en el test): todos rechazados.
+- **Mutaciones** (`verify_c2_evidence/mutate.py`, ruta adaptada): N9, N10, N23, N24 → `tests KILL`.

@@ -8,12 +8,13 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 from fms.cli import load_instance, main
 from fms.domain.schemas import Instance
 from fms.simulation.plan_execution import ShiftExecution
 from fms.validation.order_deadlock import verify_custody_deadlock, verify_order_deadlock
 from fms.validation.spacetime import plan_digest
-from fms.validation.spatial import _segments_distance
+from fms.validation.spatial import TOL, _segments_distance
 
 ROOT = Path(__file__).resolve().parents[2]
 UNI = lambda a, b: {'distribution': 'uniform', 'minimum': a, 'maximum': b}
@@ -432,6 +433,84 @@ def test_isolated_clearance_just_above_the_threshold_is_rejected(stop):
     r = _only(instance, cert, cp, p, dict(kind='clearance', vehicle=v, release=_next_pending(run, v)))
     assert r['valid'] is False and _codes(r) == {'ORDER_WAIT_WITNESS_INVALID'}, r
 
+
+
+class _IdleProbe(ShiftExecution):
+    """Records (certificate, checkpoint) of every idle wait: nothing active, no pending planned start
+    after the tick, and the policy waits for a future event."""
+
+    def __init__(self, instance, plan, config):
+        super().__init__(instance, plan, config)
+        self.plan_, self.idle = plan, []
+
+    def _next_event(self, t):
+        nxt = super()._next_event(t)
+        if not self.active and self.pending and nxt is not None and not any(a['start'] > t for a in self.pending):
+            self.c.pending_segments = []
+            self.idle.append((_certificate(self, self.plan_), self.c.checkpoint()))
+        return nxt
+
+
+@pytest.mark.parametrize('late', ['window', 'calendar'])
+def test_isolated_late_unavailability_end_is_a_future_event(cell, late):
+    """Cycle 2 (N9, N10): the end of a late unavailability window [399, 400) of M0 (configuration) or of a
+    machine calendar (instance) is the only future event of an idle wait: exactly FUTURE_EVENT there, and
+    the genuine certificate of the same run is accepted once past it."""
+    instance, plan = cell
+    config = copy.deepcopy(DELAY_LOW)
+    con = lambda a: {'distribution': 'constant', 'minimum': a, 'maximum': a}
+    if late == 'window':
+        config['machine_unavailable'] = [dict(resource_id='M0', start=con(399), duration=con(1))]
+    else:
+        raw = yaml.safe_load((ROOT / 'instances/demo/cell.yaml').read_text())
+        raw['machines'][0]['calendar'] = [dict(start=399, end=400)]
+        instance = Instance.model_validate(raw)
+    run = _IdleProbe(instance, plan, config)
+    run.run()
+    assert run.idle
+    for c, cp in run.idle:
+        r = verify_order_deadlock(instance, c, cp)
+        assert r['valid'] is False and _codes(r) == {'ORDER_WAIT_FUTURE_EVENT'}, r
+    run.c.pending_segments = []
+    assert verify_order_deadlock(instance, _certificate(run, plan), run.c.checkpoint())['valid'] is True
+
+
+def test_isolated_interlock_edge_needs_spatial_clash_and_nominal_order(stop):
+    """Cycle 2 (N24, N23): interlock witnesses that are not left and carry their correct pending release,
+    but (A) are ordered in nominal time without a spatial clash or (B) clash but overlap in nominal time,
+    are not (a) edges: every one is rejected. The geometry is recomputed here."""
+    instance, run, cert, cp = stop
+    il, pend = run.interlock, set(cert['pending'])
+    radius = {v.id: v.profile.radius + v.profile.margin for v in instance.vehicles}
+    tol = max(TOL, getattr(getattr(instance, 'spatial_config', None), 'tolerance', TOL))
+
+    def clash(x, y, lim):
+        return (x['place'] is not None and x['place'] == y['place']) or any(
+            _segments_distance(p, q, r, s) <= lim + tol for p, q in x['route'] for r, s in y['route'])
+    cands = {'A': [], 'B': []}
+    for a in (a for a in run.pending if a.get('vehicle_id')):
+        vid, (_, k) = a['vehicle_id'], il.index[a['id']]
+        for v in sorted(set(il.items) - {vid}):
+            for i, x in enumerate(il.items[v][:-1]):
+                rel = _release(il, v, i)
+                if rel not in pend or il._left(run, v, i, set()) or any((v, i) in il.preds[(vid, n)] for n in (k, k + 1)):
+                    continue
+                kinds = set()
+                for y in (il.items[vid][k], il.items[vid][k + 1]):
+                    first = x['end'] <= y['start'] and not y['end'] <= x['start']
+                    apart = x['end'] <= y['start'] or y['end'] <= x['start']
+                    hit = clash(x, y, radius[v] + radius[vid])
+                    kinds |= ({'A'} if first and not hit else set()) | ({'B'} if hit and not apart else set())
+                for kind in kinds:
+                    cands[kind].append((a['id'], dict(kind='interlock', vehicle=v, occupation=i, release=rel)))
+    for kind, rows in cands.items():
+        assert rows, kind
+        ws = {}
+        for p, w in rows:
+            ws.setdefault(p, []).append(w)
+        r = verify_order_deadlock(instance, dict(copy.deepcopy(cert), witnesses=ws), copy.deepcopy(cp))
+        bad = [d for d in r['diagnostics'] if d['code'] == 'ORDER_WAIT_WITNESS_INVALID']
+        assert len(bad) == len(rows), (kind, len(rows), len(bad))
 
 # ------------------------------------------------------------------ custody adapter (S1)
 PORTABLE = json.loads((ROOT / 'instances/perturbations/portable_cell.json').read_text())
