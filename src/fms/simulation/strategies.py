@@ -119,18 +119,26 @@ def strategy_metrics(strategy, receipt, plan):
                 reconciliations=len(receipt['replans']))
 
 
-def run_strategy(instance, plan, config, strategy, *, max_seconds=10., max_events=100000, code_snapshot=None):
+# D-04, decision S1 (amendment P13-T09): S1's deterministic budget in work units of
+# fms.routing.work_budget; the wall clock never decides a TIMEOUT of S1.
+S1_WORK_BUDGET = 20_000_000
+
+
+def run_strategy(instance, plan, config, strategy, *, max_seconds=10., max_events=100000, code_snapshot=None,
+                 work_budget=None):
     """Run ``strategy`` ('S0', 'S1', 'S2' or 'S3') on ``instance`` with nominal ``plan`` under ``config``.
 
-    Returns the unchanged receipt of the strategy plus ``strategy`` and ``strategy_metrics``.
-    Any other value raises ValueError.
+    S1 runs under a deterministic budget of ``work_budget`` work units (``S1_WORK_BUDGET`` when None);
+    ``max_seconds`` then decides nothing. Returns the unchanged receipt of the strategy plus
+    ``strategy`` and ``strategy_metrics``. Any other value raises ValueError.
     """
     if strategy == 'S0':
         from fms.simulation.plan_execution import run_plan
         receipt = run_plan(instance, plan, config, max_events=max_events, on_deviation='shift')
     elif strategy == 'S1':
         from fms.simulation.controller import run
-        receipt = run(instance, config, max_seconds=max_seconds, max_events=max_events, code_snapshot=code_snapshot)
+        receipt = run(instance, config, max_seconds=max_seconds, max_events=max_events, code_snapshot=code_snapshot,
+                      work_budget=S1_WORK_BUDGET if work_budget is None else work_budget)
     elif strategy == 'S2':
         from fms.simulation.local_repair import run_local_repair
         receipt = run_local_repair(instance, plan, config, max_events=max_events)

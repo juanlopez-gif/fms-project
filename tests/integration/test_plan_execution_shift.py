@@ -8,6 +8,7 @@ import fms.validation.perturbations as validation_perturbations
 from fms.cli import main, load_instance
 from fms.simulation import plan_execution
 from fms.simulation.plan_execution import plan_actions, run_plan
+from fms.validation.order_deadlock import verify_order_deadlock
 from fms.validation.perturbations import verify_execution
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -94,10 +95,18 @@ def _check_feasible(instance, plan, receipt):
     return nominal, term
 
 
-def _honest_stop(receipt):
+def _honest_stop(receipt, instance=None):
+    """Honest stop: DEADLOCK with an order_wait certificate accepted by verify_order_deadlock (P13-T09c), or
+    the custody certificate (DEADLOCK/UNKNOWN of classify_dispatch_wait); always a valid verify_hold."""
     assert receipt['status'] in {'DEADLOCK', 'UNKNOWN'} and not receipt['executable'] and 'bundle' not in receipt
     assert receipt['safe_stop_report']['valid'] is True
-    assert receipt['certificate']['status'] and receipt['actual_trace']['status'] == receipt['status']
+    assert receipt['actual_trace']['status'] == receipt['status']
+    certificate = receipt['certificate']
+    if certificate.get('kind') == 'order_wait':
+        assert receipt['status'] == 'DEADLOCK' and instance is not None
+        assert verify_order_deadlock(instance, certificate, receipt['checkpoint'])['valid'] is True
+    else:
+        assert certificate['status']
 
 
 def test_unknown_mode_rejected_and_default_mode_unchanged(two, cell):
@@ -173,7 +182,7 @@ def test_shift_is_deterministic(two):
 def test_canonical_dock_cycle_stops_honestly(cell):
     instance, plan = cell
     receipt = run_plan(instance, plan, deepcopy(PROCESS), on_deviation='shift')
-    _honest_stop(receipt)
+    _honest_stop(receipt, instance)
     nominal = _by_id(plan)
     assert all(e['timestamp'] >= nominal[e['action']['id']]['start']
                for e in receipt['actual_trace']['events'] if e['type'] == 'START')

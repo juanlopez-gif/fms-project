@@ -48,6 +48,10 @@ class LocalRepairExecution(ShiftExecution):
         self.work = 0
         self.repairs = []
 
+    def _order_wait_strategy(self):
+        """'S2' for this exact class (the certificate keeps the NOMINAL plan); S3 is not covered here."""
+        return 'S2' if type(self) is LocalRepairExecution else None
+
     # --- triggers ----------------------------------------------------------
     def _world(self):
         """Realized windows and path blocks, keyed once each."""
