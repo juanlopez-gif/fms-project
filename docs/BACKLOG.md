@@ -2,6 +2,8 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P13-T09a (DOCUMENTATION, HIGH): verificada PASS (ciclo 1, commit verificado ee22ee7; 7/7 comprobaciones mecánicas, suite completa exit 0; 2 ficheros, +298/450 LOC, 0 desvío de alcance). Hallazgos nuevos: P13-T09a-NF1…NF3 y P13-T09a-V-NF1 (DISCOVERED). Resultado científico: NOT_APPLICABLE.
+
 Estado P13-T08 (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado 69d7282; oráculo ORACLE PASS y --repro PASS, suite completa exit 0; 6 ficheros, +690/900 LOC, 0 desvío de alcance). Hallazgos nuevos: P13-T08-NF1…NF4 y P13-T08-V-NF1 (DISCOVERED). Resultado científico: INCONCLUSIVE (H1: 36 realizaciones de demos, 0 comparables, regla congelada < 18).
 
 Estado P13-T07f3 (FEATURE, HIGH): verificada PASS (ciclo 2, commit verificado bcaefb6; oráculo check_s2.py ORACLE PASS, oráculos de P13-T07f2 y P13-T07d4 PASS, suite completa exit 0; 7 ficheros, +445/700 LOC netas, 0 desvío de alcance). Hallazgo nuevo: P13-T07f3-NF1 (DISCOVERED). Resultado científico: NOT_APPLICABLE.
@@ -263,3 +265,7 @@ Estado P12-T07b (PERFORMANCE, HIGH; rediseño de P12-T07 con `plan_hash_nocode`)
 | P13-T08-NF3 | DISCOVERED | LOW | Coste de S3 en `expanded`: 548–872 s de pared por ejecución con 6 procesos para terminar en UNKNOWN (fuente: impl_c1 de P13-T08). | Considerar en P14. |
 | P13-T08-NF4 | DISCOVERED | LOW | Observación: en `portable_cell` S3 no mejora a S0/S2 y S1 obtiene makespan ≤ S3 en las 18 realizaciones (fuente: impl_c1 y verify_c1 de P13-T08). | Informativo. |
 | P13-T08-V-NF1 | DISCOVERED | LOW | El TIMEOUT de S1 depende del límite de pared (120 s) y de la carga (6 procesos): su resultado en demos no es independiente de la máquina (fuente: verify_c1 de P13-T08). | Registrar para P14. |
+| P13-T09a-NF1 | DISCOVERED | MEDIUM | S1 en `cell` no entrega ningún trabajo ni con 1800 s de pared; 101/145 búsquedas de ruta agotan `max_states` frente a AMR parados retenidos hasta el horizonte. Solo con presupuesto determinista S1 previsiblemente seguirá TIMEOUT; completarlo exige cambiar S1 (pregunta al usuario, consta en la enmienda) (fuente: impl_c1 de P13-T09a; relacionado con P13-T08-V-NF1). | Decidir con el usuario antes de P13-T09c/T08b. |
+| P13-T09a-NF2 | DISCOVERED | MEDIUM | `ShiftExecution._blocked` solo certifica esperas de custodia; las esperas de orden del interbloqueo que paran S0/S2/S3 en las demos salen UNKNOWN aunque son conjuntos cerrados (fuente: impl_c1 de P13-T09a; relacionado con P13-T07d2-NF1). | P13-T09b (comprobador `verify_order_deadlock`). |
+| P13-T09a-NF3 | DISCOVERED | MEDIUM | S3 no tiene disparo en una parada sin eventos; en el atasco nunca llama al residual (fuente: impl_c1 de P13-T09a). | P13-T09d (disparo STALL). |
+| P13-T09a-V-NF1 | DISCOVERED | LOW | La enmienda dice que S2 y S3 «se detienen en el mismo estado» que S0; medido, S3 termina con último evento en t=78 (S0/S2: t=73) y el mismo número de pendientes (54). No altera ninguna decisión (fuente: verify_c1 de P13-T09a). | Corregir la redacción si se retoca D-04. |
