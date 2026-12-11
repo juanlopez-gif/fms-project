@@ -490,24 +490,32 @@ class ShiftExecution(PlanExecution):
     ORDER_WAIT_SCOPE = {
         'S0': 'policy S0 (right-shift, no replanning): assignment, nominal order and routes fixed, no bets',
         'S2': 'policy S2 (local repair): assignment and nominal order fixed, only retiming',
+        'S3': 'policy S3 (residual reoptimization): assignment and mission order fixed; detour to parking exhausted',
     }
 
     def _order_wait_strategy(self):
-        """'S0' or 'S2' for exactly ``ShiftExecution`` or ``LocalRepairExecution``; None otherwise (S3,
-        a subclass of S2, gets its own certificate in P13-T09d)."""
+        """'S0', 'S2' or 'S3' for exactly ``ShiftExecution``, ``LocalRepairExecution`` or
+        ``ReoptimizationExecution`` (P13-T09d); None for any other class."""
         from fms.simulation.local_repair import LocalRepairExecution
-        return {ShiftExecution: 'S0', LocalRepairExecution: 'S2'}.get(type(self))
+        from fms.simulation.reoptimization import ReoptimizationExecution
+        return {ShiftExecution: 'S0', LocalRepairExecution: 'S2', ReoptimizationExecution: 'S3'}.get(type(self))
+
+    def _order_wait_plan(self):
+        """Plan the order of the stop is derived from: the nominal one for S0 and S2 (S2 only retimes);
+        S3 overrides it with its current plan (P13-T09d)."""
+        return self.nominal
 
     def _order_wait(self, strategy):
-        """Certificate ``order_wait`` of the stop: the NOMINAL plan (from which (i), (ii) and (a) are
-        derived, also for S2, which only retimes), the engine state and one list of witnesses per pending
+        """Certificate ``order_wait`` of the stop: the plan of ``_order_wait_plan`` (from which (i), (ii)
+        and (a) are derived: the nominal one for S0/S2, the current one for S3), the engine state and one list of witnesses per pending
         physical action: (i)/(ii) unstarted immediate predecessors, (a) unmet nominal spatial order edges
         with their pending release, and, for a movement with neither, (c) clearance against each AMR held
         still whose pose its nominal swept route comes too close to (``fms.validation.spatial``)."""
         from fms.validation.spatial import _segments_distance
         st = self.c.engine.state
         pending = {a['id']: a for a in self.pending}
-        nominal = sorted(plan_actions(self.nominal), key=lambda a: (a['start'], a['end'], a['id']))
+        source = self._order_wait_plan()
+        nominal = sorted(plan_actions(source), key=lambda a: (a['start'], a['end'], a['id']))
         il = self.interlock
         witnesses = {}
         for aid in sorted(pending):
@@ -540,7 +548,7 @@ class ShiftExecution(PlanExecution):
                         rows.append(dict(kind='clearance', vehicle=w, release=nxt))
             witnesses[aid] = rows
         return dict(kind='order_wait', schema_version=1, strategy=strategy, tick=st.timestamp,
-                    plan=self.nominal, plan_digest=plan_digest(self.nominal), completed=sorted(st.completed),
+                    plan=deepcopy(source), plan_digest=plan_digest(source), completed=sorted(st.completed),
                     active=sorted(st.active), pending=sorted(pending), witnesses=witnesses,
                     scope=self.ORDER_WAIT_SCOPE[strategy])
 
