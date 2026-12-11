@@ -1,8 +1,11 @@
-"""D-04 common strategy interface (P13-T07e): ``run_strategy`` for S0 and S1 plus the D-04 metrics.
+"""D-04 common strategy interface (P13-T07e, S2: P13-T07f3): ``run_strategy`` for S0, S1 and S2 plus the
+D-04 metrics.
 
 S0 = ``run_plan(..., on_deviation='shift')`` (right-shift of the nominal plan, no replanning).
 S1 = ``fms.simulation.controller.run`` (greedy residual dispatch; it decides without the plan, which is
-only the nominal reference of the metrics). S2 and S3 arrive in P13-T07f/h.
+only the nominal reference of the metrics).
+S2 = ``fms.simulation.local_repair.run_local_repair`` (S0 execution over a current plan retimed by local
+repair; ``receipt['replans']`` holds its REPAIRED / REPAIR_NOT_FOUND records). S3 arrives in P13-T07h.
 
 The wrapper never changes the semantics of a strategy: it returns the strategy's receipt untouched plus
 ``receipt['strategy']`` and ``receipt['strategy_metrics']``. The metrics are computed ONLY from the physical
@@ -13,7 +16,7 @@ no randomness here.
 """
 
 STRATEGIES = ('S0', 'S1', 'S2', 'S3')
-NOT_YET_IMPLEMENTED = ('S2', 'S3')
+NOT_YET_IMPLEMENTED = ('S3',)
 
 
 def _owner(action):
@@ -77,43 +80,54 @@ def _vs_nominal(events, plan):
         unmatched_actual=len(set(act) - set(nom)))
 
 
+_STABILITY = ('replanifications', 'machine_changes', 'vehicle_changes', 'start_changes', 'abs_start_shift')
+
+
 def strategy_metrics(strategy, receipt, plan):
     """D-04 §Evaluación metrics (definition: amendment P13-T07e of D-04).
 
     ``stability`` counts changes between successive current plans over the replanifications: S0 never
-    replans (all 0); S1 has no explicit current plan (all None, not applicable). ``vs_nominal`` compares the
+    replans (all 0); S1 has no explicit current plan (all None, not applicable); S2 (retiming only):
+    replanifications = REPAIRED records with non-empty changes, machine/vehicle changes 0, start_changes =
+    sum of their ``len(changes)``, abs_start_shift = sum of ``|to[0] - from[0]|``. ``vs_nominal`` compares the
     physical history with the nominal plan for every strategy. ``reconciliations`` = ``len(receipt['replans'])``
-    (S1 RESIDUAL_DISPATCH reconciliations; not replanifications).
+    (S1 RESIDUAL_DISPATCH reconciliations, S2 repair records; not replanifications).
     """
     if strategy == 'S0':
-        per_replan = 0
+        stability = {k: 0 for k in _STABILITY}
     elif strategy == 'S1':
-        per_replan = None
+        stability = {k: None for k in _STABILITY}
+    elif strategy == 'S2':
+        changes = [r['changes'] for r in receipt['replans'] if r['status'] == 'REPAIRED' and r['changes']]
+        stability = dict(replanifications=len(changes), machine_changes=0, vehicle_changes=0,
+                         start_changes=sum(len(c) for c in changes),
+                         abs_start_shift=sum(abs(x['to'][0] - x['from'][0]) for c in changes for x in c.values()))
     else:
-        raise NotImplementedError(f'strategy_metrics for {strategy!r} arrives with its strategy (P13-T07f/h)')
+        raise NotImplementedError(f'strategy_metrics for {strategy!r} arrives with its strategy (P13-T07h)')
     events = receipt['actual_trace']['events']
     makespan, delay = _completion(events, plan)
     return dict(strategy=strategy, status=receipt['status'], makespan=makespan, completion_delay=delay,
-                stability=dict(replanifications=per_replan, machine_changes=per_replan, vehicle_changes=per_replan,
-                               start_changes=per_replan, abs_start_shift=per_replan,
-                               vs_nominal=_vs_nominal(events, plan)),
+                stability=dict(stability, vs_nominal=_vs_nominal(events, plan)),
                 reconciliations=len(receipt['replans']))
 
 
 def run_strategy(instance, plan, config, strategy, *, max_seconds=10., max_events=100000, code_snapshot=None):
-    """Run ``strategy`` ('S0' or 'S1') on ``instance`` with nominal ``plan`` under ``config``.
+    """Run ``strategy`` ('S0', 'S1' or 'S2') on ``instance`` with nominal ``plan`` under ``config``.
 
     Returns the unchanged receipt of the strategy plus ``strategy`` and ``strategy_metrics``.
-    'S2'/'S3' raise NotImplementedError; any other value raises ValueError.
+    'S3' raises NotImplementedError; any other value raises ValueError.
     """
     if strategy in NOT_YET_IMPLEMENTED:
-        raise NotImplementedError(f'strategy {strategy!r} is not implemented yet (P13-T07f/h)')
+        raise NotImplementedError(f'strategy {strategy!r} is not implemented yet (P13-T07h)')
     if strategy == 'S0':
         from fms.simulation.plan_execution import run_plan
         receipt = run_plan(instance, plan, config, max_events=max_events, on_deviation='shift')
     elif strategy == 'S1':
         from fms.simulation.controller import run
         receipt = run(instance, config, max_seconds=max_seconds, max_events=max_events, code_snapshot=code_snapshot)
+    elif strategy == 'S2':
+        from fms.simulation.local_repair import run_local_repair
+        receipt = run_local_repair(instance, plan, config, max_events=max_events)
     else:
         raise ValueError(f'unknown strategy {strategy!r}; expected one of {STRATEGIES}')
     receipt['strategy'] = strategy

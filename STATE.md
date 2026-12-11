@@ -76,6 +76,7 @@ P11: clon limpio del remoto, 1300 passed, CI PASS; merge `ce0beef`). Detalle en 
 
 ## Siguiente
 
+- P13-T07f3 verificada PASS (FEATURE, HIGH; ejecución de S2 con reparación local por retemporización y `REPAIR_NOT_FOUND`, `run_strategy('S2')`; oráculo ORACLE PASS, suite completa exit 0; commit `bcaefb6`; pendiente de merge). Hallazgo: P13-T07f3-NF1. Siguiente: P13-T07g…h (S3), P13-T08 y P13-GATE.
 - P13-T07f2 verificada PASS (FEATURE, HIGH; disparo PATH_BLOCKED y regla 3 geométrica del conjunto afectado de S2 en `repair.py`; oráculo ORACLE PASS (1051 disparos), suite completa exit 0; commit `0273894`; pendiente de merge). Siguiente: P13-T07f3 (ejecución de S2), P13-T07g…h (S3), P13-T08 y P13-GATE.
 - P13-T07f1 verificada PASS (FEATURE, HIGH; conjunto afectado de S2, reglas 1 y 2 de D-04, como función pura en `repair.py`; oráculo ORACLE PASS (325 disparos), suite completa exit 0; commit `189fc95`; pendiente de merge). Siguiente: P13-T07f2…h (reparación S2/S3), P13-T08 y P13-GATE.
 - P13-T07e verificada PASS (FEATURE, HIGH; interfaz común `run_strategy` para S0 y S1 con métricas de retraso y estabilidad por clave física de D-04; S2/S3 `NotImplementedError`; oráculo ORACLE PASS, suite completa exit 0; commit `906aa19`; pendiente de merge). Hallazgo: P13-T07e-NF1. Siguiente: P13-T07f…h (S2/S3), P13-T08 y P13-GATE.

@@ -454,3 +454,57 @@ mínima entre las posiciones interpoladas linealmente en `[lo, hi]` `<= r(s.vehi
 
 **Nota.** La regla 3 **marca** acciones reparables sin desplazarlas: su `estimated_start` es su arranque
 planificado. Cómo se reparan (reordenar, esperar o desviar) lo decide P13-T07f3, que ejecuta S2.
+
+## Enmienda P13-T07f3
+
+Ejecución de S2 (`fms.simulation.local_repair`, expuesta en `run_strategy(..., 'S2')`). No cambia el texto
+anterior ni `affected_set` (`fms.simulation.repair`, congelada).
+
+**Semántica.** S2 = ejecución S0 (`ShiftExecution`: condiciones de arranque, interbloqueo
+`NominalOrderInterlock`, plan terminal reconstruido, parada DEADLOCK/UNKNOWN con `verify_hold`) sobre un
+**plan vigente** que empieza siendo una copia del nominal y solo cambia en reparaciones. La reparación es
+solo **retemporización**: no cambia máquina, AMR, recursos, secuencias ni rutas. La condición (i) de S0
+(`tick >= tick planificado`) usa el `start` del plan vigente; las demás condiciones de S0 no cambian.
+
+**Disparos** (solo información causal: estado del Engine en el tick, ventanas/bloqueos ya empezados,
+duraciones nominales; nunca el fin realizado de una acción en curso ni retrasos sembrados no revelados):
+
+- (a) ventana `MACHINE_UNAVAILABLE`/`AMR_UNAVAILABLE` de `engine.windows()` o bloqueo `PATH_BLOCKED` de
+  `Controller.blocks`, en el tick exacto de su `start` (S2 da un paso en ese tick aunque no haya otro
+  evento); disparo = copia del dict realizado; una vez por ventana.
+- (b) `DEVIATION` de una acción de `plan['actions']` de duración nominal > 0 en curso: fin estimado
+  `E = start físico + (end − start)` del plan vigente; si en el tick `t >= E` sigue en curso →
+  `{kind:'DEVIATION', action_id, estimated_end: t+1}` y `E := t+1` (S2 da un paso en cada `E`); si termina
+  en `t < E` → `{kind:'DEVIATION', action_id, estimated_end: t}`.
+
+Los disparos de un tick se procesan tras el paso del mundo a ese tick y antes de seleccionar sus arranques,
+en orden: fines anticipados, ventanas/bloqueos, desbordes (por id).
+
+**Reparación y admisibilidad.** En el tick `t`: `started` = ids con START en la traza del Engine (lista
+ordenada); `ref = affected_set(plan vigente, disparo, started=started, instance=instance)`. Conjunto
+afectado vacío → no se registra nada. Si no: `changes = {y: {'from': [s, e], 'to': [est, est + (e − s)]}}`
+para cada afectada con `est = ref['estimated_start'][y] > s`; las añadidas por la regla 3 (`est == s`) no
+cambian (esperan en ejecución como en S0). Admisible si el trabajo acumulado (Σ `len(affected)` de los
+disparos de la ejecución) no supera `MAX_REPAIR_WORK = 100000` y todo `to[1] <= horizon` → `REPAIRED` y el
+plan vigente toma los `to`; si no → `REPAIR_NOT_FOUND` con `reason` `WORK_BUDGET` o `HORIZON`,
+`changes = {}` y el plan vigente no cambia (la ejecución sigue desplazándose como S0).
+
+**Registros.** `{strategy:'S2', status, tick, trigger, started, affected, changes[, reason]}`, en orden, en
+`receipt['replans']`. **No** entran en `Controller.replans` ni en `receipt['bundle']['replans']` ni en
+`receipt['checkpoint']['replans']`: `verify_execution`/`verify_hold` validan esas listas como
+reconciliaciones del controlador. El plan terminal es el de S0 con
+`metadata.execution.strategy = 'S2_local_repair'`.
+
+**Métricas de estabilidad de S2** (`strategy_metrics('S2', …)`): `replanifications` = nº de registros
+`REPAIRED` con `changes` no vacío; `machine_changes = vehicle_changes = 0`; `start_changes` = Σ
+`len(changes)` de los `REPAIRED`; `abs_start_shift` = Σ `|to[0] − from[0]|`; `vs_nominal`, `makespan` y
+`completion_delay` como en S0/S1; `reconciliations = len(receipt['replans'])`.
+
+**Decisión: ciclo de docks (P13-T07d2-NF1).** S2 hereda la parada honesta de S0 (DEADLOCK/UNKNOWN con
+`verify_hold`); no intenta romper el ciclo. En `cell.yaml` S2 da el mismo estado que S0. Las combinaciones
+que `validate_input` rechaza sobre un plan dado (`fail_action_type`, `job_cancelled`, `new_job`) siguen
+rechazadas en S2.
+
+**Limitación declarada.** S2 no reasigna recursos (D-04 dice que las afectadas "pueden" cambiar de recurso;
+esta versión no lo implementa). Como la ejecución S0 ya desplaza a la derecha, la traza física de S2 puede
+coincidir con la de S0; P13-T08 lo mide tal cual.
