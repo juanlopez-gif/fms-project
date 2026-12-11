@@ -78,11 +78,16 @@ def test_deviation_and_new_job():
     (dict(kind='DEVIATION', action_id='nope', estimated_end=5), [], ValueError),
     (dict(kind='DEVIATION', action_id='s:a', estimated_end=5), [], ValueError),
     (dict(kind='BOGUS'), [], ValueError),
-    (dict(kind='PATH_BLOCKED', center=[0, 0], radius=1.0, start=0, end=5), [], NotImplementedError),
 ])
 def test_errors(trigger, started, exc):
     with pytest.raises(exc):
         affected_set(_synth(), trigger, started=started)
+
+
+def test_path_blocked_is_computed():
+    # P13-T07f2: PATH_BLOCKED no longer raises; the synthetic plan has no trajectories, so nothing is seeded.
+    got = affected_set(_synth(), dict(kind='PATH_BLOCKED', center=[0, 0], radius=1.0, start=0, end=5))
+    assert got == {'seeds': [], 'affected': [], 'estimated_start': {}}
 
 
 def test_pure_and_independent_of_started_order():
