@@ -812,3 +812,59 @@ para y se pregunta.
 | P13-T09c | S0/S2: certificado `order_wait` en la parada; S1: presupuesto determinista en unidades de trabajo en lugar del reloj de pared | FEATURE | HIGH | 7 | P13-T09b | `run_strategy` S0 y S2 sobre `cell` `delay_low` semilla 0 da `DEADLOCK` aceptado por `verify_order_deadlock` (hoy `UNKNOWN`) y el recibo de S1 publica `budget.type == 'deterministic'` con `used <= limit` y dos ejecuciones dan el mismo digest (hoy no hay presupuesto determinista) |
 | P13-T09d | S3: disparo `STALL` con desvío de un AMR vacío a aparcamiento, residual y adopción solo sin conjunto de espera cerrado; parada final certificada | FEATURE | HIGH | 6 | P13-T09c | `run_strategy` S3 sobre `cell` `delay_low` semilla 0 termina `FEASIBLE` aceptado por `verify_execution` o `DEADLOCK` aceptado por `verify_order_deadlock` (hoy `UNKNOWN`) y dos ejecuciones dan el mismo digest |
 | P13-T08b | Repetición de la evaluación emparejada con la batería congelada en `results/p13_evaluation_b/` y oráculo de completitud; EXPERIMENTS.md antes y después | SCIENTIFIC | HIGH | 6 | P13-T09d | `results/p13_evaluation_b/manifest.json` tiene 240 ejecuciones y `completeness.py` reproduce el veredicto por ejecución guardado en él (hoy el directorio no existe); `results/p13_evaluation/` idéntico a `main`. La completitud la juzga la puerta, no esta comprobación |
+
+## Enmienda P13-T09b — formato del certificado `order_wait` y códigos del comprobador
+
+Fecha: 2026-12-11. Tarea: P13-T09b (informe `docs/tasks/P13-T09b_comprobador_completitud.md`). Solo se añade
+esta sección. Concreta la decisión «Comprobador» de la Enmienda P13-T09; el módulo es
+`fms.validation.order_deadlock` y el oráculo `tools/p13_evaluation/completeness.py`.
+
+**Certificado `order_wait`** (lo producirá P13-T09c en la parada de S0/S2/S3):
+
+```text
+{kind: 'order_wait', schema_version: 1, strategy: 'S0'|'S2'|'S3', tick: int,
+ plan: <plan del que se deriva el orden>, plan_digest: fms.validation.spacetime.plan_digest(plan),
+ completed: [ids], active: [ids], pending: [ids],
+ witnesses: {<id pendiente>: [testigo, ...]}, scope: str}
+```
+
+- Acciones físicas del plan: `plan['actions']` más las filas `EMPTY_MOVE` de `plan['vehicle_timeline']` (id de
+  la fila, recurso `vehicle`). `pending` = las no iniciadas en el estado repetido, sin duplicados.
+- `{kind: 'resource'|'chain', predecessor: id}` — (i)/(ii): la predecesora inmediata de la pendiente en alguna
+  cadena (recurso de `resources` o trabajo `job_id`, acciones físicas ordenadas por `(start, end, id)` del
+  plan) y no iniciada. La etiqueta es informativa: vale si es predecesora en cualquiera de las cadenas.
+- `{kind: 'interlock', vehicle: v, occupation: i, release: id}` — (a): ocupaciones de cada AMR como en la
+  Enmienda P13-T07d2 (W0, A1, W1, …, An, Wn; ruta barrida nominal por `action_id`, `timeline/<id>` para
+  `EMPTY_MOVE`; choque por dock/aparcamiento compartido o distancia ≤ suma de radio+margen + tolerancia;
+  orden si son disjuntas en el tiempo nominal). La arista `(v, i)` debe preceder a la ocupación `k` o `k+1` del
+  AMR de la pendiente (`k` = su ocupación de acción), estar incumplida (`v` no ha dejado `i`), y `release`
+  debe ser la ocupación `i+1` si es acción o, si no, la acción `i`, y ser pendiente.
+- `{kind: 'clearance', vehicle: v, release: id|null}` — (c), solo `MOVE`/`EMPTY_MOVE` con ruta nominal: para
+  algún retraso de transporte de la distribución declarada, la ruta nominal (trasladada al tick y precedida de
+  la espera estacionaria) pasa a distancia estrictamente menor que la suma de radios y márgenes de la pose
+  repetida de `v` (`checkpoint['positions'][v]`, autenticada), recalculada con `fms.validation.spatial`;
+  `release` = siguiente acción pendiente de `v` por `(start, end, id)`, o `null` si no tiene.
+- (a) y (c) solo valen si la configuración declara alguna perturbación (retraso con máximo > 0, ventana o
+  bloqueo de camino), como el interbloqueo de S0 (sección S0 (d)); sin ella solo cuentan (i)/(ii).
+
+**Comprobación y códigos** (`{'valid': bool, 'diagnostics': [{'code', 'detail'}]}`; nunca lanza):
+
+| Código | Cuándo |
+|---|---|
+| `CHECKPOINT_INVALID` | `kind`/`schema_version` distintos de `order_wait`/1, `tick` ≠ `checkpoint['timestamp']`, o el checkpoint no se autentica (`verify_checkpoint` dentro de `verify_hold`) |
+| `HOLD_INVALID` | checkpoint auténtico pero la retención (`verify_hold`) no es válida |
+| `ORDER_WAIT_ACTIVE` | hay acciones en curso en el estado repetido (se incluye siempre, aunque haya otros fallos) |
+| `ORDER_WAIT_STATE_MISMATCH` | `completed`/`active` del certificado distintos del estado repetido |
+| `ORDER_WAIT_FUTURE_EVENT` | queda antes del horizonte el fin de una ventana de indisponibilidad, de un calendario de máquina o el inicio planificado de una pendiente |
+| `ORDER_WAIT_DIGEST` | `plan_digest(plan)` ≠ `plan_digest` declarado (no se sigue comprobando) |
+| `ORDER_WAIT_PENDING_MISMATCH` | `pending` distinto (como conjunto o con duplicados) de las acciones físicas no iniciadas |
+| `ORDER_WAIT_WITNESS_INVALID` | arista inexistente o cumplida, predecesora terminada/iniciada/fuera del plan, `release` incorrecto, `kind` desconocido, `clearance` por encima del umbral, o testigo de una acción no pendiente |
+| `ORDER_WAIT_UNCOVERED` | pendiente sin testigo (lista vacía o clave ausente), o conjunto pendiente vacío |
+| `CERTIFICATE_MALFORMED` | entrada con forma imposible (la excepción se convierte en rechazo) |
+
+`valid` solo sin ningún diagnóstico. El adaptador de custodia `verify_custody_deadlock` autentica y retiene
+igual, ejecuta `classify_dispatch_wait` sobre la vista del estado repetido por `History` (excluyendo los
+trabajos cancelados) y acepta solo si el certificado y el resultado repetido son `DEADLOCK` y los
+`closed_jobs` coinciden (`CUSTODY_NOT_DEADLOCK`, `CUSTODY_CLOSED_SET_MISMATCH`). Independencia: el módulo no
+importa el `Engine` ni las ejecuciones de estrategias y no construye ninguna; un `DEADLOCK` certificado es de
+la política, nunca un `INFEASIBLE` de la instancia.

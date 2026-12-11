@@ -48,3 +48,26 @@ H1 (regla congelada): sobre `cell` y `expanded` (36 realizaciones), comparables 
 
 Solo stdlib. El oráculo de la tarea (`check_eval.py` del Decisor) recalcula el resumen y H1 y re-ejecuta
 cuatro unidades sin el driver.
+
+## Oráculo de completitud (`completeness.py`, P13-T09b)
+
+Veredicto por ejecución de la regla de D-04 (Enmienda P13-T09), siempre volviendo a ejecutar el comprobador
+sobre lo guardado:
+
+```sh
+PYTHONPATH=<raíz>/src ~/fms_venv/bin/python tools/p13_evaluation/completeness.py <results_dir> [--root <raíz>]
+```
+
+- Lee `<results_dir>/manifest.json`: `instances.<nombre>.path` (absoluta o relativa a `--root`, por defecto el
+  directorio actual) y `runs[]` con `instance, profile, strategy, seed, repeat, status, receipt` (JSON relativo
+  a `<results_dir>` con `status`, `executable` y, según el caso, `bundle`, `checkpoint`, `certificate`).
+- Completa si y solo si el recibo es `FEASIBLE` con `executable` verdadero y `verify_execution` del `bundle`
+  guardado lo acepta, o `DEADLOCK` y el comprobador independiente acepta el certificado guardado
+  (`verify_order_deadlock` si `certificate.kind == 'order_wait'`; si no, `verify_custody_deadlock`, que repite
+  `classify_dispatch_wait` sobre el estado repetido por `History`). El `status` del manifiesto no decide.
+  `UNKNOWN`, `TIMEOUT`, `INFEASIBLE`, `SAFE_STOP*`, `INVALID`, recibo ausente o ilegible y errores: no completa.
+- Salida: una línea por ejecución (instancia, perfil, estrategia, semilla, repetición, `PASS`/`FAIL`, motivo) y
+  `COMPLETENESS PASS|FAIL <n>/<m>`. Códigos: 0 si todas son completas (y hay al menos una), 1 si alguna no lo
+  es, 2 si el manifiesto no se puede leer.
+- Funciones importables: `evaluate(results_dir, root='.')` y `run_verdict(instance, run, receipt)`.
+- El manifiesto de P13-T08 (`results/p13_evaluation/`) no tiene recibos: da 1 (ninguna ejecución completa).
