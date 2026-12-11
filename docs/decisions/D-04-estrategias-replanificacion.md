@@ -570,3 +570,52 @@ orden de misiones de un AMR ni reencamina; solo retemporiza lo no iniciado. Las 
 así que un hueco que exigiera esperar a mitad de ruta no se explora. Un movimiento comprometido con retraso de
 transporte se representa con su ruta nominal trasladada más una espera final (no con la espera inicial de
 `realize_movement`).
+
+## Enmienda P13-T07h — bucle de reoptimización S3
+
+**Implementación.** `fms.simulation.reoptimization.run_reoptimization` (expuesta como
+`run_strategy(..., 'S3')`). `ReoptimizationExecution` es una subclase de `LocalRepairExecution` (S2) que solo
+sustituye la respuesta a los disparos; la ejecución (S0: condiciones de arranque, interlock, plan terminal
+reconstruido, parada DEADLOCK/UNKNOWN con `verify_hold`) y los disparos son los de S2 (Enmienda P13-T07f3):
+ventanas MACHINE_UNAVAILABLE/AMR_UNAVAILABLE y bloqueos PATH_BLOCKED en el tick de su inicio, una vez cada
+uno, y DEVIATION de fines anticipados y desbordes, con el mismo orden y los mismos ticks de paso. El plan
+vigente empieza siendo una copia del nominal.
+
+**Una llamada por tick.** Todos los disparos de un tick `t` van juntos en UNA llamada. Prefijo causal:
+`n = len(engine.trace.events)` tras el paso del mundo a `t` y antes de seleccionar los arranques de `t` (los
+START de `t` no entran); `events` = eventos START/END de `trace.events[:n]`; `started` = ids con START entre
+ellos (ordenados). Constantes del módulo: `MAX_REOPTIMIZATIONS = 20` (llamadas al solver por ejecución),
+`MIN_REOPT_GAP = 1` (como máximo una llamada por tick), `MAX_DETERMINISTIC_TIME = 10.0` (presupuesto
+determinista por llamada) y `SEED = 0`. Con el cupo agotado el registro es `SKIPPED` / `MAX_REOPTIMIZATIONS`;
+dentro de `MIN_REOPT_GAP` ticks de la última llamada, `SKIPPED` / `MIN_GAP`; en ambos casos sin llamada,
+`adopted = False`, `changes = {}`. Si no, `out = solve_residual(instance, plan vigente, events, t,
+max_deterministic_time, seed=SEED)`.
+
+**Estados sin reinterpretar.** `status = out['status']` (OPTIMAL, FEASIBLE, INFEASIBLE, UNKNOWN,
+MODEL_INVALID), leído siempre de la salida y nunca del plan embebido (P13-T07g-NF2); se publican `scope`,
+`budget` y `plan_digest` (o `None`). `UNKNOWN` nunca se lee como `INFEASIBLE`; `INFEASIBLE` vale solo para el
+alcance de `scope`.
+
+**Adopción.** `adopted = status in {OPTIMAL, FEASIBLE}`. Adoptado: `changes = {id: {from: [s, e] del plan
+vigente, to: [s', e'] del residual}}` para cada id físico (acciones y filas EMPTY_MOVE) no iniciado cuyo
+intervalo cambia; el plan vigente pasa a ser el residual completo y las pendientes toman sus ticks. Como el
+residual puede reordenar lo no iniciado de un recurso compartido, tras adoptar las precedencias de arranque
+de las pendientes (orden por recurso y cadena de pieza) y el interlock espacial (`NominalOrderInterlock`) se
+derivan del plan vigente; las rutas siguen siendo las nominales trasladadas. No adoptado (INFEASIBLE,
+UNKNOWN, MODEL_INVALID): `changes = {}` y el plan vigente no cambia; la ejecución sigue con él y, si no puede
+completarse, termina en la parada honesta de S0.
+
+**Registros.** Uno por tick con disparos, en orden, en `receipt['replans']`: `{strategy: 'S3', tick, triggers,
+started, prefix_events, status, adopted, changes[, scope, budget, plan_digest][, reason]}`. No entran en
+`Controller.replans` ni, por tanto, en `bundle['replans']` ni `checkpoint['replans']`. Plan terminal: el de
+S0 con `metadata.execution.strategy = 'S3_residual_reoptimization'`. Sin reloj de pared ni aleatoriedad.
+
+**Métricas de S3.** `stability`: `replanifications` = registros adoptados con `changes` no vacío;
+`machine_changes = vehicle_changes = 0` (el residual fija la asignación); `start_changes = Σ len(changes)`;
+`abs_start_shift = Σ |to[0] − from[0]|`; `vs_nominal`, `makespan` y `completion_delay` como en S0–S2;
+`reconciliations = len(receipt['replans'])`.
+
+**Limitaciones declaradas.** El residual solo conoce la instancia: no ve las ventanas de indisponibilidad ni
+los bloqueos de la perturbación (la ejecución los respeta igualmente). No reasigna recursos ni reordena
+misiones de AMR (P13-T07g). Un desborde largo consume una llamada por tick hasta `MAX_REOPTIMIZATIONS`;
+después los disparos se registran como `SKIPPED`. P13-T08 lo mide tal cual.

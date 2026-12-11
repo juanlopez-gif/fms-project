@@ -112,7 +112,7 @@ def test_two_jobs_s1_honest_status(two, snap, cfg):
     assert _same_as_direct(r, _direct(two, cfg, 'S1', snap))
 
 
-@pytest.mark.parametrize('bad,exc', [('S9', ValueError), ('s0', ValueError), ('S3', NotImplementedError)])
+@pytest.mark.parametrize('bad,exc', [('S9', ValueError), ('s0', ValueError), ('s3', ValueError)])
 def test_rejected_strategies(portable, bad, exc):
     with pytest.raises(exc):
         run_strategy(portable[0], portable[1], {}, bad)
