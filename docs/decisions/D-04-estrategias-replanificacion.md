@@ -418,3 +418,39 @@ acción afectada, ordenado por id). No modifica el plan ni el disparo; el result
 **Decisión pendiente: ciclo de docks (P13-T07d2-NF1).** Cómo trata S2 la espera circular de docks (parada
 honesta como S0 o reparación que la rompa) la decide P13-T07f3, que es la que ejecuta S2; esta enmienda no
 la toma.
+
+## Enmienda P13-T07f2
+
+Segunda parte de S2 (división de la Enmienda P13-T07f1): disparo `PATH_BLOCKED` (regla 1) y regla 3
+geométrica, implementados en la misma función pura de `fms.simulation.repair`. No cambia el texto anterior.
+
+**Firma** — `affected_set(plan, trigger, *, started=(), instance=None) -> {'seeds', 'affected',
+'estimated_start'}` (mismas claves y orden). Pura: no modifica `plan`, `trigger` ni `instance`; el resultado
+no depende del orden de `started`; sin tiempo de pared ni aleatoriedad. Con `instance=None` el resultado es
+idéntico al de P13-T07f1 para todos los disparos salvo `PATH_BLOCKED`, que ahora se calcula con las reglas
+1-2 (sin regla 3).
+
+**Definiciones.** `MOVES = ('MOVE', 'EMPTY_MOVE')`. Segmentos de una acción `a` = elementos de
+`plan['trajectories']` con `action_id == a['id']`, en orden `(start, end)`. Universo, orden global,
+recursos, `started` y regla 2 sin cambios.
+
+**Regla 1, `PATH_BLOCKED`** `{kind, center, radius, start, end}` (más `index` opcional, ignorado; como en
+`realize_path_blocks`): semillas = acciones no iniciadas de tipo en `MOVES` con `start` planificado `< end`
+(estricto) y algún segmento propio cuya distancia euclídea de `center` al segmento recto
+`start_position → end_position` es `<= radius + 1e-9` (el criterio de `perturbations.blocking`);
+`bound = end`. Después, regla 2 como siempre.
+
+**Regla 3** (solo con `instance`; una sola pasada tras la regla 2). `r(v) = profile.radius +
+profile.margin` de cada vehículo de `instance.vehicles`; `tol = max(1e-8, instance.spatial_config.tolerance)`
+(si existe y no es `None`). Los segmentos de cada acción afectada `y` con
+`d = estimated_start(y) − start(y) > 0` se desplazan `d` ticks. Una acción `x` no iniciada, no afectada, de
+tipo en `MOVES`, se añade a `affected` si existe un segmento desplazado `s` y un segmento `u` de `x` con
+vehículos distintos, `lo = max(s.start, u.start) <= hi = min(s.end, u.end)` (intervalo cerrado) y distancia
+mínima entre las posiciones interpoladas linealmente en `[lo, hi]` `<= r(s.vehicle) + r(u.vehicle) + tol`
+(el criterio `VEHICLE_COLLISION` de `validation/spatial.py`; un segmento con `start == end` está en su
+`start_position`). `estimated_start(x) = start(x)`. Las añadidas por la regla 3 no son semillas ni propagan
+(no se repiten las reglas 2 ni 3). La `instance` solo se lee por `vehicles[].id`,
+`vehicles[].profile.radius/.margin` y `spatial_config.tolerance`.
+
+**Nota.** La regla 3 **marca** acciones reparables sin desplazarlas: su `estimated_start` es su arranque
+planificado. Cómo se reparan (reordenar, esperar o desviar) lo decide P13-T07f3, que ejecuta S2.
