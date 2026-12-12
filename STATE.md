@@ -16,6 +16,8 @@ Fases cerradas: P11 (P11-GATE DONE, `docs/tasks/P11-GATE_verificacion.md`) y P12
 
 Planes de fase P14, P16, P18 y P20 actualizados por P14-T00-DOC (verificada PASS en el ciclo 1, commit `ef2860f`).
 
+P14-T00a (ADR D-05, separación entre brazos): verificada PASS en el ciclo 1 (commit verificado `07349b0`; pendiente de merge). Medición: 25 de 40 instancias incumplen la regla y 15 la cumplen; INV-013 queda en estado target (P14), sin validador aún.
+
 Siguiente fase: **P14 — Campaña científica** (`docs/phases/P14_CAMPANA_CIENTIFICA.md`). Aviso: al empezar
 P14, la regla de separación entre robots sustituirá `cell.yaml` y `expanded.yaml`; las cifras de P13 sobre
 esas instancias corresponden a la versión anterior.
