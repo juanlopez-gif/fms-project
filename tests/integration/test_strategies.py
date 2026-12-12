@@ -100,11 +100,16 @@ def test_two_jobs_s0_feasible(two, snap):
 
 @pytest.mark.parametrize('cfg', [{}, ALL3], ids=['unperturbed', 'all3_seed4'])
 def test_two_jobs_s1_honest_status(two, snap, cfg):
-    """S1 (controller.run, unchanged) reports UNKNOWN on parallel_two_jobs even unperturbed: the status is
-    kept and incomplete metrics are None, never 0."""
+    """S1 stops on parallel_two_jobs even unperturbed: J1 is aboard an AMR whose only destination, the sink
+    dock, is held by a parked AMR (D-04, Enmienda P13-T10). The stop is published DEADLOCK with a dock_wait
+    certificate that the independent checker accepts again here; incomplete metrics are None, never 0."""
+    from fms.validation.order_deadlock import verify_dock_deadlock
     r = _run(two, cfg, 'S1', snap)
     m = r['strategy_metrics']
-    assert r['status'] == m['status'] == 'UNKNOWN'
+    assert r['status'] == m['status'] == 'DEADLOCK'
+    assert r['certificate']['kind'] == 'dock_wait'
+    assert r['certificate']['closed'] == r['certificate']['pending_jobs'] == ['J1']
+    assert verify_dock_deadlock(two[0], r['certificate'], r['checkpoint']) == {'valid': True, 'diagnostics': []}
     assert r['safe_stop_report']['valid'] is not None
     assert None in m['completion_delay']['per_job'].values()
     assert m['completion_delay']['sum'] is None and m['completion_delay']['max'] is None and m['makespan'] is None
