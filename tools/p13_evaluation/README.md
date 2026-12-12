@@ -100,3 +100,19 @@ nominales congelados de P13-T08, guarda el recibo completo de cada ejecución y 
   `design.s1_work_budget`, `design.nominal_source`, `completeness` por instancia × estrategia.
 - La completitud que cuenta para la puerta la juzga el oráculo del Decisor (`check_t08b.py`), que además ata cada
   recibo a su fila (instancia, perfil, semilla, estrategia) y al plan congelado.
+
+## Repetición de S1 y vista combinada (`run_evaluation_c.py`, P13-T08e)
+
+Ejecuta **solo las 60 unidades S1** del diseño congelado (3 instancias × 2 perfiles × semillas 0..8 rep 1 + semilla 0
+rep 2) tras P13-T10d. Importa `run_evaluation.py` y `run_evaluation_b.py` sin modificarlos y reutiliza su WORKER,
+`run_unit`, `frozen_nominal`, `completeness_summary` y `dump_manifest`. Mismos rechazos (`state/`, árbol sucio, `src/`
+ajeno). Aborta si `results/p13_evaluation_b/manifest.json` no tiene el sha256 congelado.
+
+```sh
+~/fms_venv/bin/python tools/p13_evaluation/run_evaluation_c.py --python ~/fms_venv/bin/python --out results/p13_evaluation_c --work artifacts/p13_evaluation_c --nominal-dir $HOME/fms_agent_runs/tasks/P13-T08e/nominal --jobs 6
+```
+
+- Recibos: `~/fms_project/artifacts/p13_evaluation_c/<commit>/receipts` (ignorados por Git); filas reanudables en
+  `WORK/<commit>/rows`.
+- Manifiesto `p13-evaluation-c-v1`: las 60 filas S1, `completeness` (S1) y, sobre la unión S0/S2/S3 de P13-T08b +
+  S1 nueva, `summary`, `completeness_combined` y `h1` (regla congelada de P13-T08).
