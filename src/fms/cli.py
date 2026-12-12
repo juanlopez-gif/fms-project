@@ -182,9 +182,16 @@ def _main(argv=None):
             print(json.dumps(dict(selected_candidate_id=result["selected_candidate_id"], selection_status=result["selection_status"], certificate=result["certificate"], artifacts=str(args.out)), indent=2))
             return 0 if result["selected_candidate_id"] is not None else 4
         elif args.command == "validate-instance":
+            from fms.validation.arm_separation import check_arm_separation, is_pre_rule
             instance = load_instance(args.instance)
+            violations = check_arm_separation(instance)
+            if violations:
+                print(json.dumps({"error": "ARM_SEPARATION", "detail": "; ".join(v["message"] for v in violations),
+                                  "violations": violations, "pre_rule": is_pre_rule(instance)}), file=sys.stderr)
+                return 2
             result = {"valid": True, "instance_id": instance.instance_id, "instance_hash": instance.content_hash(),
-                      "scope": "schema_only; physical feasibility not certified"}
+                      "arm_separation": "PASS",
+                      "scope": "schema; arm_separation (D-05); physical feasibility not certified"}
         elif args.command == "route":
             from fms.routing.pathfinding import route
             instance = load_instance(args.instance)
