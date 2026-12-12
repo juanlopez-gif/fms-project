@@ -6,8 +6,9 @@ Resumen corto del estado del proyecto. La fuente de verdad del avance de tareas 
 ## Fase activa
 
 **P13 — Ejecución simulada y replanificación** (`docs/phases/P13_REPLANIFICACION.md`): todas sus tareas
-están DONE e integradas en `main` (último merge `cca595c`, Merge P13-T08e); la puerta **P13-GATE** está en
-verificación (informe `docs/tasks/P13-GATE_verificacion.md`). La fase activa la determina el controlador:
+están DONE e integradas en `main` (último merge `cca595c`, Merge P13-T08e); la puerta **P13-GATE** está
+verificada PASS en el ciclo 1 (commit verificado `0d6ee09`; informe `docs/tasks/P13-GATE_verificacion.md`; salud
+en `docs/phase_reports/P13_HEALTH.md`). La fase activa la determina el controlador:
 es la primera cuya tarea de cierre (`PXX-GATE`) no está DONE.
 
 Fases cerradas: P11 (P11-GATE DONE, `docs/tasks/P11-GATE_verificacion.md`) y P12 (P12-GATE DONE, merge
@@ -69,6 +70,8 @@ cell 144 y expanded 277 (cota del certificado 42 / 50).
   `p13_evaluation_b` + S1 de `p13_evaluation_c`): completitud 20/20 en las 12 celdas instancia×estrategia
   (cell, expanded, portable_cell × S0–S3). Resultado científico: H1 INCONCLUSIVE (0 de 36 realizaciones
   comparables); no bloquea la puerta.
+  Qué hay detrás del 20/20: en `cell` y `expanded` los 160 resultados completos son DEADLOCK certificado
+  (ningún lote termina, en ninguna estrategia); solo `portable_cell` es FEASIBLE (80/80).
 - P12: línea base serial de demos cell 483 / expanded 1163; con el método de D-02 cell 144 / expanded 277.
 - P11-T12: la candidata `851f0d1` no pasa → `main` parte de `c56bc8b` (D-01).
 
