@@ -1,0 +1,157 @@
+{
+  "adr": "D-05",
+  "rule": "ARM SEPARATION: math.dist(a.position, b.position) >= a.reach + b.reach + spatial_config.tolerance for every pair of instance.arms",
+  "note": "Instances that violated the rule when it was introduced, identified by content_hash. Informative only: they are still rejected.",
+  "entries": [
+    {
+      "path": "instances/benchmarks/route_templates.json",
+      "content_hash": "265496edea0c832b8f61506a45c2bb3fb5ae3a7823b2eaf4ff545bd09320cbad",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/benchmarks/traffic_blocking.json",
+      "content_hash": "5c55619bee86de782efdaa0a7f56b3d2fb062e2fd0b445926c19e680c333cb21",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/demo/cell.yaml",
+      "content_hash": "b66df19c2d7cf5678101c3af36e633f85a9b68322dc9c0f13ff5761489f871d2",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/demo/expanded.yaml",
+      "content_hash": "73c1004d5eae2bb9700b196dedc7bb745948af4133b99867ab642302fd42e329",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/perturbations/blocked_access.json",
+      "content_hash": "64b00839b12e965fb8cfb8987c89bc48c2d5614bcf9ecdf9ddc7be1d58783b84",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/perturbations/narrow_access.json",
+      "content_hash": "5c7548e9b2417afca2fe5ddc99efe0396ca453bf5f067eb3972da879c6eee6b8",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/perturbations/portable_cell.json",
+      "content_hash": "b6271c6ccb9a5eb002a19d97976481e8073641693b20e1a650377500ae1a12e0",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/tiny/layout_design_center.json",
+      "content_hash": "1108f5881c1946d43915b0df0ab8b4214913eecb0c7d528cb80bb345e632adc0",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/tiny/layout_design_left.json",
+      "content_hash": "99439ee322fc4950d5a871cbf7879446c46e779de88067bb4af3e37f1da5daa7",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/tiny/layout_design_right.json",
+      "content_hash": "030e45d0d631030eac39ff1512764818a47b4d153efbe9b9f869708f3a788974",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/tiny/layout_heldout_fractional_center.json",
+      "content_hash": "34edccea5c53e46671045e7d48d901999a0ae04288799653bb7816ad272cc6ad",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/tiny/layout_heldout_fractional_left.json",
+      "content_hash": "e03e33459f3187e75ec743d83f104f13fcfc9579d4e4f32455e125d01c46a1c8",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/tiny/layout_heldout_fractional_right.json",
+      "content_hash": "16317f8d9688e1d3960a23d43ea0bed5cd13671b4f4767d7ea66769c850addc8",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/tiny/layout_heldout_longer_center.json",
+      "content_hash": "a4e67ff3387cba7a11db3ac3a18985fbae8b0f54b024fee75b97dded2597fbea",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/tiny/layout_heldout_longer_left.json",
+      "content_hash": "7dbc2d20aa8a39898501a5e2523d0fbf7f9da2d129538452b01c91e6d97dc21e",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/tiny/layout_heldout_longer_right.json",
+      "content_hash": "95aa3c759cb1256daeba935c4ee7b3ced3c23efac17c3153c84a0613f2ca1cc3",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/tiny/mission_bounded_buffer.json",
+      "content_hash": "b9a3725e0cf7591991bb539b750c29168d0aad5d62b8acc87fb6f2991582a1f8",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/tiny/mission_handoff.json",
+      "content_hash": "f8c4afc9f73c3b20ad022480b1a1d0b683ee857e82f3fae1d0c659c13e1ad0ce",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/tiny/mission_interleaving.json",
+      "content_hash": "ee83ac3d880908abe873d2d2c59276df80942985013db61498186d8311d9ab6c",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/tiny/mission_interleaving_detour.json",
+      "content_hash": "bc1682acc01ce938d6eb028c96fe196b345ec3effe0ccdac29007f1978cd129a",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/tiny/mission_wait.json",
+      "content_hash": "08b89fddf394f2cca96634563ec2d9d8de24cd539cf97dd8b903036586187c0f",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/tiny/p6_joint.json",
+      "content_hash": "ae1537e5e832740015c41385ec8bd123bdabde71bb6f3dd34dd43fef61b41fba",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/tiny/parallel_static_blocker.json",
+      "content_hash": "a0753398f79ba3553f50d95f7af302c65a590533863e93cc36b93ddaf5dd4e7a",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/tiny/parallel_two_jobs.json",
+      "content_hash": "a1274776e92313a7ad09e74f998dfbe4dccf94b3968961835d7119d1933b8005",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    },
+    {
+      "path": "instances/tiny/parallel_two_jobs_heldout.json",
+      "content_hash": "a51927df43b7c6d06676ed3d350b851e6169f00f0ba438e64a3eecfda034ade1",
+      "measured_on": "2026-12-12",
+      "adr": "D-05"
+    }
+  ]
+}
