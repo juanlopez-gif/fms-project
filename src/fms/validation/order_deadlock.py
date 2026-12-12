@@ -1,10 +1,13 @@
-"""Independent checkers of stop certificates (D-04, amendments P13-T09 and P13-T09b).
+"""Independent checkers of stop certificates (D-04, amendments P13-T09, P13-T09b and P13-T10).
 
 ``verify_order_deadlock`` checks an ``order_wait`` certificate: a stop of the
 right-shift policies (S0, S2, S3) where no pending action can start, nothing is
 in progress and no future event remains. ``verify_custody_deadlock`` repeats the
 custody certificate of S1 (``classify_dispatch_wait``) on the state replayed by
-``History``.
+``History``. ``verify_dock_deadlock`` checks a ``dock_wait`` certificate of S1: every
+pending piece waits, under the S1 rules, for a piece on board or for a dock held by
+a stopped AMR, in a closed set recomputed here (it imports neither the simulator
+nor ``fms.simulation.diagnostics``).
 
 Independence: the checkpoint is authenticated and replayed only with
 ``fms.validation`` (``verify_hold``, ``replay_prefix``/``History``); the start
@@ -321,4 +324,157 @@ def _verify_custody_deadlock(instance, certificate, checkpoint):
     closed = certificate.get('closed_jobs')
     if not isinstance(closed, list) or sorted(proof['closed_jobs']) != sorted(map(str, closed)) or len(closed) != len(set(closed)):
         out.append(_d('CUSTODY_CLOSED_SET_MISMATCH', proof['closed_jobs']))
+    return dict(valid=not out, diagnostics=out)
+
+
+DOCK_WAIT_FIELDS = ('kind', 'schema_version', 'strategy', 'tick', 'completed', 'active', 'pending_jobs', 'closed',
+                    'alternatives', 'scope')
+
+
+def verify_dock_deadlock(instance, certificate, checkpoint):
+    """Independent checker of a ``dock_wait`` certificate of S1 (D-04, amendment P13-T10).
+
+    (1) Authenticates and replays the checkpoint with ``verify_hold``/``replay_prefix`` (History); (2)
+    requires tick = checkpoint, nothing in progress and no future event before the horizon; (3) recomputes
+    from the replayed state, ``checkpoint['positions']`` and the instance geometry the S1 choices of every
+    unfinished, uncancelled piece and of every AMR, and the node that blocks each one; (4) computes the
+    largest closed set and accepts only if it holds every pending piece and equals the declared one.
+    Never imports nor builds the simulator. Returns ``{'valid', 'diagnostics'}`` and never raises.
+    """
+    try:
+        return _verify_dock_deadlock(instance, certificate, checkpoint)
+    except Exception as exc:
+        return dict(valid=False, diagnostics=[_d('CERTIFICATE_MALFORMED', repr(exc))])
+
+
+def _dock_wait_alternatives(instance, h, positions, pending):
+    """{node: [{choice, blocked_by}]} of the S1 rules on the History state ``h`` (D-04 P13-T10, step 3)."""
+    from math import dist
+    st = h.state
+    radius = {v.id: v.profile.radius + v.profile.margin for v in instance.vehicles}
+    tol = max(1e-8, instance.spatial_config.tolerance)
+    docks = {d.id: list(d.position) for d in instance.docks}
+
+    def held(vid, dock):
+        """The stopped AMR whose pose holds the endpoint of ``dock`` against ``vid`` (its own pose never counts)."""
+        if st.vehicles[vid]['location'] == {'kind': 'dock', 'id': dock}:
+            return []
+        for w in sorted(positions):
+            if w != vid and dist(positions[w], docks[dock]) <= radius[vid] + radius[w] + tol:
+                return ['vehicle:' + w]
+        return []
+
+    def compatible(jid, vid):
+        return h.jobs[jid].load_class in h.vehicles[vid].compatible_load_classes
+
+    def pickup(p):
+        return instance.layout.source_dock_id if p['stage'] == 'C_source' else h.machines[p['machine']].dock
+
+    out = {}
+    for jid in pending:
+        p = st.pieces[jid]
+        stage = p['stage']
+        rows = []
+        if stage in ('C_source', 'C'):
+            for vid in sorted(st.vehicles):
+                if compatible(jid, vid):
+                    cargo = st.vehicles[vid]['cargo']
+                    rows.append(('vehicle:' + vid, ['piece:' + cargo] if cargo else held(vid, pickup(p))))
+        elif stage == 'MOVE':
+            vid = p['location']['id']
+            ops = h.jobs[jid].operations
+            targets = {instance.layout.sink_dock_id} if p['index'] == len(ops) else \
+                {h.machines[a.machine_id].dock for a in ops[p['index']].alternatives}
+            rows = [('dock:' + dock, held(vid, dock)) for dock in sorted(targets)]
+        elif stage == 'L':
+            owner = st.machines[p['machine']]
+            rows = [('machine:' + p['machine'], ['piece:' + owner] if owner else [])]
+        elif stage in ('D', 'U'):
+            if stage == 'U':
+                buffers = {h.machines[p['machine']].out_buffer}
+            else:
+                here = st.vehicles[p['location']['id']]['location']
+                buffers = {h.machines[a.machine_id].in_buffer for a in h.jobs[jid].operations[p['index']].alternatives
+                           if here == {'kind': 'dock', 'id': h.machines[a.machine_id].dock}}
+            for bid in sorted(buffers):
+                owners = st.buffers[bid]['reservations']
+                full = len(owners) == h.buffers[bid].capacity
+                rows.append(('buffer:' + bid, sorted('piece:' + o for o in owners) if full else []))
+        else:
+            rows = [('stage:' + stage, [])]  # unmodelled stage: a free choice
+        out['piece:' + jid] = [dict(choice=c, blocked_by=b) for c, b in rows]
+    for vid in sorted(st.vehicles):
+        cargo = st.vehicles[vid]['cargo']
+        if cargo:
+            rows = [('piece:' + cargo, ['piece:' + cargo])]
+        else:  # an empty AMR moves in S1 only to pick up; without pickups it never moves
+            rows = [('pickup:' + jid, held(vid, pickup(st.pieces[jid]))) for jid in pending
+                    if st.pieces[jid]['stage'] in ('C_source', 'C') and compatible(jid, vid)]
+        out['vehicle:' + vid] = [dict(choice=c, blocked_by=b) for c, b in rows]
+    return out
+
+
+def _largest_closed_set(alternatives):
+    """Largest set of nodes whose every choice is blocked only by nodes of the set (a piece needs a choice)."""
+    closed = set(alternatives)
+    while True:
+        kept = {n for n in closed if (alternatives[n] or n.startswith('vehicle:'))
+                and all(r['blocked_by'] and set(r['blocked_by']) <= closed for r in alternatives[n])}
+        if kept == closed:
+            return closed
+        closed = kept
+
+
+def _verify_dock_deadlock(instance, certificate, checkpoint):
+    from fms.simulation.perturbations import (effective_cancellations, realize_job_cancellations, realize_new_jobs,
+                                              realize_path_blocks)
+    from fms.validation.perturbations import cancelled_jobs
+    c = certificate
+    if (not isinstance(c, dict) or c.get('kind') != 'dock_wait' or c.get('schema_version') != 1
+            or c.get('strategy') != 'S1' or any(k not in c for k in DOCK_WAIT_FIELDS)
+            or not all(isinstance(c[k], list) for k in ('completed', 'active', 'pending_jobs', 'closed'))
+            or not isinstance(c['alternatives'], dict)):
+        return dict(valid=False, diagnostics=[_d('CERTIFICATE_MALFORMED', 'not a dock_wait v1 certificate of S1')])
+    if not isinstance(checkpoint, dict) or type(c['tick']) is not int or c['tick'] != checkpoint.get('timestamp'):
+        return dict(valid=False, diagnostics=[_d('CHECKPOINT_INVALID', 'certificate tick differs from the checkpoint')])
+    h, world, out = _replay(instance, checkpoint)
+    if out:
+        return dict(valid=False, diagnostics=out)
+    st = h.state
+    t, horizon = st.timestamp, instance.horizon
+    # (2) closed stop: nothing in progress and no future event before the horizon.
+    if st.active or c['active']:
+        out.append(_d('DOCK_WAIT_ACTIVE', sorted(st.active) or c['active']))
+    if sorted(map(str, c['completed'])) != sorted(st.completed):
+        out.append(_d('CERTIFICATE_MALFORMED', 'completed differs from the replayed state'))
+    config = checkpoint['config']
+    events = checkpoint['trace']['events']
+    future = [w['end'] for w in h.windows if t < w['end']]
+    future += [w.end for m in world.machines for w in m.calendar if t < w.end]
+    future += [p['ready'] for p in st.pieces.values() if p['ready'] > t]
+    future += [v['ready'] for v in st.vehicles.values() if v['ready'] > t]
+    future += [n['at'] for n in realize_new_jobs(config) if n['at'] > t]
+    future += list(effective_cancellations([x for x in realize_job_cancellations(config) if x['at'] > t], events).values())
+    future += [b['end'] for b in realize_path_blocks(config) if b['end'] > t]
+    future += [o['received_at'] for o in checkpoint['pending_observations']]
+    future = [x for x in future if x <= horizon]
+    if future:
+        out.append(_d('DOCK_WAIT_FUTURE_EVENT', min(future)))
+    # (3) the S1 choices of every pending piece and every AMR, recomputed here.
+    cancelled = cancelled_jobs(config, events, t)
+    pending = sorted(j for j, p in st.pieces.items() if p['stage'] != 'DONE' and j not in cancelled)
+    if not pending or sorted(map(str, c['pending_jobs'])) != pending or len(set(c['pending_jobs'])) != len(c['pending_jobs']):
+        out.append(_d('DOCK_WAIT_CLOSED_SET_MISMATCH', 'pending_jobs differ from the unfinished uncancelled pieces'))
+    positions = {v.id: list(checkpoint['positions'][v.id]) for v in instance.vehicles}
+    alternatives = _dock_wait_alternatives(instance, h, positions, pending)
+    # (4) the largest closed set must hold every pending piece and equal the declared one.
+    closed = _largest_closed_set(alternatives)
+    pieces = sorted(n[len('piece:'):] for n in closed if n.startswith('piece:'))
+    open_ = sorted(set(pending) - set(pieces))
+    if open_:
+        out.append(_d('DOCK_WAIT_OPEN', [(j, alternatives['piece:' + j]) for j in open_][:4]))
+    if sorted(map(str, c['closed'])) != pieces or len(set(c['closed'])) != len(c['closed']):
+        out.append(_d('DOCK_WAIT_CLOSED_SET_MISMATCH', 'declared closed set differs: recomputed ' + repr(pieces)))
+    if c['alternatives'] != alternatives:
+        out.append(_d('DOCK_WAIT_CLOSED_SET_MISMATCH', 'declared alternatives differ from the recomputed ones'))
     return dict(valid=not out, diagnostics=out)

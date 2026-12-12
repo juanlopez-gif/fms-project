@@ -141,12 +141,15 @@ def test_s1_wall_clock_decides_nothing(portable, snap):
 
 
 def test_s1_exhausted_work_budget_is_timeout_and_repeatable(cell, snap):
-    """Two runs in one process (no graph cache across runs) stop at the same point, never over the limit."""
+    """Two runs in one process (no graph cache across runs) stop at the same point, never over the limit.
+
+    P13-T10b: with the GOAL_HELD shortcut this run stops certified in about 2 001 units, so a budget well
+    below that (1 000) keeps testing an exhausted budget."""
     instance, plan = cell
     runs = [_json(run_strategy(instance, deepcopy(plan), deepcopy(DELAY_LOW), 'S1', max_seconds=0.0,
-                               work_budget=60_000, code_snapshot=snap)) for _ in range(2)]
-    assert all(r['status'] == 'TIMEOUT' for r in runs)
-    assert _budget(runs[0], 60_000) == _budget(runs[1], 60_000)
+                               work_budget=1_000, code_snapshot=snap)) for _ in range(2)]
+    assert all(r['status'] == 'TIMEOUT' and 'certificate' not in r for r in runs)
+    assert _budget(runs[0], 1_000) == _budget(runs[1], 1_000)
     assert runs[0]['actual_trace'] == runs[1]['actual_trace']
     assert verify_hold(instance, runs[0]['checkpoint'])['valid'] is True
 
