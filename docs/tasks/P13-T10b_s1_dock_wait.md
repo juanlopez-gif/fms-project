@@ -149,3 +149,93 @@ S1 `delay_low`/0 `run_digest` `96a4717f56d0e191891026bc2165e581cb6681a7e0d1844a3
   aplica sin `work_budget`, como dice la especificación («o el plazo de reloj, solo sin `work_budget`»); el
   atajo `GOAL_HELD` solo con `work_budget`.
 - Un `DEADLOCK` de S1 es de la política S1 (alcance publicado en `scope`), nunca `INFEASIBLE` de la instancia.
+
+## P13-T10c (continuación en P13-T10d)
+
+### Defecto de contrato y corrección
+
+P13-T10b se abortó por un defecto de contrato comprobado por el Decisor: `tests/integration/test_strategies.py`
+fijaba en `test_two_jobs_s1_honest_status` (línea 107) el estado `UNKNOWN` de S1 en `parallel_two_jobs`,
+pero ese fichero no estaba permitido, así que la suite completa (AC10) y el alcance (AC2) no podían cumplirse a
+la vez. P13-T10c se reemitió como P13-T10d con la precondición corregida y el fichero de test en el alcance.
+Esta tarea parte de a958cf1 sin cambiar su implementación y solo cambia esa función de test.
+
+### Cambio de `test_two_jobs_s1_honest_status`
+
+Antes:
+
+```python
+    r = _run(two, cfg, 'S1', snap)
+    m = r['strategy_metrics']
+    assert r['status'] == m['status'] == 'UNKNOWN'
+```
+
+Después (el resto de las aserciones, la parametrización `unperturbed` / `all3_seed4` y `_same_as_direct` siguen
+iguales; docstring actualizado):
+
+```python
+    from fms.validation.order_deadlock import verify_dock_deadlock
+    r = _run(two, cfg, 'S1', snap)
+    m = r['strategy_metrics']
+    assert r['status'] == m['status'] == 'DEADLOCK'
+    assert r['certificate']['kind'] == 'dock_wait'
+    assert r['certificate']['closed'] == r['certificate']['pending_jobs'] == ['J1']
+    assert verify_dock_deadlock(two[0], r['certificate'], r['checkpoint']) == {'valid': True, 'diagnostics': []}
+```
+
+### Certificado `dock_wait` de `parallel_two_jobs`
+
+| caso | estado | tick | closed = pending_jobs | retraso J0 / J1 | verify_dock_deadlock |
+|---|---|---|---|---|---|
+| sin perturbar | DEADLOCK | 66 | ['J1'] | 28 / None | valid, sin diagnósticos |
+| ALL3 semilla 4 | DEADLOCK | 85 | ['J1'] | 47 / None | valid, sin diagnósticos |
+
+`alternatives` (igual en los dos casos):
+`{"piece:J1": [{"choice": "dock:sink_dock", "blocked_by": ["vehicle:AMR0"]}], "vehicle:AMR0": [],
+"vehicle:AMR1": [{"choice": "piece:J1", "blocked_by": ["piece:J1"]}]}`. J1 va a bordo de AMR1 y solo puede ir a
+`sink_dock`, que retiene AMR0 parado y vacío (J0 terminada, sin recogidas pendientes); en S1 AMR0 no se mueve.
+Los retrasos de J0 (28 y 47) son los de main: la parada es la misma, solo cambia su clasificación.
+
+### Clasificación de la parada y `work_budget`
+
+La clasificación de la parada (TIMEOUT / custodia / `dock_wait` / UNKNOWN) no depende de `work_budget`; solo el
+atajo `GOAL_HELD` actúa con él. `_same_as_direct` compara `run_strategy` (con presupuesto) con `controller.run`
+directo (sin él) y coinciden en estado, diagnósticos y traza.
+
+### check_t10c.py
+
+```
+selftest: referencia aceptada, base rechazada, 11 mutantes PASS
+static: PASS
+dynamic: PASS
+ORACLE PASS
+```
+
+### check_t10b.py (vuelto a ejecutar sobre esta rama)
+
+```
+[selftest]
+  barrido contra oráculo perezoso: 2 mutantes aceptados (detectado)
+[P] portable_cell S1 run_digest
+  delay_low/0 status=FEASIBLE run_digest=96a4717f56d0e191891026bc2165e581cb6681a7e0d1844a308f66f26ccc2d94
+  delay_high/0 status=FEASIBLE run_digest=10e6827a60de3e2afcaf2a332135c24ba86c611708c262322af54dd05d31d439
+[R] completeness sobre recibos guardados de P13-T08b
+  cell__delay_low__0__S0__1.json: True DEADLOCK: verify_order_deadlock accepts the saved certificate
+  cell__delay_low__0__S3__1.json: True DEADLOCK: verify_order_deadlock accepts the saved certificate
+  portable_cell__delay_low__0__S1__1.json: True FEASIBLE: verify_execution accepts the saved bundle
+  cell__delay_low__0__S1__1.json: False status TIMEOUT is not complete
+[A] S1 cell delay_low/0
+  work_budget=200000: status=DEADLOCK budget={'limit': 200000, 'max_events': 100000, 'type': 'deterministic', 'unit': 'work_units', 'used': 2001}
+  presupuesto por defecto: status=DEADLOCK budget={'limit': 20000000, 'max_events': 100000, 'type': 'deterministic', 'unit': 'work_units', 'used': 2001} run_digest=df5e1a75d778b87f9d4de8a7ef0964345a5c6e206f3bc7e202a0d11b57fd5966 cert={'kind': 'dock_wait', 'strategy': 'S1', 'tick': 175, 'closed': ['J1', 'J2', 'J3', 'J4', 'J5']}
+  presupuesto por defecto: status=DEADLOCK budget={'limit': 20000000, 'max_events': 100000, 'type': 'deterministic', 'unit': 'work_units', 'used': 2001} run_digest=df5e1a75d778b87f9d4de8a7ef0964345a5c6e206f3bc7e202a0d11b57fd5966 cert={'kind': 'dock_wait', 'strategy': 'S1', 'tick': 175, 'closed': ['J1', 'J2', 'J3', 'J4', 'J5']}
+  verify_dock_deadlock con Engine/experiments/diagnostics inutilizados: {'valid': True, 'diagnostics': '[]'}
+[E] S1 expanded delay_low/0
+  status=DEADLOCK budget={'limit': 20000000, 'max_events': 100000, 'type': 'deterministic', 'unit': 'work_units', 'used': 13031} run_digest=aaeb88490e43f461c5ac7aa11b3a01855b494545d341ddc92af82a8f48f7cbf8
+  verify_dock_deadlock con Engine/experiments/diagnostics inutilizados: {'valid': True, 'diagnostics': '[]'}
+ORACLE PASS (0 fallos)
+```
+
+### Suite completa
+
+`~/fms_prompts/fms/tools/run_suite.sh` desde la raíz de un worktree limpio de la rama (sin `state/`):
+`1818 passed in 1172.54s (0:19:32)`, exit 0.
