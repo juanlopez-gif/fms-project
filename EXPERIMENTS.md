@@ -209,3 +209,38 @@ una ejecución ejecutable en `cell` y `expanded`; S0, S2 y S3 terminan en `DEADL
 
 Coste real de la campaña: 240 ejecuciones, 6 procesos, ≈ 7 h 10 min de pared frente a ≈ 5 h declaradas
 (P13-T08b-NF1, ver el informe).
+
+## P13-T08e — Repetición de S1 tras P13-T10d (H1)
+
+Driver `tools/p13_evaluation/run_evaluation_c.py`; manifiesto `results/p13_evaluation_c/manifest.json` (commit
+medido `709f6ccf39c8974c3f4e5af22059dcb47950e607`, sha256 `03e4a7cdb90df6f2544256ac513ba76e585c63e0ce33ec81c5b1bd4d7eafdbba`); README `results/p13_evaluation_c/README.md`; informe
+`docs/tasks/P13-T08e_evaluacion.md`. Solo S1, misma batería, semillas, planes congelados y realizaciones (60
+ejecuciones). S0/S2/S3 se toman tal cual de P13-T08b (el oráculo comprueba que el código actual reproduce su
+`run_digest`). Cifras de los manifiestos `results/p13_evaluation_b/manifest.json` y
+`results/p13_evaluation_c/manifest.json`.
+
+#### S1 antes (P13-T08b) y después (P13-T08e)
+
+| Instancia | S1 P13-T08b (antes) | S1 P13-T08e (después) | Completos antes → después |
+|---|---|---|---|
+| cell | TIMEOUT 20 | DEADLOCK 20 (`dock_wait`) | 0/20 → 20/20 |
+| expanded | sin estado 20 (corte del driver) | DEADLOCK 20 (`dock_wait`) | 0/20 → 20/20 |
+| portable_cell | FEASIBLE 20 | FEASIBLE 20 | 20/20 → 20/20 |
+
+#### Completitud combinada (completeness_combined, 20 ejecuciones por celda)
+
+| Instancia | S0 | S1 | S2 | S3 |
+|---|---|---|---|---|
+| cell | 20/20 | 20/20 | 20/20 | 20/20 |
+| expanded | 20/20 | 20/20 | 20/20 | 20/20 |
+| portable_cell | 20/20 | 20/20 | 20/20 | 20/20 |
+
+#### H1
+
+| | verdict | realizaciones | paired (comparables) | s3_better | s1_better | ties |
+|---|---|---|---|---|---|---|
+| P13-T08b | INCONCLUSIVE | 36 | 0 | 0 | 0 | 0 |
+| P13-T08e | INCONCLUSIVE | 36 | 0 | 0 | 0 | 0 |
+
+**H1: INCONCLUSIVE.** Un DEADLOCK no es ejecutable, así que en `cell` y `expanded` no hay makespan de S1 ni de S3:
+0 de 36 realizaciones comparables (regla congelada: < 18 → INCONCLUSIVE). No se reinterpreta la regla.
