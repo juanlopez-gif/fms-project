@@ -46,9 +46,20 @@ measured: 40 loadable, 15 compliant, 25 non-compliant
 ORACLE PASS
 ```
 
+Repetido en P14-T00c con su copia del oráculo (y autotests: `good` exit 0; `epsilon`, `skip_dock`,
+`no_pre_rule`, `path_registry` exit 1):
+
+```
+$ ~/fms_venv/bin/python -I ~/fms_agent_runs/tasks/P14-T00c/check_t00c.py "$PWD"
+measured: 40 loadable, 15 compliant, 25 non-compliant
+ORACLE PASS
+```
+
 ## Suite completa
 
-`~/fms_prompts/fms/tools/run_suite.sh` desde la raíz del árbol: no terminada al cerrar el ciclo (en ejecución; sin fallos hasta ~27%).
+`~/fms_prompts/fms/tools/run_suite.sh` desde la raíz del árbol (commit ecd958f, tarea P14-T00c), 1171,51 s:
+
+SUITE COMPLETA (run_suite.sh): 1830 passed, 0 failed, exit 0
 
 Tests nuevos solos (`run_suite.sh tests/unit/test_arm_separation.py
 tests/integration/test_validate_instance_arm_separation.py`): 12 passed.
@@ -65,3 +76,11 @@ tests/integration/test_validate_instance_arm_separation.py`): 12 passed.
   `instances/demo/expanded.yaml` (anteriores a la regla) ahora obtendrían exit 2 con ARM_SEPARATION. No se
   modifican (fuera de alcance): documentan mediciones ya cerradas.
 - `load_instance`, el esquema, las instancias y sus `content_hash`/`plan_hash` no cambian.
+
+## Continuación como P14-T00c
+
+La tarea se continuó como P14-T00c (adopt_from P14-T00b, commit ecd958f) por defecto de contrato de P14-T00b
+(presupuesto de dependencias `max_new_dependencies=0` y una precondición que exigía que no existiera
+`arm_separation.py`), sin cambio de regla ni de criterios. Las 2 líneas añadidas a `pyproject.toml`
+(`[tool.setuptools.package-data]` y `fms = ["validation/*.json"]`) son package-data, no dependencias.
+En P14-T00c solo cambia este informe; el código adoptado no se modifica.
