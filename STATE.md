@@ -14,6 +14,8 @@ es la primera cuya tarea de cierre (`PXX-GATE`) no está DONE.
 Fases cerradas: P11 (P11-GATE DONE, `docs/tasks/P11-GATE_verificacion.md`) y P12 (P12-GATE DONE, merge
 `811131a`, `docs/tasks/P12-GATE_verificacion.md`).
 
+Planes de fase P14, P16, P18 y P20 actualizados por P14-T00-DOC (verificada PASS en el ciclo 1, commit `ef2860f`).
+
 Siguiente fase: **P14 — Campaña científica** (`docs/phases/P14_CAMPANA_CIENTIFICA.md`). Aviso: al empezar
 P14, la regla de separación entre robots sustituirá `cell.yaml` y `expanded.yaml`; las cifras de P13 sobre
 esas instancias corresponden a la versión anterior.

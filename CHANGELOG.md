@@ -3,6 +3,10 @@
 Solo lo integrado en `main` (un merge `--no-ff` por tarea, hecho por el controlador). El trabajo no
 integrado no aparece aquí. Detalle de cada tarea: `docs/BACKLOG.md` y `git log --first-parent main`.
 
+## P14 — Campaña científica
+
+- **P14-T00-DOC** — (verificada PASS en el ciclo 1, commit verificado `ef2860f` sobre `main` `871a3e3`; pendiente de merge): DOCUMENTATION, HIGH. Actualiza los planes `docs/phases/P14_CAMPANA_CIENTIFICA.md`, `P16_EDITOR_COMPARACION.md`, `P18_CONVEYORS.md` y `P20_FECHAS_Y_PRIORIDADES.md` como copia byte a byte del paquete instalado (`~/fms_prompts/fms/docs/phases/`). 4 ficheros (+118/−18), sin cambios de código ni de otros planes; los cinco `mechanical_checks` PASS (los cuatro `cmp` fallaban en la base) y suite completa exit 0. Sin hallazgos nuevos. Resultado científico: NOT_APPLICABLE.
+
 ## P13 — Ejecución simulada y replanificación
 
 - **P13-GATE** — (verificada PASS en el ciclo 1, commit verificado `0d6ee09` sobre `main` `cca595c`; pendiente de merge): OPERATIONS, CRITICAL. Puerta de P13 desde un clon limpio del remoto con venv nuevo desde el lock: `check_p13_gate.py` exit 0 (suite completa 1818 passed, 0 skips; tests de la puerta 248 passed; oráculos `check_t08b.py`, `check_t08e.py` y `--repro` ORACLE PASS; completitud combinada 20/20 en las 12 celdas instancia×estrategia, UNKNOWN/TIMEOUT no cuentan), CI PASS (run 48993485212), REPO PASS, copias NAS VERIFIED. Oráculo independiente del Verificador `INDEP PASS`. Aclaración (P13-GATE-V-NF1): en `cell` y `expanded` los 160 resultados completos son DEADLOCK certificado; solo `portable_cell` es FEASIBLE (80/80). 2 ficheros (`STATE.md`, `docs/tasks/P13-GATE_verificacion.md`), sin cambios de código. Hallazgos: P13-GATE-NF1, V-NF1, V-NF2 (LOW). Informe de salud: `docs/phase_reports/P13_HEALTH.md`. Resultado científico: NOT_APPLICABLE.

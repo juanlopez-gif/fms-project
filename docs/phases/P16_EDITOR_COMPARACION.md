@@ -45,9 +45,17 @@ presupuesto; idioma de la interfaz (por defecto inglés, textos centralizados).
 
 **P16-T02 — Mover un equipo** (FEATURE / HIGH). Función pura y comando que aplican «mover la máquina M a
 (x, y)» a una instancia con la semántica de ADR 0011 (buffers y muelle se trasladan; aritmética exacta) y
-devuelven la instancia nueva o las razones del rechazo (alcance, acceso, solape, fuera de zona). AC: mismo
+devuelven la instancia nueva o las razones del rechazo (alcance, acceso, solape, fuera de zona,
+separación entre robots de T02b). AC: mismo
 resultado que el generador de candidatos de `layout/` para el mismo movimiento; instancias con tablas de
 viaje se rechazan; la instancia original no se modifica.
+
+**P16-T02b — Separación entre robots en el editor** (FEATURE / HIGH; antes de T03). La regla ARM SEPARATION
+(P14-T00: distancia entre bases ≥ suma de alcances más tolerancia; los robots no pueden tocarse nunca) es
+motivo de rechazo en T02 (mover un equipo), en el editor, en «instalar una cinta» (P18-T08) y en el filtro
+de admisibilidad del diseño automático (P19). AC: un movimiento que acerca dos brazos por debajo del límite
+se rechaza con mensaje; el editor muestra el motivo; se usa la comprobación del validador, no una segunda
+definición.
 
 **P16-T03 — `fms compare`** (FEATURE / HIGH). Dos instancias (o una y un movimiento), un presupuesto y un
 único preset de evaluación para ambas (mismas semillas, límites y núcleos). Produce `comparison.json`: por

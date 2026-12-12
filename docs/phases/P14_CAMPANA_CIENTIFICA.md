@@ -28,6 +28,28 @@
 
 ## Tareas
 
+**P14-T00 — Separación entre robots** (ADR + FEATURE / CRITICAL; antes de congelar la batería; el Decisor la
+divide: regla y validador primero, instancias y líneas base después). Origen: instrucción del usuario del
+11-dic-2026: los robots no pueden tocarse nunca.
+- Regla: para cada pareja de brazos, la distancia entre sus bases es **mayor o igual que la suma de sus dos
+  alcances más la tolerancia espacial**. Las zonas de trabajo circulares son disjuntas. Invariante ARM
+  SEPARATION en `INVARIANTS.md`.
+- Se aplica en `fms validate-instance` y en el validador independiente (sin reutilizar código de quien genera
+  layouts). Test de mutación: acercar un brazo por debajo del límite se rechaza con mensaje.
+- Estado medido el 11-dic-2026: las instancias de `instances/tiny/` y `demo/alvik_bottleneck.yaml` cumplen;
+  **`demo/cell.yaml` (2 parejas) y `demo/expanded.yaml` (4 parejas) no cumplen** (distancia 4,0 y alcances
+  4,0 + 4,0). El Decisor vuelve a medir todo `instances/` antes de decidir.
+- Las demos que no cumplen se sustituyen por versiones que sí (mover brazos o reducir alcances, manteniendo
+  que cada brazo alcance sus máquinas, buffers y muelles; mismo lote de trabajos). El ADR decide cómo se
+  conservan las antiguas (p. ej. como instancias de regresión marcadas como anteriores a la regla): no se
+  borran ni se sobrescriben en silencio.
+- Las líneas base cambian: se vuelven a medir con el método canónico (D-02) y se registran con fecha y
+  motivo. Los resultados anteriores (makespan 144 / 277 y los de P13) quedan como historia y **no se comparan
+  ni se mezclan** con los nuevos en ninguna tabla. Los umbrales de pruebas que dependan de los valores
+  antiguos se actualizan de forma explícita, uno a uno, con su justificación; nunca se relajan sin medir.
+- La batería de esta fase se congela **después** de esta tarea y solo contiene instancias que cumplen
+  la regla.
+
 **P14-T01 — Runner.** `fms experiment run config.yaml` → `manifest.json`, `raw_runs.csv`, `summary.csv`, `tables/`, `figures/`, `logs/`.
 
 **P14-T02 — Reproducción.** `fms experiment reproduce results/<run_id>/` regenera tablas y figuras sin volver a resolver.

@@ -3,6 +3,7 @@
 > Plan de fase. Empieza cuando `P19-GATE` está DONE. Mandan las reglas de `AGENTS.md` (§13) y el protocolo
 > del núcleo. Al cerrar `P20-GATE` el controlador **se detiene** (`stop_after_phase: P20`). P21 o un cambio
 > de objetivo requieren una nueva instrucción del usuario. Origen: instrucción del usuario del 4-dic-2026.
+> P20-T10 (pedido nuevo durante la ejecución): instrucción del usuario del 11-dic-2026.
 >
 > **Decisiones técnicas delegadas en el Decisor.** Riesgo CRITICAL para el esquema, la definición del
 > objetivo, el validador, los oráculos y las cotas.
@@ -54,6 +55,28 @@ objetivo nuevo.
 cumplimiento de pedidos urgentes; batería con fechas generadas por una regla declarada y sembrada.
 `docs/demos/P20_DEMO.md`.
 
+**P20-T10 — Pedido nuevo durante la ejecución** (ADR + FEATURE / CRITICAL; el Decisor la divide: decisión,
+oráculo y validador antes que la implementación). Hoy `NEW_JOB` solo lo atiende el despachador voraz (S1);
+D-04 lo rechaza sobre un plan dado (S0, S2) y S3 no lo recibe como disparo. Objetivo: que un pedido que
+llega en un tick intermedio (p. ej. uno urgente en el tick 100) entre en el plan optimizado.
+- Enmienda de D-04: S3 acepta `NEW_JOB` como disparo. El trabajo llega con su fecha y su prioridad (T01),
+  se añade al modelo residual y se reoptimiza con el objetivo declarado. Pasado congelado; lo que está en
+  curso se preserva y no se interrumpe (pieza en máquina o a bordo incluida). S0 y S2 siguen rechazándolo de
+  forma explícita, salvo que la enmienda decida y justifique otra cosa.
+- AC1 (oráculo): instancias diminutas con enumeración exhaustiva del problema residual tras la llegada; S3
+  alcanza su óptimo para el objetivo declarado. Incluye un caso donde atender al urgente empeora la última
+  entrega.
+- AC2 (causalidad): hasta el tick de llegada más la latencia de observación, la ejecución es idéntica a la
+  de la misma semilla sin el pedido. Ninguna decisión usa el pedido antes de observarlo.
+- AC3 (validación): la ejecución pasa el comprobador independiente de P13 y las métricas de entrega las
+  calcula el validador de T02, también para el trabajo nuevo.
+- AC4 (compatibilidad): sin `NEW_JOB`, mismos planes, trazas y hashes que antes de la tarea.
+- AC5: `INFEASIBLE` / `UNKNOWN` explícitos; en ese caso se conserva el plan anterior y el pedido queda
+  registrado como no atendido.
+- AC6 (comparación y demo): S3 frente a S1 con prioridad (T07) sobre las mismas realizaciones y las mismas
+  llegadas, generadas por una regla declarada y sembrada antes de ver los planes. Sección propia en
+  `docs/demos/P20_DEMO.md`.
+
 ---
 
 ## GATE P20 (tarea `P20-GATE`)
@@ -62,10 +85,15 @@ cumplimiento de pedidos urgentes; batería con fechas generadas por una regla de
 - El método canónico alcanza los óptimos del oráculo para el objetivo declarado.
 - Toda tabla nombra el objetivo y distingue `OPTIMAL` / `FEASIBLE` / `UNKNOWN` respecto a él.
 - Ningún veredicto `PROVEN_*` sobre una magnitud sin cota certificada.
+- Con `NEW_JOB` durante la ejecución (T10): ejecución idéntica a la de referencia hasta la observación del
+  pedido, replay válido con el comprobador independiente y métricas calculadas por el validador de entregas.
 
 ## HIPÓTESIS (no es parte de la GATE)
 - **H20-1:** optimizar el objetivo con fechas reduce los pedidos urgentes tarde frente a optimizar solo la
   última entrega, con un aumento acotado de esta.
+- **H20-2:** ante un pedido urgente que llega durante la ejecución, S3 lo entrega con menos retraso que S1 con
+  prioridad en la mayoría de las realizaciones. Se publica el resultado que salga; prohibido modificar S3
+  con el objetivo de que se cumpla.
 
 **Prohibido:** dos definiciones de retraso en el mismo informe; fechas generadas después de ver los planes;
 mezclar en una tabla resultados de objetivos distintos sin declararlo.
