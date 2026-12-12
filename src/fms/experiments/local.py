@@ -41,6 +41,21 @@ def coordinated_arm_seed(instance,root,max_seconds):
         purpose='optimized production arm choices/priorities; no spatial bound'))
 
 
+def goal_held(instance, vehicle_id, goal, segments, tick):
+    """D-04 GOAL_HELD (amendment P13-T10): True if ``goal`` (the destination endpoint position) is within
+    ``r_v + r_w + tolerance`` of a stationary reservation of another AMR ``w`` that starts at or before
+    ``tick`` and lasts to the horizon. Any arrival at T in [tick, horizon] ends with a hold at ``goal`` that
+    meets that reservation on a closed common interval, so ``route`` can never return FOUND: the answer
+    "not found" is a proof, not a heuristic. The vehicle's own reservations never count."""
+    radii={v.id:v.profile.radius+v.profile.margin for v in instance.vehicles}
+    tolerance=max(1e-8,instance.spatial_config.tolerance)
+    for s in segments:
+        w=s['vehicle_id']
+        if w==vehicle_id or s['start']>tick or s['end']<instance.horizon or s['start_position']!=s['end_position']:continue
+        if dist(goal,s['start_position'])<=radii[vehicle_id]+radii[w]+tolerance:return True
+    return False
+
+
 # Units reserved below the limit of a deterministic budget: a route or graph search may count a few
 # units past its deadline before it stops, and published usage must never exceed the limit.
 WORK_RESERVE = 8
@@ -127,9 +142,16 @@ def _dispatch(instance, *, code_snapshot, root, max_seconds, max_events, admissi
         if key not in routes:
             v=e.vs[vid]
             if clock()>=deadline:return None
-            if vid not in graphs:graphs[vid]=build_graph(instance,v,deadline=deadline,use_cache=work is None)
             holds=[stationary(other.id,positions[other.id],yaws[other.id],e.state.timestamp,instance.horizon)
                    for other in instance.vehicles if other.id!=vid]
+            goal=endpoint_positions(instance,v).get(destination['kind']+':'+destination['id'])
+            if work is not None and goal is not None and goal_held(instance,vid,goal,holds,e.state.timestamp):
+                # D-04 S1 (work_budget only): a search that cannot succeed costs 1 unit, never a search.
+                work[0].charge(1)
+                routes[key]=dict(status='GOAL_HELD',segments=[],duration=None,executable=False,expanded_states=0,
+                                 reservation_conflicts=0,diagnostics=['destination held to the horizon by a stopped AMR'])
+                return None
+            if vid not in graphs:graphs[vid]=build_graph(instance,v,deadline=deadline,use_cache=work is None)
             endpoint=next((item for item in [*instance.docks,*instance.parking_slots] if item.id==destination['id']),None)
             end_yaw=endpoint.yaw if endpoint is not None else None
             found=route(instance,v,origin['kind']+':'+origin['id'],destination['kind']+':'+destination['id'],
@@ -313,15 +335,25 @@ def _dispatch(instance, *, code_snapshot, root, max_seconds, max_events, admissi
                     status='SAFE_STOP'
                     break
                 if wait(e.state.timestamp,view):continue
-                status='TIMEOUT' if clock()>=deadline or any(r['status']=='BUDGET_EXHAUSTED' for r in routes.values()) else 'UNKNOWN'
+                # D-04 (amendment P13-T10): only searches of the stop tick decide a TIMEOUT.
+                now=e.state.timestamp
+                status='TIMEOUT' if clock()>=deadline or any(k[0]==now and r['status']=='BUDGET_EXHAUSTED' for k,r in routes.items()) else 'UNKNOWN'
                 if status=='UNKNOWN' and controller is not None and not controller.pending_observations and not controller.awaiting():
                     # No future event can resume the world and every observation is
-                    # delivered: certify a custody cycle on the physical state (P-26).
-                    from fms.simulation.diagnostics import classify_dispatch_wait
+                    # delivered: certify a custody cycle on the physical state (P-26),
+                    # else a cycle of docks held by stopped AMRs (dock_wait, D-04).
+                    from fms.simulation.diagnostics import classify_dispatch_wait, dock_wait_certificate
                     left=sorted(jid for jid,p in e.state.pieces.items() if p['stage']!='DONE' and jid not in cancelled())
                     proof=classify_dispatch_wait(e,left,exclude=cancelled())
                     if proof['status']=='DEADLOCK':
-                        status='DEADLOCK';blockers=blockers+[proof]
+                        status='DEADLOCK';blockers=blockers+[proof];receipt['certificate']=proof
+                    else:
+                        from fms.validation.order_deadlock import verify_dock_deadlock
+                        certificate=dock_wait_certificate(e,instance,positions,left,exclude=cancelled())
+                        checked=verify_dock_deadlock(instance,certificate,controller.checkpoint())
+                        if checked['valid']:
+                            status='DEADLOCK';blockers=blockers+[certificate];receipt['certificate']=certificate
+                        else:blockers=blockers+[dict(code='DOCK_WAIT_REJECTED',detail=checked['diagnostics'])]
                 break
             if status=='COMPLETED':
                 for vid in list(e.state.vehicles):

@@ -8,9 +8,12 @@ case may be, bundle, checkpoint and certificate.
 
 A run is complete if and only if its saved receipt is
   * FEASIBLE, executable is True and verify_execution of the saved bundle says executable, or
-  * DEADLOCK and the independent checker accepts the saved certificate again
-    (verify_order_deadlock for kind 'order_wait', verify_custody_deadlock otherwise).
-The checker always runs again on what was saved; the status in the manifest decides nothing.
+  * DEADLOCK and the independent checker of its certificate kind accepts the saved certificate again,
+    dispatched explicitly by ``certificate['kind']`` (amendment P13-T10): 'order_wait' ->
+    verify_order_deadlock, 'dock_wait' -> verify_dock_deadlock, no 'kind' key (the custody certificate
+    of classify_dispatch_wait) -> verify_custody_deadlock; any other kind is not complete.
+The checker always runs again on what was saved (resolved from fms.validation.order_deadlock at call
+time); the status in the manifest decides nothing.
 UNKNOWN, TIMEOUT, INFEASIBLE, SAFE_STOP*, INVALID, a missing or unreadable receipt and any error
 are not complete. Exit 0 if every run is complete (and there is at least one), 1 otherwise, 2 if the manifest cannot be read.
 """
@@ -22,7 +25,7 @@ import sys
 
 def run_verdict(instance, run, receipt):
     """(complete, reason) of one run from its saved receipt; ``run`` (the manifest row) never decides."""
-    from fms.validation.order_deadlock import verify_custody_deadlock, verify_order_deadlock
+    import fms.validation.order_deadlock as checkers
     from fms.validation.perturbations import verify_execution
     if not isinstance(receipt, dict):
         return False, 'receipt is not an object'
@@ -42,10 +45,14 @@ def run_verdict(instance, run, receipt):
         checkpoint = receipt.get('checkpoint')
         if not isinstance(certificate, dict) or not isinstance(checkpoint, dict):
             return False, 'DEADLOCK receipt without certificate or checkpoint'
-        order = certificate.get('kind') == 'order_wait'
-        check = verify_order_deadlock if order else verify_custody_deadlock
-        name = 'verify_order_deadlock' if order else 'verify_custody_deadlock'
-        result = check(instance, certificate, checkpoint)
+        if 'kind' not in certificate:
+            name = 'verify_custody_deadlock'
+        else:
+            kind = certificate['kind']
+            name = {'order_wait': 'verify_order_deadlock', 'dock_wait': 'verify_dock_deadlock'}.get(kind) if isinstance(kind, str) else None
+            if name is None:
+                return False, f"DEADLOCK: unknown certificate kind {certificate['kind']!r}"[:200]
+        result = getattr(checkers, name)(instance, certificate, checkpoint)
         if result.get('valid') is True:
             return True, f'DEADLOCK: {name} accepts the saved certificate'
         codes = sorted({d.get('code') for d in result.get('diagnostics', []) if isinstance(d, dict)}, key=str)
