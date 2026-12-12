@@ -135,3 +135,77 @@ repitieron. En `portable_cell` las cuatro estrategias completaron las 18 realiza
 menor media de makespan emparejado (fuera del alcance de H1, que trata de las demos). Reproducibilidad de
 la semilla 0: idéntica en S0, S2 y S3 en todas las celdas; S1 reproducible en `portable_cell` y no aplicable
 (TIMEOUT) en las demos.
+
+## P13-T08b — Repetición con planes congelados, recibos y completitud (H1)
+
+Driver `tools/p13_evaluation/run_evaluation_b.py`; manifiesto `results/p13_evaluation_b/manifest.json`
+(commit medido `9b9ca7495ca59cd31fa12270f80821d66e3840e8`, OR-Tools 9.15.6755, Python 3.12.3, sha256
+`bd4252a7…1f45d04`); README `results/p13_evaluation_b/README.md`; informe `docs/tasks/P13-T08b_evaluacion.md`.
+Misma batería, semillas y realizaciones que P13-T08 (240 ejecuciones), con planes nominales congelados,
+recibo por ejecución y completitud juzgada por el comprobador independiente. Todas las cifras salen de los
+manifiestos `results/p13_evaluation/manifest.json` (P13-T08, antes) y `results/p13_evaluation_b/manifest.json`
+(P13-T08b, después).
+
+**Qué cambió entre ambos (P13-T09a…d):** certificado `order_wait` en S0/S2 (el parón honesto `UNKNOWN` pasa a
+`DEADLOCK` certificado y verificable), presupuesto determinista `S1_WORK_BUDGET` en S1 (en lugar de 120 s de
+pared), disparo STALL en S3, y planes nominales congelados en lugar de re-resueltos.
+
+#### Estado final por instancia × estrategia (20 ejecuciones por celda: semillas 0..8 repeat 1 + semilla 0 repeat 2 × 2 perfiles) y completos
+
+| Instancia | Estrategia | P13-T08 (antes) | P13-T08b (después) | Completos P13-T08b |
+|---|---|---|---|---|
+| cell | S0 | UNKNOWN 20 | DEADLOCK 20 | 20/20 |
+| cell | S1 | TIMEOUT 20 | TIMEOUT 20 | 0/20 |
+| cell | S2 | UNKNOWN 20 | DEADLOCK 20 | 20/20 |
+| cell | S3 | UNKNOWN 20 | DEADLOCK 20 | 20/20 |
+| expanded | S0 | UNKNOWN 20 | DEADLOCK 20 | 20/20 |
+| expanded | S1 | TIMEOUT 20 | sin estado 20 (corte del driver) | 0/20 |
+| expanded | S2 | UNKNOWN 20 | DEADLOCK 20 | 20/20 |
+| expanded | S3 | UNKNOWN 20 | DEADLOCK 20 | 20/20 |
+| portable_cell | S0 | FEASIBLE 20 | FEASIBLE 20 | 20/20 |
+| portable_cell | S1 | FEASIBLE 20 | FEASIBLE 20 | 20/20 |
+| portable_cell | S2 | FEASIBLE 20 | FEASIBLE 20 | 20/20 |
+| portable_cell | S3 | FEASIBLE 20 | FEASIBLE 20 | 20/20 |
+
+P13-T08 no guardó recibos: no tiene completitud medida (`completeness.py` da 0 completas sobre su manifiesto).
+
+**S1, dos cosas distintas.** En `cell`, S1 = 20 `TIMEOUT` **de la estrategia**: el presupuesto determinista
+(19 999 993 de 20 000 000 unidades) se agotó, con recibo y `run_digest`. En `expanded`, S1 = 20 «corte del
+driver»: el tope de pared de seguridad del driver (3600 s) las cortó (error `"per-run timeout"`, `status`
+null, sin recibo): **no es un TIMEOUT determinista de S1, no es reproducible y no está medido**.
+
+**Con S1 incompleta (0/20) en `cell` y `expanded`, el criterio de completitud de la puerta P13 NO queda
+cumplido por esta evaluación.**
+
+#### Reproducibilidad de la semilla 0 (repeat 1 frente a repeat 2, `run_digest`)
+
+| Instancia | Perfil | S0 | S1 | S2 | S3 |
+|---|---|---|---|---|---|
+| cell | delay_low / delay_high | true | null (TIMEOUT, no aplicable) | true | true |
+| expanded | delay_low / delay_high | true | null (corte del driver, no medido) | true | true |
+| portable_cell | delay_low / delay_high | true | true | true | true |
+
+P13-T08 (antes): S0, S2 y S3 `true` en las seis celdas; S1 `null` en las demos (TIMEOUT por pared) y `true` en `portable_cell`.
+
+#### `portable_cell`: makespan emparejado (media / mediana sobre 9 semillas, repeat 1; las 4 estrategias completas)
+
+| Perfil | Nominal | S0 | S1 | S2 | S3 |
+|---|---|---|---|---|---|
+| delay_low | 12 | 17.778 / 17 | 17.444 / 17 | 17.778 / 17 | 17.778 / 17 |
+| delay_high | 12 | 25.778 / 25 | 24.111 / 23 | 25.778 / 25 | 25.778 / 25 |
+
+(Idénticos a P13-T08.) En `cell` y `expanded` no hay makespan: ninguna ejecución es ejecutable.
+
+#### H1 antes y después
+
+| | verdict | realizaciones | paired (comparables) | s3_better | s1_better | ties |
+|---|---|---|---|---|---|---|
+| P13-T08 | INCONCLUSIVE | 36 | 0 | 0 | 0 | 0 |
+| P13-T08b | INCONCLUSIVE | 36 | 0 | 0 | 0 | 0 |
+
+**H1 (S3 menor makespan que S1 en la mayoría de las realizaciones de las demos): INCONCLUSIVE**, con 0 de 36
+realizaciones comparables (regla congelada: < 18 → INCONCLUSIVE). Ni S1 ni ninguna otra estrategia llegó a
+una ejecución ejecutable en `cell` y `expanded`; S0, S2 y S3 terminan en `DEADLOCK` certificado.
+
+Coste real de la campaña: 240 ejecuciones, 6 procesos, ≈ 7 h 10 min de pared frente a ≈ 5 h declaradas
+(P13-T08b-NF1, ver el informe).
