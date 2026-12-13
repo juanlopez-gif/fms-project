@@ -18,7 +18,7 @@ from fms.routing.spacetime_model import BuildBudgetExceeded, expand_graph, solve
 from fms.simulation.spacetime_replay import verify_bundle
 
 ROOT = Path(__file__).resolve().parents[2]
-TINY = ROOT / 'instances/tiny/p6_joint.json'
+TINY = ROOT / 'instances/tiny/p6_joint_d05.json'
 
 
 @pytest.mark.parametrize('edit,detail', [
@@ -131,8 +131,8 @@ def test_resource_limits_remain_inconclusive_in_the_cli(tmp_path):
 
 @pytest.mark.parametrize('fmt',['yaml','json'])
 @pytest.mark.parametrize('path,loader,key',[
-    ('instances/tiny/p6_joint.json',load_instance,'horizon'),
-    ('instances/tiny/p6_joint.json',load_instance,'duration'),
+    ('instances/tiny/p6_joint_d05.json',load_instance,'horizon'),
+    ('instances/tiny/p6_joint_d05.json',load_instance,'duration'),
     ('experiments/layout.yaml',load_layout,'routing_seconds'),
     ('experiments/comparison_tiny.yaml',load_benchmark,'solver_seconds'),
 ])
@@ -283,7 +283,7 @@ def test_yaml_duplicate_alias_points_to_each_key_use():
 def test_explicit_empty_graph_never_becomes_a_default_graph(tmp_path):
     graph=tmp_path/'empty.json';graph.write_text('{}')
     out=tmp_path/'run'
-    case=Path(__file__).resolve().parents[2]/'instances/tiny/p6_joint.json'
+    case=Path(__file__).resolve().parents[2]/'instances/tiny/p6_joint_d05.json'
     assert main(['solve','--profile','spatial-reference','--instance',str(case),'--graphs',str(graph),'--out',str(out)])==5
     # P12-T05: no incumbent -> no plan.json; the planner output is unvalidated_plan.json.
     assert not (out/'plan.json').exists()

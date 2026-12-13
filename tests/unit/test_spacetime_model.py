@@ -11,7 +11,7 @@ from fms.simulation.spacetime_replay import verify_bundle
 
 ROOT=Path(__file__).parents[2]
 
-def tiny():return load_instance(ROOT/'instances/tiny/p6_joint.json')
+def tiny():return load_instance(ROOT/'instances/tiny/p6_joint_d05.json')
 
 def compare(instance):
     graphs={v.id:build_graph(instance,v) for v in instance.vehicles}

@@ -24,7 +24,7 @@ def write(root,path,data):
 @pytest.fixture(scope='module')
 def package(tmp_path_factory):
     root=tmp_path_factory.mktemp('scientific');(root/'artifacts').mkdir();version=build_snapshot()
-    instance=load_instance(ROOT/'instances/tiny/p6_joint.json')
+    instance=load_instance(ROOT/'instances/tiny/p6_joint_d05.json')
     plan=solve(instance,root=Path.cwd()).model_dump(mode='json');plan['code_snapshot']=version
     bundle=dict(instance=instance.model_dump(mode='json'),**verify_bundle(instance,plan,code_snapshot=version))
     assert bundle['report']['executable']
@@ -32,7 +32,7 @@ def package(tmp_path_factory):
     write(root,'artifacts/reference_instance.json',instance.model_dump(mode='json'))
     from fms.experiments.config import BenchmarkConfig
     from fms.experiments.runner import run as run_benchmark
-    blocked=load_instance(ROOT/'instances/perturbations/blocked_access.json')
+    blocked=load_instance(ROOT/'instances/perturbations/blocked_access_d05.json')
     write(root,'artifacts/blocked.json',blocked.model_dump(mode='json'))
     config=BenchmarkConfig(scenarios=[
         dict(id='design',instance='artifacts/reference_instance.json'),
@@ -42,7 +42,7 @@ def package(tmp_path_factory):
         methods=['A','B','C'],candidates=[{'id':'layout'}],bootstrap_samples=10)
     campaign=run_benchmark(config,root/'artifacts/campaign',root)
     assert campaign['manifest']['completed']==3 and campaign['manifest']['attempted']==6
-    base=load_instance(ROOT/'instances/perturbations/portable_cell.json');write(root,'artifacts/scenario.json',base.model_dump(mode='json'));portable=[]
+    base=load_instance(ROOT/'instances/perturbations/portable_cell_d05.json');write(root,'artifacts/scenario.json',base.model_dump(mode='json'));portable=[]
     for index,profile in enumerate([dict(radius=.1,margin=.01,speed=1,motion='holonomic',turn_seconds=1),dict(radius=.12,margin=.01,speed=.5,motion='differential',turn_seconds=2)]):
         applied=apply_profile(base,profile);receipt=run(applied,dict(seed=13),max_seconds=5,code_snapshot=version)
         assert receipt['executable']

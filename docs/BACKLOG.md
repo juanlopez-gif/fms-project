@@ -2,6 +2,10 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P14-T00g2 (REFACTOR, CRITICAL): verificada PASS (ciclo 1, commit verificado 5efb236 sobre main 5cfb232; AC1–AC5 PASS, suite completa 1856 passed; 9 ficheros, +56 LOC, 0 desvío de alcance). Hallazgos nuevos (DISCOVERED):
+- P14-T00g2-NF1 (DISCOVERED, LOW): `check_diff.py` acepta una línea insertada que contenga `_d05` y no sea un mapeo de ruta (p. ej. `return  # _d05` al inicio de un test), lo que neutralizaría los asserts posteriores. No ocurre en este commit (0 inserciones). Endurecer el oráculo (prohibir `return`/`pass`/`raise` o exigir una ruta `instances/…_d05`) antes de reutilizarlo en g3–g8.
+- P14-T00g2-NF2 (DISCOVERED, LOW): `tests/integration/test_physical_audit.py:254` sigue usando `instances/perturbations/portable_cell.json` en un subproceso `simulate --replan`; pasa con el parche de sonda porque esa ruta no está cubierta. Tener en cuenta en P14-T00j si el modo bloqueante real alcanza `simulate --replan`.
+
 Estado P14-T00g1 (REFACTOR, HIGH): verificada PASS (ciclo 1, commit verificado 9333e6a sobre main b0870b6; AC1–AC5 PASS, suite completa 1856 passed; 6 ficheros, +35 LOC, 0 desvío de alcance). Sin hallazgos nuevos.
 
 Estado P14-T00h (DOCUMENTATION, HIGH): verificada PASS (ciclo 1, commit verificado ac23f69 sobre main c685895; AC1–AC4 PASS, suite completa 1856 passed; 4 ficheros, 0 desvío de alcance). Sin hallazgos nuevos. Nota para P14-T00g: re-medir test_perturbations.py (173 nodeids, clasificado MIGRATE por lectura parcial de asserts) tras migrar.
