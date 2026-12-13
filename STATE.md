@@ -20,6 +20,8 @@ P14-T00a (ADR D-05, separación entre brazos): verificada PASS en el ciclo 1 (co
 
 P14-T00c (validador de separación entre brazos, rediseño de P14-T00b): verificada PASS en el ciclo 1 (commit verificado `47c1359`; pendiente de merge). `fms validate-instance` aplica D-05: las 25 instancias anteriores a la regla (registro pre_rule por content_hash) y cualquier otra que incumpla salen con código 2 y error ARM_SEPARATION; las 15 que cumplen salen con arm_separation=PASS. Suite completa: 1830 passed. Las instancias nuevas que sustituyan a las 25 se tratan en tareas posteriores de D-05.
 
+P14-CI4 (reparación de `main` en rojo): verificada PASS en el ciclo 1 (commit verificado `701a01d`; pendiente de merge). Se borra el `import pytest` sin uso de `tests/unit/test_arm_separation.py` que hacía fallar el lint de la CI (F401, run 49041079930); suite completa exit 0.
+
 Siguiente fase: **P14 — Campaña científica** (`docs/phases/P14_CAMPANA_CIENTIFICA.md`). Aviso: al empezar
 P14, la regla de separación entre robots sustituirá `cell.yaml` y `expanded.yaml`; las cifras de P13 sobre
 esas instancias corresponden a la versión anterior.
