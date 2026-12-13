@@ -2,6 +2,9 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P14-T00g3a (REFACTOR, CRITICAL): verificada PASS (ciclo 1, commit verificado 7b0b7d4 sobre main b5fb594; AC1–AC5 PASS, suite completa 1856 passed; 2 ficheros, +51 LOC, 0 desvío de alcance). Hallazgo nuevo (DISCOVERED):
+- P14-T00g3a-NF1 (DISCOVERED, LOW): la suite completa tarda más de 20 minutos y supera el tope de 600 s de una orden en primer plano (cortó una sesión del Verificador y un intento del Implementador); lanzarla en segundo plano desde el inicio. Además `run_suite.sh` ya pasa `-q`, y con el `-q` del comando obligatorio pytest no imprime línea resumen: el recuento sale de los puntos de progreso.
+
 Estado P14-T00g2 (REFACTOR, CRITICAL): verificada PASS (ciclo 1, commit verificado 5efb236 sobre main 5cfb232; AC1–AC5 PASS, suite completa 1856 passed; 9 ficheros, +56 LOC, 0 desvío de alcance). Hallazgos nuevos (DISCOVERED):
 - P14-T00g2-NF1 (DISCOVERED, LOW): `check_diff.py` acepta una línea insertada que contenga `_d05` y no sea un mapeo de ruta (p. ej. `return  # _d05` al inicio de un test), lo que neutralizaría los asserts posteriores. No ocurre en este commit (0 inserciones). Endurecer el oráculo (prohibir `return`/`pass`/`raise` o exigir una ruta `instances/…_d05`) antes de reutilizarlo en g3–g8.
 - P14-T00g2-NF2 (DISCOVERED, LOW): `tests/integration/test_physical_audit.py:254` sigue usando `instances/perturbations/portable_cell.json` en un subproceso `simulate --replan`; pasa con el parche de sonda porque esa ruta no está cubierta. Tener en cuenta en P14-T00j si el modo bloqueante real alcanza `simulate --replan`.
