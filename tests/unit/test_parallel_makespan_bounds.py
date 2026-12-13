@@ -19,7 +19,7 @@ ROOT = Path(__file__).parents[2]
 
 
 def tiny():
-    return load_instance(ROOT / "instances/tiny/p6_joint.json")
+    return load_instance(ROOT / "instances/tiny/p6_joint_d05.json")
 
 
 @pytest.mark.parametrize("with_blocker, expected", [(False, (12, 4)), (True, (14, 6))])
@@ -178,7 +178,7 @@ def test_exact_translational_bound_closes_both_tiny_objectives():
 
 
 def test_fractional_loaded_distance_is_rounded_only_after_the_motion_sum():
-    raw = tiny().model_dump()
+    raw = load_instance(ROOT / "instances/tiny/p6_joint.json").model_dump()
     machine_dock = next(dock for dock in raw["docks"] if dock["id"] == "dock_M0")
     machine_dock["position"] = [2.6, 1.]
     instance = Instance.model_validate(raw)
