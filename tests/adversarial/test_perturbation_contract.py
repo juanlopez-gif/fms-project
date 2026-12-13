@@ -33,7 +33,7 @@ def test_delay_contract_rejects_invalid_bounds(raw):
 def execution():
     from fms.domain.schemas import Instance
     from fms.simulation.controller import run
-    original = load_instance(ROOT / 'instances/tiny/p6_joint.json')
+    original = load_instance(ROOT / 'instances/tiny/p6_joint_d05.json')
     data = original.model_dump(); data['horizon'] = 80
     instance = Instance.model_validate(data)
     config = PerturbationConfig(seed=7, process=Delay(minimum=2, maximum=2),

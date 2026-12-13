@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.fixture(scope='module')
 def joint_bundle():
-    instance=load_instance(ROOT/'instances/tiny/p6_joint.json')
+    instance=load_instance(ROOT/'instances/tiny/p6_joint_d05.json')
     plan=solve(instance,root=Path.cwd())
     assert plan.status=='OPTIMAL'
     bundle=verify_bundle(instance,plan)

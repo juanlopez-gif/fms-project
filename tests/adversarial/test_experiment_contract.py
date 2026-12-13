@@ -14,7 +14,7 @@ def test_fully_local_spatial_dispatch_uses_no_cp_and_is_independently_executable
         raise AssertionError('fully local dispatch invoked CP-SAT')
     monkeypatch.setattr(cp_model.CpSolver, 'solve', forbidden)
     monkeypatch.setattr(cp_model.CpSolver, 'Solve', forbidden)
-    instance = load_instance(ROOT / 'instances/tiny/p6_joint.json')
+    instance = load_instance(ROOT / 'instances/tiny/p6_joint_d05.json')
     result = dispatch(instance, root=ROOT, code_snapshot='0' * 64, max_seconds=5,
                       admission='local', arms='local')
     assert result['status'] == 'FEASIBLE' and result['executable']
@@ -28,7 +28,7 @@ def test_fully_local_spatial_dispatch_uses_no_cp_and_is_independently_executable
 
 
 def test_zero_local_budget_preserves_failure_as_null_cost():
-    instance = load_instance(ROOT / 'instances/tiny/p6_joint.json')
+    instance = load_instance(ROOT / 'instances/tiny/p6_joint_d05.json')
     result = dispatch(instance, root=ROOT, code_snapshot='0' * 64, max_seconds=0)
     assert not result['executable']
     assert result['objective'] is None and result['movement'] is None
@@ -80,8 +80,8 @@ def test_scenario_realization_is_seeded_and_resource_sensitivity_is_separate():
 def _benchmark_config():
     from fms.experiments.config import BenchmarkConfig
     return BenchmarkConfig.model_validate(dict(
-        scenarios=[dict(id='design', instance='instances/tiny/p6_joint.json'),
-                   dict(id='evaluation', instance='instances/tiny/p6_joint.json', process_scale=1.5)],
+        scenarios=[dict(id='design', instance='instances/tiny/p6_joint_d05.json'),
+                   dict(id='evaluation', instance='instances/tiny/p6_joint_d05.json', process_scale=1.5)],
         design_scenario_ids=['design'], evaluation_scenario_ids=['evaluation'],
         candidates=[dict(id='base')]))
 
@@ -126,7 +126,7 @@ def test_benchmark_preserves_existing_attempts_before_execution(tmp_path, monkey
 
 def test_local_budget_cannot_disable_deadline_with_nonfinite_input():
     import pytest
-    instance = load_instance(ROOT / 'instances/tiny/p6_joint.json')
+    instance = load_instance(ROOT / 'instances/tiny/p6_joint_d05.json')
     for value in [float('nan'), float('inf'), -1., True]:
         with pytest.raises(ValueError, match='finite'):
             dispatch(instance, root=ROOT, max_seconds=value)

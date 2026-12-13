@@ -5,7 +5,7 @@ from fms.cli import main
 ROOT=Path(__file__).parents[2]
 
 def test_reference_cli_exports_and_rechecks_bundle(tmp_path,capsys):
-    raw=json.loads((ROOT/'instances/tiny/p6_joint.json').read_text());raw['default_solver_profile']='spatial-reference'
+    raw=json.loads((ROOT/'instances/tiny/p6_joint_d05.json').read_text());raw['default_solver_profile']='spatial-reference'
     source=tmp_path/'instance.json';source.write_text(json.dumps(raw))
     instance=str(source);out=tmp_path/'reference'
     assert main(['--root',str(ROOT),'solve','--instance',instance,'--out',str(out)])==0

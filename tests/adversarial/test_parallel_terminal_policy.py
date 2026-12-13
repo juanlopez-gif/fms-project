@@ -21,7 +21,7 @@ LARGE_NEAR_ZERO = 3.669580910156595e16
 
 @pytest.fixture(scope='module')
 def nominal():
-    instance = load_instance(ROOT/'instances/tiny/p6_joint.json')
+    instance = load_instance(ROOT/'instances/tiny/p6_joint_d05.json')
     plan = reference(instance, code_snapshot='5'*64)
     assert plan.status == 'OPTIMAL'
     assert verify_bundle(instance, plan)['report']['executable']
