@@ -25,6 +25,8 @@ P14-T00c3 (demos cell_d05 y expanded_d05 conformes con D-05 y censo 40 → 42): 
 P14-T00d (línea base D-02 de cell_d05 y expanded_d05): verificada PASS en el ciclo 1 (commit verificado `e63b0a5`; pendiente de merge). Resultado científico POSITIVE: 12/12 ejecuciones FEASIBLE, ejecutables, COMPLETED y verify 0, semilla 0 determinista. cell_d05 makespan mín 150 / mediana 150 / máx 154 (cota 42), guardrail 170; expanded_d05 281 en las 6 (cota 50), guardrail 310. Suite completa: 1840 passed. Las cifras antiguas de cell/expanded no se comparan con estas.
 P14-T00e (perturbaciones `*_d05` conformes con D-05): verificada PASS en el ciclo 2 (commit verificado `4ed1ee2`; pendiente de merge). Tres instancias nuevas (`portable_cell_d05`, `narrow_access_d05`, `blocked_access_d05`) pasan `validate-instance` con arm_separation=PASS; censo (cargables, incumplen) 42/25 → 45/25; matriz de portabilidad idéntica. Suite completa: 1851 passed. Las originales no se han sustituido todavía.
 
+P14-T00f (instancia `p6_joint_d05` conforme con D-05): verificada PASS en el ciclo 1 (commit verificado `1e49ba1`; pendiente de merge). Resultado científico POSITIVE: óptimo exacto (makespan 12, movimiento 4) por enumeración exhaustiva y CP-SAT OPTIMAL; horizonte 11 INFEASIBLE. Censo (cargables, incumplen) 45/25 → 46/25. Suite completa: 1856 passed. `p6_joint.json` y su oráculo no cambian.
+
 P14-CI4 (reparación de `main` en rojo): verificada PASS en el ciclo 1 (commit verificado `701a01d`; pendiente de merge). Se borra el `import pytest` sin uso de `tests/unit/test_arm_separation.py` que hacía fallar el lint de la CI (F401, run 49041079930); suite completa exit 0.
 
 Siguiente fase: **P14 — Campaña científica** (`docs/phases/P14_CAMPANA_CIENTIFICA.md`). Aviso: al empezar
