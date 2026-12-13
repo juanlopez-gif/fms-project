@@ -2,6 +2,10 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P14-T00g3b (REFACTOR, CRITICAL): verificada PASS (ciclo 1, commit verificado e17ac7c sobre main 954dffb; AC1–AC5 PASS, suite completa 1856 passed; 2 ficheros, 0 desvío de alcance). Hallazgos nuevos (DISCOVERED):
+- P14-T00g3b-NF1 (DISCOVERED, LOW): `git worktree list` muestra 7 worktrees ajenos registrados (/tmp/p13t09a_wt, /tmp/t08b_wt, /tmp/tmp.csTR12ZlFf/wt y cuatro /tmp/val-dry-*/wt); AGENTS.md §5 prohíbe worktrees permanentes. Limpieza pendiente por el controlador/usuario.
+- P14-T00g3b-NF2 (DISCOVERED, LOW, para P14-T00j): `test_free_machine_modes_can_avoid_a_calendar_without_a_fixed_assignment` añade un brazo R1 literal (reach 1,5 en [4.5, 2.3]) y la instancia resultante incumple D-05; hoy solo calcula una cota y pasa con el parche de sonda, pero fallaría si la regla bloqueara la carga o el cálculo de cotas.
+
 Estado P14-T00g3a (REFACTOR, CRITICAL): verificada PASS (ciclo 1, commit verificado 7b0b7d4 sobre main b5fb594; AC1–AC5 PASS, suite completa 1856 passed; 2 ficheros, +51 LOC, 0 desvío de alcance). Hallazgo nuevo (DISCOVERED):
 - P14-T00g3a-NF1 (DISCOVERED, LOW): la suite completa tarda más de 20 minutos y supera el tope de 600 s de una orden en primer plano (cortó una sesión del Verificador y un intento del Implementador); lanzarla en segundo plano desde el inicio. Además `run_suite.sh` ya pasa `-q`, y con el `-q` del comando obligatorio pytest no imprime línea resumen: el recuento sale de los puntos de progreso.
 
