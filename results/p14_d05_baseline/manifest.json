@@ -1,0 +1,236 @@
+{
+ "schema": "p14-d05-baseline-v1",
+ "adr": "D-05",
+ "reason": "D-05: separación entre brazos",
+ "measured_on": "2026-12-13",
+ "provenance": {
+  "commit": "29f8e71d320c35b31e3e1597347f7c099ed1f104",
+  "ortools": "9.15.6755",
+  "python": "3.12.3",
+  "driver": "tools/p14_d05_baseline/run_baseline.py"
+ },
+ "method": {
+  "profile": "spatial-portfolio",
+  "portfolio_strategy": "portfolio",
+  "invocation": "fms solve --instance <instance> --out <dir>"
+ },
+ "guardrail_rule": "ceil(1.10 * max_makespan)",
+ "instances": {
+  "cell_d05": {
+   "path": "instances/demo/cell_d05.yaml",
+   "sha256": "e67d485f293b4f7c79be8c36f343e900fc450fa84c99f7047361d29c79635511"
+  },
+  "expanded_d05": {
+   "path": "instances/demo/expanded_d05.yaml",
+   "sha256": "485041ba16ded2d9780081f7e70a7f34a57a55938e4d8483f169fc83a6cd82a7"
+  }
+ },
+ "runs": [
+  {
+   "instance": "cell_d05",
+   "seed": 0,
+   "repeat": 0,
+   "solve_exit_code": 0,
+   "status": "FEASIBLE",
+   "makespan": 150,
+   "lower_bound_ticks": 42,
+   "executable": true,
+   "trace_status": "COMPLETED",
+   "verify_exit_code": 0,
+   "plan_hash": "55aef09d843ae1f8abc77846d107ffd5d1ebdbb2d42c870e207a4d00f8459f05",
+   "instance_sha256": "e67d485f293b4f7c79be8c36f343e900fc450fa84c99f7047361d29c79635511",
+   "wall_seconds": 22.415
+  },
+  {
+   "instance": "cell_d05",
+   "seed": 1,
+   "repeat": 0,
+   "solve_exit_code": 0,
+   "status": "FEASIBLE",
+   "makespan": 154,
+   "lower_bound_ticks": 42,
+   "executable": true,
+   "trace_status": "COMPLETED",
+   "verify_exit_code": 0,
+   "plan_hash": "f28ba17bd9a2d0440250f3a7345524834628b5a7eb9015915c6cab87e8864681",
+   "instance_sha256": "748b0373a5bb0a041d97afb58496dbf0f73c559403f6461389d633a0bdf552a1",
+   "wall_seconds": 23.592
+  },
+  {
+   "instance": "cell_d05",
+   "seed": 2,
+   "repeat": 0,
+   "solve_exit_code": 0,
+   "status": "FEASIBLE",
+   "makespan": 154,
+   "lower_bound_ticks": 42,
+   "executable": true,
+   "trace_status": "COMPLETED",
+   "verify_exit_code": 0,
+   "plan_hash": "b4790aa045c0ad2a03ff2a7bf159df072da64142483c5d15a215b08c9aaba2c8",
+   "instance_sha256": "7b2534c3d5acdaccadb49849f28b1ecca0c3e297ae1cbeda598ca0624d5854a5",
+   "wall_seconds": 21.299
+  },
+  {
+   "instance": "cell_d05",
+   "seed": 3,
+   "repeat": 0,
+   "solve_exit_code": 0,
+   "status": "FEASIBLE",
+   "makespan": 150,
+   "lower_bound_ticks": 42,
+   "executable": true,
+   "trace_status": "COMPLETED",
+   "verify_exit_code": 0,
+   "plan_hash": "19408970f2edc7dc1f267423502a18d675a9d2242eda4cd92aa9a32060ed8019",
+   "instance_sha256": "a0558783da14c2fa07bcfb77cd4c459f83d8ab36685fb94c9ae4e10daf34c4bb",
+   "wall_seconds": 22.145
+  },
+  {
+   "instance": "cell_d05",
+   "seed": 4,
+   "repeat": 0,
+   "solve_exit_code": 0,
+   "status": "FEASIBLE",
+   "makespan": 150,
+   "lower_bound_ticks": 42,
+   "executable": true,
+   "trace_status": "COMPLETED",
+   "verify_exit_code": 0,
+   "plan_hash": "1db2cb2bbcd398a4d161a8c0f09fbd74eef3085885fac40c420234e810b8169b",
+   "instance_sha256": "c5b1b2b1733c96666b20c28b7c158800405602bd2c0c3ab662af9b512c9cd3c2",
+   "wall_seconds": 19.893
+  },
+  {
+   "instance": "cell_d05",
+   "seed": 0,
+   "repeat": 1,
+   "solve_exit_code": 0,
+   "status": "FEASIBLE",
+   "makespan": 150,
+   "lower_bound_ticks": 42,
+   "executable": true,
+   "trace_status": "COMPLETED",
+   "verify_exit_code": 0,
+   "plan_hash": "55aef09d843ae1f8abc77846d107ffd5d1ebdbb2d42c870e207a4d00f8459f05",
+   "instance_sha256": "e67d485f293b4f7c79be8c36f343e900fc450fa84c99f7047361d29c79635511",
+   "wall_seconds": 22.302
+  },
+  {
+   "instance": "expanded_d05",
+   "seed": 0,
+   "repeat": 0,
+   "solve_exit_code": 0,
+   "status": "FEASIBLE",
+   "makespan": 281,
+   "lower_bound_ticks": 50,
+   "executable": true,
+   "trace_status": "COMPLETED",
+   "verify_exit_code": 0,
+   "plan_hash": "5cb17c6aadf6367395b532e8f0d30f700edfa4d87b80e1f70846653d5add921e",
+   "instance_sha256": "485041ba16ded2d9780081f7e70a7f34a57a55938e4d8483f169fc83a6cd82a7",
+   "wall_seconds": 69.909
+  },
+  {
+   "instance": "expanded_d05",
+   "seed": 1,
+   "repeat": 0,
+   "solve_exit_code": 0,
+   "status": "FEASIBLE",
+   "makespan": 281,
+   "lower_bound_ticks": 50,
+   "executable": true,
+   "trace_status": "COMPLETED",
+   "verify_exit_code": 0,
+   "plan_hash": "0a600c3b2773c519a3fc3d76096dbce0f8cc8920f860b39d75e9f33e685a9855",
+   "instance_sha256": "c3e37b55e421cc3fe429b7c4f5bdfa49b1e14e1389ef0c931b493c3c3e7042d4",
+   "wall_seconds": 69.147
+  },
+  {
+   "instance": "expanded_d05",
+   "seed": 2,
+   "repeat": 0,
+   "solve_exit_code": 0,
+   "status": "FEASIBLE",
+   "makespan": 281,
+   "lower_bound_ticks": 50,
+   "executable": true,
+   "trace_status": "COMPLETED",
+   "verify_exit_code": 0,
+   "plan_hash": "e1396f219463d1af77269e2bcd5810b1f97bacf4c8b1060a3d7baaa109e98977",
+   "instance_sha256": "5654327b1273fc9777942c35d86bf2c2908dd98601b1cd5b80bd4394939eb519",
+   "wall_seconds": 68.852
+  },
+  {
+   "instance": "expanded_d05",
+   "seed": 3,
+   "repeat": 0,
+   "solve_exit_code": 0,
+   "status": "FEASIBLE",
+   "makespan": 281,
+   "lower_bound_ticks": 50,
+   "executable": true,
+   "trace_status": "COMPLETED",
+   "verify_exit_code": 0,
+   "plan_hash": "96eca375fba7e839edf7fcaf1500b28d01f1c680c5f4a543bf3568bb741dc69b",
+   "instance_sha256": "e326aee5bd6b1577e21ff17ca7fa77bc8466bca749164dfe26ebfa3581c124e1",
+   "wall_seconds": 69.729
+  },
+  {
+   "instance": "expanded_d05",
+   "seed": 4,
+   "repeat": 0,
+   "solve_exit_code": 0,
+   "status": "FEASIBLE",
+   "makespan": 281,
+   "lower_bound_ticks": 50,
+   "executable": true,
+   "trace_status": "COMPLETED",
+   "verify_exit_code": 0,
+   "plan_hash": "e65196f881c2278c7e9930146bb8c354bec43ccba7778e98e172d9936740ae31",
+   "instance_sha256": "3fdc4b7957b38d055aa621ef54dd7a723df10f0cc7b21b614513980971ccaaf3",
+   "wall_seconds": 70.384
+  },
+  {
+   "instance": "expanded_d05",
+   "seed": 0,
+   "repeat": 1,
+   "solve_exit_code": 0,
+   "status": "FEASIBLE",
+   "makespan": 281,
+   "lower_bound_ticks": 50,
+   "executable": true,
+   "trace_status": "COMPLETED",
+   "verify_exit_code": 0,
+   "plan_hash": "5cb17c6aadf6367395b532e8f0d30f700edfa4d87b80e1f70846653d5add921e",
+   "instance_sha256": "485041ba16ded2d9780081f7e70a7f34a57a55938e4d8483f169fc83a6cd82a7",
+   "wall_seconds": 70.071
+  }
+ ],
+ "summary": {
+  "cell_d05": {
+   "n_runs": 6,
+   "min": 150,
+   "median": 150,
+   "max": 154,
+   "lower_bound_ticks": 42
+  },
+  "expanded_d05": {
+   "n_runs": 6,
+   "min": 281,
+   "median": 281,
+   "max": 281,
+   "lower_bound_ticks": 50
+  }
+ },
+ "guardrails": {
+  "cell_d05": {
+   "makespan_max": 170,
+   "measured_max": 154
+  },
+  "expanded_d05": {
+   "makespan_max": 310,
+   "measured_max": 281
+  }
+ }
+}
