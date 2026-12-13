@@ -34,8 +34,11 @@ check_patched.sh (con parche de sonda, copia temporal; en la base daba 6 nodeids
 PATCHED BATCH PASS
 rc=0
 ```
-Suite completa sin parche (run_suite.sh -p no:cacheprovider): PENDIENTE — en ejecución al cierre de la sesión
-del Implementador; no se registra resultado no observado.
+Suite completa sin parche (run_suite.sh -p no:cacheprovider, worktree limpio del commit de la migración):
+```
+1856 passed in 1270.26s (0:21:10)
+```
+SUITE COMPLETA: 1856 passed, 0 failed
 
 ## Pendiente
 tests/integration/test_benchmark_runner.py y tests/integration/test_experiments.py (resto del lote g3) quedan
