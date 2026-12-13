@@ -1,0 +1,45 @@
+diff --git a/src/fms/simulation/spacetime_replay.py b/src/fms/simulation/spacetime_replay.py
+index d5630b8..77950ee 100644
+--- a/src/fms/simulation/spacetime_replay.py
++++ b/src/fms/simulation/spacetime_replay.py
+@@ -20,10 +20,13 @@ def verify_bundle(instance,plan,trajectories=None,*,code_snapshot=None,max_event
+         return dict(plan=plan, trajectories=exported, trace=trace.model_dump(), report=report)
+     validation=verify(instance,plan,exported,trace=trace)
+     diagnostics=list(validation['diagnostics'])
++    from fms.validation.arm_separation import check_arm_separation  # P14-T00h blocking probe (D-05)
++    arm_violations=check_arm_separation(instance)
++    diagnostics.extend(arm_violations)
+     if trace.status!='COMPLETED':
+         diagnostics.extend(trace.diagnostics)
+         diagnostics.append(dict(code='EVENT_REPLAY',detail='independent event replay did not complete: '+trace.status,action_id='plan',resource_id='trace',timestamp=0))
+-    valid=validation['valid'] and trace.status=='COMPLETED'
++    valid=validation['valid'] and trace.status=='COMPLETED' and not arm_violations
+     report=dict(status='SPATIOTEMPORAL_VALIDATED' if valid else 'SPATIAL_INVALID',
+         executable=valid,execution_profile='SPATIOTEMPORAL_VALIDATED' if valid else 'TEMPORAL_RELAXATION',
+         geometry_validated=valid,trace_status=trace.status,instance_hash=instance.content_hash(),
+diff --git a/src/fms/simulation/spatial_replay.py b/src/fms/simulation/spatial_replay.py
+index 5b98bd7..b7a6239 100644
+--- a/src/fms/simulation/spatial_replay.py
++++ b/src/fms/simulation/spatial_replay.py
+@@ -95,6 +95,8 @@ def spatial_replay(instance,plan,*,code_snapshot='unversioned',max_events=100000
+     spatial=verify_spatial(instance,trajectories,plan=raw,trace=trace)
+     report['spatial_report']=spatial
+     report['diagnostics'].extend(spatial['diagnostics'])
++    from fms.validation.arm_separation import check_arm_separation  # P14-T00h blocking probe (D-05)
++    report['diagnostics'].extend(check_arm_separation(instance))
+     valid=spatial['valid'] and not report['diagnostics']
+     report.update(status='SPATIOTEMPORAL_VALIDATED' if valid else 'SPATIAL_INVALID',
+         executable=valid,geometry_validated=valid,
+diff --git a/src/fms/validation/perturbations.py b/src/fms/validation/perturbations.py
+index 2c25913..2068389 100644
+--- a/src/fms/validation/perturbations.py
++++ b/src/fms/validation/perturbations.py
+@@ -342,6 +342,8 @@ def verify_execution(instance,bundle):
+         spatial=geometry(instance,dict(segments=plan['trajectories'],horizon=instance.horizon,instance_hash=instance.content_hash(),code_snapshot=plan['code_snapshot']),plan=plan)
+         diagnostics.extend(spatial['diagnostics'])
+     except (ValueError,KeyError,TypeError,IndexError) as exc:diagnostics.append(dict(code='PERTURBATION_HISTORY',detail=str(exc)))
++    from fms.validation.arm_separation import check_arm_separation  # P14-T00h blocking probe (D-05)
++    diagnostics.extend(check_arm_separation(instance))
+     valid=not diagnostics
+     return dict(valid=valid,executable=valid,status='SPATIOTEMPORAL_VALIDATED' if valid else 'PERTURBATION_INVALID',
+         execution_profile='SPATIOTEMPORAL_VALIDATED' if valid else 'TEMPORAL_RELAXATION',geometry_validated=bool(spatial and spatial['valid']),
