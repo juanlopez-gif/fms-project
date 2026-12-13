@@ -20,7 +20,7 @@ ROOT = Path(__file__).parents[2]
 
 
 def tiny():
-    return load_instance(ROOT / "instances/tiny/p6_joint.json").model_dump()
+    return load_instance(ROOT / "instances/tiny/p6_joint_d05.json").model_dump()
 
 
 def test_predecessor_matching_respects_uniqueness_with_a_checkable_dual():
