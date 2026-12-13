@@ -2,6 +2,8 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P14-T00e (FEATURE, CRITICAL): verificada PASS (ciclo 2, commit verificado 4ed1ee2; AC1–AC9 PASS, suite completa 1851 passed; 6 ficheros, 969/1400 LOC, 0 desvío de alcance). Halla P14-T00e-NF1 (abajo); la observación sobre INV-013 en INVARIANTS.md ya está en P14-T00c3-NF1.
+
 Estado P14-T00d (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado e63b0a5; AC1–AC5 PASS, resultado POSITIVE, suite completa 1840 passed; 5 ficheros, 480/1200 LOC, 0 desvío de alcance). Halla P14-T00d-NF1 (abajo).
 
 Estado P14-T00c3 (FEATURE, CRITICAL): verificada PASS (ciclo 1, commit verificado 1b380b2 sobre main 552132f; AC1–AC8 PASS, oráculo independiente exacto coincide, suite completa 1838 passed; 5 ficheros, 1341/1800 LOC, 0 desvío de alcance). Halla P14-T00c3-NF1 (abajo).
@@ -316,3 +318,4 @@ Estado P12-T07b (PERFORMANCE, HIGH; rediseño de P12-T07 con `plan_hash_nocode`)
 | P13-GATE-V-NF2 | DISCOVERED | LOW | Higiene anterior a la tarea: 6 worktrees temporales registrados bajo `/tmp` (`p13t09a_wt` con su rama, `t08b_wt`, `tmp.csTR12ZlFf/wt`, tres `val-dry-*`); `check_repo.py` los tolera. Mismo hecho que P13-T10d-NF3. | `git worktree remove` en una tarea de higiene. |
 | P14-T00c3-NF1 | DISCOVERED | LOW | `INVARIANTS.md` dice de INV-013 «target (P14) … sin validador todavía» y `STATE.md` «sin validador aún» (P14-T00a), pero `src/fms/validation/arm_separation.py` y `validate-instance` ya aplican la regla en main. Anterior a esta tarea; INVARIANTS.md es ruta prohibida en ella. | Actualizar el estado de INV-013 en una tarea que permita INVARIANTS.md. |
 | P14-T00d-NF1 | DISCOVERED | LOW | `plan_hash` incluye `code_snapshot`, que depende del estado del árbol: la misma instancia y semilla da el mismo makespan pero otro `plan_hash` en otro checkout (reproducido por el Verificador, cell_d05 semilla 1). Los `plan_hash` de `results/p14_d05_baseline/manifest.json` solo son comparables dentro de la campaña (r0 vs r1 de la semilla 0), no entre árboles. | Documentarlo o excluir `code_snapshot` del hash en una tarea que permita `src/`. |
+| P14-T00e-NF1 | DISCOVERED | LOW | El contrato de P14-T00e habla de «20 autopruebas» del oráculo del Decisor, pero `check_self_tests` contiene 19 (las 19 dan el exit esperado). No afecta al veredicto. | Corregir el recuento en el contrato o el oráculo en una tarea posterior. |
