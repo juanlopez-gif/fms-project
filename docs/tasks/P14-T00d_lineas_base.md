@@ -53,3 +53,5 @@ Nota de proceso: una primera pasada se descartó entera porque se crearon ficher
 - Los planes son FEASIBLE, no OPTIMAL; no se afirma optimalidad.
 - La cota inferior es débil (gap alto), solo sirve de referencia con nombre.
 - Los guardrails dependen de OR-Tools 9.15.6755 y Python 3.12.3.
+
+SUITE COMPLETA: 1840 passed
