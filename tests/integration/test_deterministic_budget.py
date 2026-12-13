@@ -12,7 +12,7 @@ from fms.routing import portfolio, work_budget
 
 
 ROOT = Path(__file__).resolve().parents[2]
-CELL = ROOT / 'instances/demo/cell.yaml'
+CELL = ROOT / 'instances/demo/cell_d05.yaml'
 # Small enough to stop in the middle of the portfolio search on cell.
 BUDGET = 2.0
 EXCLUDED = {'runtime', 'build_runtime', 'metadata'}

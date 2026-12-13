@@ -8,7 +8,7 @@ from fms.simulation.controller import Controller, run
 from fms.validation.perturbations import verify_execution
 
 ROOT = Path(__file__).resolve().parents[2]
-INSTANCE = ROOT / 'instances/perturbations/portable_cell.json'
+INSTANCE = ROOT / 'instances/perturbations/portable_cell_d05.json'
 CONFIG = {'seed': 3,
           'process': {'distribution': 'constant', 'minimum': 3, 'maximum': 3},
           'handling': {'distribution': 'constant', 'minimum': 1, 'maximum': 1}}

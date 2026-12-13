@@ -17,8 +17,8 @@ from fms.validation.perturbations import verify_checkpoint
 from fms.validation.spacetime import digest
 
 ROOT = Path(__file__).resolve().parents[2]
-PORTABLE = ROOT / 'instances/perturbations/portable_cell.json'
-SPATIAL = ROOT / 'instances/tiny/p6_joint.json'
+PORTABLE = ROOT / 'instances/perturbations/portable_cell_d05.json'
+SPATIAL = ROOT / 'instances/tiny/p6_joint_d05.json'
 
 
 def read(path):
