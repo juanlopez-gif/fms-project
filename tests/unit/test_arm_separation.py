@@ -6,7 +6,6 @@ import json
 import math
 from pathlib import Path
 
-import pytest
 import yaml
 
 from fms.domain.schemas import load_instance
