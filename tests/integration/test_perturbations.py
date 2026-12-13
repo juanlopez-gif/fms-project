@@ -15,7 +15,7 @@ ROOT=Path(__file__).resolve().parents[2]
 
 @pytest.fixture(scope='module')
 def execution():
-    instance=load_instance(ROOT/'instances/perturbations/portable_cell.json')
+    instance=load_instance(ROOT/'instances/perturbations/portable_cell_d05.json')
     config=json.loads((ROOT/'instances/perturbations/delays.json').read_text())
     result=run(instance,config,max_seconds=10,code_snapshot='0'*64)
     assert result['executable'],result.get('diagnostics')
@@ -90,7 +90,7 @@ def test_restore_every_action_stage_from_json(execution):
 
 @pytest.mark.parametrize('kind',['C_source','MOVE','D','L','PROCESS','U','C','D_sink'])
 def test_nonpreemptive_error_retains_custody_and_can_repair(kind):
-    i=load_instance(ROOT/'instances/perturbations/portable_cell.json')
+    i=load_instance(ROOT/'instances/perturbations/portable_cell_d05.json')
     r=run(i,dict(fail_action_type=kind,handling=dict(minimum=2,maximum=2),process=dict(minimum=2,maximum=2)),code_snapshot='0'*64)
     assert r['status']=='SAFE_STOP'
     assert r['safe_stop_report']['valid']
@@ -105,7 +105,7 @@ def test_nonpreemptive_error_retains_custody_and_can_repair(kind):
 
 
 def test_timeout_does_not_fake_completion_or_free_loaded_vehicle():
-    i=load_instance(ROOT/'instances/perturbations/portable_cell.json')
+    i=load_instance(ROOT/'instances/perturbations/portable_cell_d05.json')
     r=run(i,{},max_events=2,code_snapshot='0'*64)
     assert r['status']=='TIMEOUT' and not r['executable']
     assert any(v['cargo'] for v in r['checkpoint']['state']['vehicles'].values())
@@ -124,6 +124,8 @@ def test_checkpoint_rehashed_teleport_and_forged_observation_rejected(execution)
 
 def test_data_profiles_regenerate_graphs_routes_times_and_reject_narrow_access():
     cfg=json.loads((ROOT/'experiments/portability.json').read_text());rows=[]
+    cfg['instance']=cfg['instance'].replace('.json','_d05.json')
+    cfg['incompatible_instances']=[p.replace('.json','_d05.json') for p in cfg['incompatible_instances']]
     for profile in cfg['profiles']:
         i=apply_profile(load_instance(ROOT/cfg['instance']),profile['profile'])
         r=run(i,{},code_snapshot='0'*64)
@@ -140,7 +142,7 @@ def test_data_profiles_regenerate_graphs_routes_times_and_reject_narrow_access()
 
 
 def test_prestart_rejection_has_no_physical_start():
-    i=load_instance(ROOT/'instances/perturbations/portable_cell.json')
+    i=load_instance(ROOT/'instances/perturbations/portable_cell_d05.json')
     r=run(i,dict(fail_action_type='C_source',fail_after_start=False),code_snapshot='0'*64)
     assert r['status']=='SAFE_STOP' and r['safe_stop_report']['valid']
     assert not r['actual_trace']['events'] and len(r['commands'])==1
@@ -148,7 +150,7 @@ def test_prestart_rejection_has_no_physical_start():
 
 
 def test_safe_stop_visualizes_the_verified_drained_prefix(tmp_path):
-    instance = load_instance(ROOT/'instances/perturbations/portable_cell.json')
+    instance = load_instance(ROOT/'instances/perturbations/portable_cell_d05.json')
     receipt = run(instance, dict(fail_action_type='PROCESS'), code_snapshot='0'*64)
     checkpoint = receipt['checkpoint']
     failure = receipt['safe_stops'][0]
@@ -175,7 +177,7 @@ def test_safe_stop_visualizes_the_verified_drained_prefix(tmp_path):
 
 
 def test_explicit_repair_resumes_failed_command_without_reissuing_it():
-    i=load_instance(ROOT/'instances/perturbations/portable_cell.json')
+    i=load_instance(ROOT/'instances/perturbations/portable_cell_d05.json')
     stopped=run(i,dict(fail_action_type='PROCESS'),code_snapshot='0'*64)
     fixed=replan(i,json.loads(json.dumps(stopped['checkpoint'])),repair=True)
     assert fixed['executable'],fixed.get('diagnostics')
@@ -226,7 +228,7 @@ def test_checkpoint_type_boundaries_return_diagnostics(execution,path,replacemen
 
 @pytest.mark.parametrize('field,value',[('stopped',False),('failure_used',False)])
 def test_rehashed_fault_flags_cannot_bypass_explicit_repair(field,value):
-    i=load_instance(ROOT/'instances/perturbations/portable_cell.json')
+    i=load_instance(ROOT/'instances/perturbations/portable_cell_d05.json')
     stopped=run(i,dict(fail_action_type='PROCESS'),code_snapshot='0'*64)
     cp=deepcopy(stopped['checkpoint']);cp[field]=value
     cp['digest']=digest({k:v for k,v in cp.items() if k!='digest'})
@@ -239,7 +241,7 @@ def test_rehashed_fault_flags_cannot_bypass_explicit_repair(field,value):
 @pytest.mark.parametrize('kind',['PROCESS','MOVE','D','C_source'])
 @pytest.mark.parametrize('recover',[False,True])
 def test_pending_fault_survives_midaction_json_restart(kind,recover):
-    i=load_instance(ROOT/'instances/perturbations/portable_cell.json')
+    i=load_instance(ROOT/'instances/perturbations/portable_cell_d05.json')
     config=dict(fail_action_type=kind,recover=recover,lost_ack=True,duplicate_submit=True,
                 handling=dict(minimum=2,maximum=2),process=dict(minimum=2,maximum=2))
     original=run(i,config,code_snapshot='0'*64)
@@ -259,7 +261,7 @@ def test_pending_fault_survives_midaction_json_restart(kind,recover):
 
 @pytest.mark.parametrize('automatic',[False,True])
 def test_rejected_order_repair_uses_new_identity(automatic):
-    i=load_instance(ROOT/'instances/perturbations/portable_cell.json')
+    i=load_instance(ROOT/'instances/perturbations/portable_cell_d05.json')
     r=run(i,dict(fail_action_type='C_source',fail_after_start=False,recover=automatic),code_snapshot='0'*64)
     if not automatic:
         assert r['status']=='SAFE_STOP'
@@ -280,7 +282,7 @@ def test_malformed_perturbation_cli_is_structured_input_error(tmp_path,capsys,ra
     output=capsys.readouterr()
     assert json.loads(output.err)['error'] in {'ValueError','KeyError'}
     assert 'Traceback' not in output.err
-    assert main(['simulate','--instance',str(ROOT/'instances/perturbations/portable_cell.json'),
+    assert main(['simulate','--instance',str(ROOT/'instances/perturbations/portable_cell_d05.json'),
                  '--checkpoint',str(p),'--replan','--out',str(tmp_path/'out')])==2
     output=capsys.readouterr();assert 'Traceback' not in output.err
     assert json.loads(output.err)['detail']
@@ -288,12 +290,12 @@ def test_malformed_perturbation_cli_is_structured_input_error(tmp_path,capsys,ra
 
 @pytest.mark.parametrize('raw',[[],17,True,'malformed',{},dict(trace=None)])
 def test_run_rejects_malformed_checkpoint_before_provenance_access(raw):
-    i=load_instance(ROOT/'instances/perturbations/portable_cell.json')
+    i=load_instance(ROOT/'instances/perturbations/portable_cell_d05.json')
     with pytest.raises(ValueError,match='UNSUPPORTED_STATE'):run(i,checkpoint=raw)
 
 
 def test_repair_before_fault_does_not_authorize_later_failure():
-    i=load_instance(ROOT/'instances/perturbations/portable_cell.json')
+    i=load_instance(ROOT/'instances/perturbations/portable_cell_d05.json')
     r=run(i,dict(fail_action_type='PROCESS'),code_snapshot='0'*64)
     earlier=next(cp for cp in r['checkpoints'] if any(a['type']=='C_source' for a in cp['state']['active'].values()))
     resumed=replan(i,earlier,repair=True)
@@ -304,14 +306,14 @@ def test_repair_before_fault_does_not_authorize_later_failure():
 
 @pytest.mark.parametrize('raw',[False,[],17,'malformed'])
 def test_controller_does_not_coerce_falsey_invalid_configuration(raw):
-    i=load_instance(ROOT/'instances/perturbations/portable_cell.json')
+    i=load_instance(ROOT/'instances/perturbations/portable_cell_d05.json')
     with pytest.raises(ValueError):run(i,raw,code_snapshot='0'*64)
 
 
 @pytest.mark.parametrize('recover',[False,True])
 def test_zero_duration_terminal_move_reconciles_fault_before_checkpoint(recover):
     from fms.domain.schemas import Instance
-    raw=load_instance(ROOT/'instances/perturbations/portable_cell.json').model_dump(mode='json')
+    raw=load_instance(ROOT/'instances/perturbations/portable_cell_d05.json').model_dump(mode='json')
     raw['parking_slots'][0]['position']=raw['docks'][-1]['position']
     raw['vehicles'][0]['terminal_parking_id']=raw['parking_slots'][0]['id']
     i=Instance.model_validate(raw)

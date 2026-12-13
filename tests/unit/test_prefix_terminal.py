@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def parked_instance():
-    instance = load_instance(ROOT / 'instances/perturbations/portable_cell.json')
+    instance = load_instance(ROOT / 'instances/perturbations/portable_cell_d05.json')
     instance.vehicles[0].terminal_parking_id = instance.parking_slots[0].id
     return instance
 

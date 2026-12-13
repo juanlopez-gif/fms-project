@@ -2,6 +2,8 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P14-T00g1 (REFACTOR, HIGH): verificada PASS (ciclo 1, commit verificado 9333e6a sobre main b0870b6; AC1–AC5 PASS, suite completa 1856 passed; 6 ficheros, +35 LOC, 0 desvío de alcance). Sin hallazgos nuevos.
+
 Estado P14-T00h (DOCUMENTATION, HIGH): verificada PASS (ciclo 1, commit verificado ac23f69 sobre main c685895; AC1–AC4 PASS, suite completa 1856 passed; 4 ficheros, 0 desvío de alcance). Sin hallazgos nuevos. Nota para P14-T00g: re-medir test_perturbations.py (173 nodeids, clasificado MIGRATE por lectura parcial de asserts) tras migrar.
 
 Estado P14-T00f (SCIENTIFIC, CRITICAL): verificada PASS (ciclo 1, commit verificado 1e49ba1 sobre main bf9ceff; AC1–AC11 PASS, resultado POSITIVE, suite completa 1856 passed; 4 ficheros, 427/800 LOC, 0 desvío de alcance). Sin hallazgos nuevos.
