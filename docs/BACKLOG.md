@@ -2,6 +2,8 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P14-T00c3 (FEATURE, CRITICAL): verificada PASS (ciclo 1, commit verificado 1b380b2 sobre main 552132f; AC1–AC8 PASS, oráculo independiente exacto coincide, suite completa 1838 passed; 5 ficheros, 1341/1800 LOC, 0 desvío de alcance). Halla P14-T00c3-NF1 (abajo).
+
 Estado P14-T00c (FEATURE, CRITICAL): verificada PASS (ciclo 1, commit verificado 47c1359 sobre main 475a25c; AC1–AC5 PASS, oráculo check_t00c.py ORACLE PASS 40/15/25, 12 tests nuevos, suite completa 1830 passed; 7 ficheros, 483/900 LOC, 0 desvío de alcance). Halla P14-T00c-NF1 (abajo).
 
 Estado P14-T00a (DOCUMENTATION, CRITICAL): verificada PASS (ciclo 1, commit verificado 07349b0 sobre main 9c66c41; AC1–AC3 PASS, `check_adr.py` ORACLE PASS y autotests del oráculo, cálculo independiente 40/40 filas coincidentes; 3 ficheros, +274/400 LOC, 0 desvío de alcance). Hallazgos nuevos: P14-T00a-V1…V4, NF1 y NF2 (DISCOVERED). Resultado científico: NOT_APPLICABLE.
@@ -310,3 +312,4 @@ Estado P12-T07b (PERFORMANCE, HIGH; rediseño de P12-T07 con `plan_hash_nocode`)
 | P14-T00a-NF1 | DISCOVERED | MEDIUM | El plan de fase P14 afirma que `tiny/` cumple la regla de separación; es falso para 18 ficheros de `tiny/` (medición: 25 de 40 instancias incumplen, 15 cumplen). Confirmado por el Verificador. | Tratado en D-05 y en las tareas P14-T00b…T00k; el plan de fase queda para el Decisor. |
 | P14-T00a-NF2 | DISCOVERED | LOW | AGENTS.md §4 dice «INV-001…INV-012»; con INV-013 (target) pasa a ser INV-001…INV-013. AGENTS.md es ruta prohibida de la tarea. | Actualizar AGENTS.md en una tarea que lo permita. |
 | P13-GATE-V-NF2 | DISCOVERED | LOW | Higiene anterior a la tarea: 6 worktrees temporales registrados bajo `/tmp` (`p13t09a_wt` con su rama, `t08b_wt`, `tmp.csTR12ZlFf/wt`, tres `val-dry-*`); `check_repo.py` los tolera. Mismo hecho que P13-T10d-NF3. | `git worktree remove` en una tarea de higiene. |
+| P14-T00c3-NF1 | DISCOVERED | LOW | `INVARIANTS.md` dice de INV-013 «target (P14) … sin validador todavía» y `STATE.md` «sin validador aún» (P14-T00a), pero `src/fms/validation/arm_separation.py` y `validate-instance` ya aplican la regla en main. Anterior a esta tarea; INVARIANTS.md es ruta prohibida en ella. | Actualizar el estado de INV-013 en una tarea que permita INVARIANTS.md. |
