@@ -102,7 +102,7 @@ def test_pure_and_independent_of_started_order():
 def portfolio_plan(tmp_path_factory):
     out = tmp_path_factory.mktemp('repair') / 'solve'
     assert main(['--root', str(ROOT), 'solve', '--profile', 'spatial-portfolio', '--portfolio-strategy', 'portfolio',
-                 '--instance', str(ROOT / 'instances/tiny/parallel_two_jobs.json'), '--out', str(out)]) == 0
+                 '--instance', str(ROOT / 'instances/tiny/parallel_two_jobs_d05.json'), '--out', str(out)]) == 0
     return json.loads((out / 'plan.json').read_text())
 
 
