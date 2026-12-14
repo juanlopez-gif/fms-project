@@ -54,8 +54,8 @@ def _certificate(run, plan):
 def cell(tmp_path_factory):
     out = tmp_path_factory.mktemp('plan') / 'solve'
     assert main(['--root', str(ROOT), 'solve', '--profile', 'spatial-portfolio', '--portfolio-strategy', 'portfolio',
-                 '--instance', str(ROOT / 'instances/demo/cell.yaml'), '--out', str(out)]) == 0
-    return load_instance(ROOT / 'instances/demo/cell.yaml'), json.loads((out / 'plan.json').read_text())
+                 '--instance', str(ROOT / 'instances/demo/cell_d05.yaml'), '--out', str(out)]) == 0
+    return load_instance(ROOT / 'instances/demo/cell_d05.yaml'), json.loads((out / 'plan.json').read_text())
 
 
 @pytest.fixture(scope='module')
@@ -462,7 +462,7 @@ def test_isolated_late_unavailability_end_is_a_future_event(cell, late):
     if late == 'window':
         config['machine_unavailable'] = [dict(resource_id='M0', start=con(399), duration=con(1))]
     else:
-        raw = yaml.safe_load((ROOT / 'instances/demo/cell.yaml').read_text())
+        raw = yaml.safe_load((ROOT / 'instances/demo/cell_d05.yaml').read_text())
         raw['machines'][0]['calendar'] = [dict(start=399, end=400)]
         instance = Instance.model_validate(raw)
     run = _IdleProbe(instance, plan, config)
@@ -513,7 +513,7 @@ def test_isolated_interlock_edge_needs_spatial_clash_and_nominal_order(stop):
         assert len(bad) == len(rows), (kind, len(rows), len(bad))
 
 # ------------------------------------------------------------------ custody adapter (S1)
-PORTABLE = json.loads((ROOT / 'instances/perturbations/portable_cell.json').read_text())
+PORTABLE = json.loads((ROOT / 'instances/perturbations/portable_cell_d05.json').read_text())
 
 
 def copies(n):
