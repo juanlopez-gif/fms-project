@@ -18,7 +18,7 @@ from fms.simulation.controller import run
 from fms.validation.spacetime import plan_digest
 
 ROOT = Path(__file__).resolve().parents[2]
-PORTABLE = json.loads((ROOT / 'instances/perturbations/portable_cell.json').read_text())
+PORTABLE = json.loads((ROOT / 'instances/perturbations/portable_cell_d05.json').read_text())
 DELAYS = json.loads((ROOT / 'instances/perturbations/delays.json').read_text())
 SNAPSHOT = '0' * 64
 FOUR = [f'J{k}' for k in range(4)]
@@ -153,13 +153,14 @@ def test_blocked_without_cycle_is_not_deadlock():
 
 
 def test_no_deadlock_runs_unchanged():
-    # Values measured on base 6d22687 with the same calls (semantics 5).
+    # Values measured on base 6d22687 with the same calls (semantics 5); digests re-measured on
+    # portable_cell_d05 in P14-T00g4c (D-05): the logical plan differs only in instance_hash.
     expected = {
-        'n2': (copies(2), {}, 28, '302ebf59e805abf1cd889452272055a8d7ec70bf137b2df55b03489ddf51b91e'),
-        'n3': (copies(3), {}, 44, 'bb7ec04e79775b878ce65c5431777d50fae9dd9799337c6872e9b3c074f21185'),
-        'delays': (PORTABLE, DELAYS, 51, 'd15e049735925209c7ffc203163162ad3e0dfa6e5fb9c097e37c7e65c87e13fb'),
+        'n2': (copies(2), {}, 28, 'caaff51c2242b0ddc12bd2cd46a1d0fed965d8b4d86be5868f4f726e0a8bb63e'),
+        'n3': (copies(3), {}, 44, 'dd1b59458ae640871c6c30d848f5953519373df9e59e701da99db557aeae0f00'),
+        'delays': (PORTABLE, DELAYS, 51, 'f61c1429308e3f452109a955542c189aee1b3eecb6f51d82de86274823cd032c'),
         'cancel': (copies(4), {'seed': 1, 'job_cancelled': [{'job_id': 'J3', 'at': const(0)}]}, 44,
-                   'a02d19bd33ec50ad0e5eecf52fb5ac50731061b2c3221134ab659c0166756ee9'),
+                   '26a09be80b88d6ce4b5210cb36d438d3255ae10512c8097a0157e3b1fcf7433d'),
     }
     for name, (data, cfg, makespan, digest) in expected.items():
         result = simulate(data, cfg)
