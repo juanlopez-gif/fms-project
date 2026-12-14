@@ -21,8 +21,8 @@ from fms.validation.perturbations import replay_prefix, verify_execution
 from fms.validation.spacetime import digest
 
 ROOT = Path(__file__).resolve().parents[2]
-PORTABLE = ROOT / 'instances/perturbations/portable_cell.json'
-NARROW = ROOT / 'instances/perturbations/narrow_access.json'
+PORTABLE = ROOT / 'instances/perturbations/portable_cell_d05.json'
+NARROW = ROOT / 'instances/perturbations/narrow_access_d05.json'
 SNAPSHOT = '0' * 64
 
 
