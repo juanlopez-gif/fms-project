@@ -15,7 +15,7 @@ ROOT=Path(__file__).resolve().parents[2]
 CODE='e'*64
 
 
-def tiny():return load_instance(ROOT/'instances/tiny/p6_joint.json')
+def tiny():return load_instance(ROOT/'instances/tiny/p6_joint_d05.json')
 
 
 def checked_local(instance,**kw):
@@ -45,7 +45,7 @@ def test_advance_buffer_reservation_changes_real_actions_not_capacity():
 
 
 def test_coordinated_arm_choice_changes_service_without_resource_change():
-    data=tiny().model_dump();data['horizon']=30
+    data=load_instance(ROOT/'instances/tiny/p6_joint.json').model_dump();data['horizon']=30
     slow=deepcopy(data['arms'][1]);slow.update(id='A_slow',position=[0.5,1.8],service_duration=3.)
     data['arms'].append(slow);instance=Instance.model_validate(data)
     local=checked_local(instance);coordinated=checked_local(instance,arms='coordinated')

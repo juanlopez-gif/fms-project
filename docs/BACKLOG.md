@@ -2,6 +2,10 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P14-T00g3d (REFACTOR, CRITICAL): verificada PASS (ciclo 1, commit verificado 63a41f0 sobre main 458ffc6; AC1–AC4 PASS, suite completa 1856 passed; 2 ficheros, 0 desvío de alcance). Hallazgos nuevos (DISCOVERED):
+- P14-T00g3d-NF1 (DISCOVERED, LOW): `git worktree list` sigue mostrando 7 worktrees ajenos registrados en /tmp (p13t09a_wt, t08b_wt, tmp.csTR12ZlFf/wt y cuatro val-dry-*); AGENTS.md §5 prohíbe worktrees permanentes. Mismo asunto que P14-T00g3c-NF1.
+- P14-T00g3d-NF2 (DISCOVERED, LOW): `decider_evidence.txt` dice "10 passed" para el fichero sin parche; tiene 11 nodeids y el Verificador mide 11 passed en base y en el commit. Errata de la evidencia, sin efecto en ningún criterio.
+
 Estado P14-T00g3c (REFACTOR, CRITICAL): verificada PASS (ciclo 1, commit verificado faee71d sobre main 54cc357; AC1–AC5 PASS, suite completa 1856 passed; 3 ficheros, 0 desvío de alcance). Hallazgo nuevo (DISCOVERED):
 - P14-T00g3c-NF1 (DISCOVERED, LOW): `git worktree list` sigue mostrando 7 worktrees ajenos registrados en /tmp (p13t09a_wt, t08b_wt, tmp.csTR12ZlFf/wt y cuatro val-dry-*); AGENTS.md §5 prohíbe worktrees permanentes. Mantenimiento pendiente (mismo asunto que P14-T00g3b-NF1).
 
