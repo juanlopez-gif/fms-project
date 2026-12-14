@@ -16,7 +16,7 @@ from fms.validation.spacetime import digest
 from fms.visualization.metrics import metrics
 
 ROOT = Path(__file__).resolve().parents[2]
-PORTABLE = ROOT / 'instances/perturbations/portable_cell.json'
+PORTABLE = ROOT / 'instances/perturbations/portable_cell_d05.json'
 P3 = ROOT / 'instances/tiny/p3_single.yaml'
 PLAN = ROOT / 'instances/regression/p4_fleet_plan.json'
 SNAPSHOT = '0' * 64
