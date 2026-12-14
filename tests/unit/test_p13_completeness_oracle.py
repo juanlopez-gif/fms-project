@@ -24,7 +24,7 @@ _spec.loader.exec_module(completeness)
 
 UNI = lambda a, b: {'distribution': 'uniform', 'minimum': a, 'maximum': b}
 DELAY_LOW = dict(process=UNI(0, 2), handling=UNI(0, 1), transport=UNI(0, 1), seed=0, realization_key='job_sequence')
-PORTABLE_PATH = ROOT / 'instances/perturbations/portable_cell.json'
+PORTABLE_PATH = ROOT / 'instances/perturbations/portable_cell_d05.json'
 PORTABLE = json.loads(PORTABLE_PATH.read_text())
 
 
@@ -69,7 +69,7 @@ def _manifest(work, sub, four_path, rows):
             (d / (name + '.json')).write_text(json.dumps(body))
         runs.append(dict(instance=inst, profile='delay_low', strategy=strategy, seed=0, repeat=1, status=status,
                          receipt=name + '.json'))
-    instances = {'portable_cell': dict(path='instances/perturbations/portable_cell.json'), 'four': dict(path=str(four_path))}
+    instances = {'portable_cell': dict(path='instances/perturbations/portable_cell_d05.json'), 'four': dict(path=str(four_path))}
     (d / 'manifest.json').write_text(json.dumps(dict(instances=instances, runs=runs)))
     return d
 

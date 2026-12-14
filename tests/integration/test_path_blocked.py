@@ -27,7 +27,7 @@ from fms.validation.perturbations import verify_execution
 from fms.validation.spacetime import digest
 
 ROOT = Path(__file__).resolve().parents[2]
-PORTABLE = ROOT / 'instances/perturbations/portable_cell.json'
+PORTABLE = ROOT / 'instances/perturbations/portable_cell_d05.json'
 SNAPSHOT = '0' * 64
 MOVES = ('MOVE', 'EMPTY_MOVE')
 
@@ -288,7 +288,7 @@ def test_cli_center_outside_exits_2_without_report(tmp_path):
 def test_plan_execution_through_a_block_is_not_executable(tmp_path):
     from fms.cli import main
     from fms.simulation.plan_execution import plan_actions, run_plan
-    cell = ROOT / 'instances/demo/cell.yaml'
+    cell = ROOT / 'instances/demo/cell_d05.yaml'
     out = tmp_path / 'solve'
     assert main(['--root', str(ROOT), 'solve', '--profile', 'spatial-portfolio', '--portfolio-strategy', 'portfolio',
                  '--instance', str(cell), '--out', str(out)]) == 0
