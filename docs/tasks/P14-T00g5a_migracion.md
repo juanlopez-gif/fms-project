@@ -71,7 +71,11 @@ DIFF ORACLE PASS (2 prescribed substitutions in 1 files)
 
 ### Suite completa sin parche (`run_suite.sh -p no:cacheprovider`)
 
-PENDIENTE: la suite completa seguía en ejecución (27 %, sin fallos) cuando se cerró la sesión del Implementador; no se registra resultado.
+```
+1856 passed in 1438.13s (0:23:58)
+```
+
+SUITE COMPLETA: 1856 passed, 0 failed (exit 0; ejecutada sobre el commit con el test migrado, sin parche).
 
 ## Qué queda del lote g5
 
