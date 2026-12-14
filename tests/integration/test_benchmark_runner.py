@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[2]
 
 
 def test_real_cli_campaign_freezes_layouts_and_exports_recomputable_rows(tmp_path,monkeypatch):
-    config=yaml.safe_load((ROOT/'experiments/comparison_tiny.yaml').read_text())
+    config=yaml.safe_load((ROOT/'experiments/comparison_tiny_d05.yaml').read_text())
     config['scenarios']=config['scenarios'][:2]
     config['evaluation_scenario_ids']=['processing_heavy']
     path=tmp_path/'config.yaml';path.write_text(yaml.safe_dump(config))
