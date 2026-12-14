@@ -42,7 +42,7 @@ def _stalls(r):
 
 @pytest.fixture(scope='module')
 def cell(tmp_path_factory):
-    return _solve(tmp_path_factory, 'instances/demo/cell.yaml')
+    return _solve(tmp_path_factory, 'instances/demo/cell_d05.yaml')
 
 
 @pytest.fixture(scope='module')
@@ -171,6 +171,6 @@ def test_no_stall_without_a_stop(cell):
 
 
 def test_portable_cell_does_not_stall(tmp_path_factory):
-    instance, plan = _solve(tmp_path_factory, 'instances/perturbations/portable_cell.json')
+    instance, plan = _solve(tmp_path_factory, 'instances/perturbations/portable_cell_d05.json')
     r = _json(run_strategy(instance, deepcopy(plan), deepcopy(DELAY_LOW), 'S3'))
     assert r['status'] == 'FEASIBLE' and _stalls(r) == []
