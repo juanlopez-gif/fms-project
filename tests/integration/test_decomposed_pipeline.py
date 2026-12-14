@@ -14,7 +14,9 @@ from fms.simulation.replay import replay
 from fms.validation.spacetime import verify
 
 ROOT = Path(__file__).resolve().parents[2]
-D02_PATH = ROOT / 'docs/decisions/D-02-metodo-produccion.json'
+# D-05 (P14-T00g4d): the demo acceptance test runs on the conforming *_d05 demos with the guardrails
+# measured in P14-T00d (results/p14_d05_baseline), not with the D-02 thresholds of the pre-rule demos.
+D05_MANIFEST = ROOT / 'results/p14_d05_baseline/manifest.json'
 
 
 @pytest.mark.parametrize('name,vehicles,machines,jobs',[('cell',4,3,6),('expanded',8,6,12)])
@@ -48,9 +50,9 @@ def _overlapping_process_pairs(plan):
                if a['job_id']!=b['job_id'] and a['start']<b['end'] and b['start']<a['end'])
 
 
-@pytest.mark.parametrize('name',['cell','expanded'])
+@pytest.mark.parametrize('name',['cell_d05','expanded_d05'])
 def test_required_demo_pipeline(name,tmp_path):
-    threshold=json.loads(D02_PATH.read_text())['thresholds'][name]['makespan_max']
+    threshold=json.loads(D05_MANIFEST.read_text())['guardrails'][name]['makespan_max']
     instance_path=str(ROOT/f'instances/demo/{name}.yaml')
     hashes=[]
     for run in (1,2):
