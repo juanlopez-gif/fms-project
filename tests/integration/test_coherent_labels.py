@@ -17,7 +17,7 @@ from fms.validation.spacetime import plan_digest
 from fms.visualization.metrics import bundle_metrics, metrics
 
 ROOT = Path(__file__).resolve().parents[2]
-INSTANCE = ROOT / 'instances/tiny/parallel_static_blocker.json'
+INSTANCE = ROOT / 'instances/tiny/parallel_static_blocker_d05.json'
 UNATTESTED = {'valid': None, 'executable': False, 'scope': 'FLEET_SPATIAL', 'violations': [], 'piece_states': []}
 
 
