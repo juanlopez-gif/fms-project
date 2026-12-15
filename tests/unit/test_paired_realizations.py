@@ -73,7 +73,7 @@ def realized(events):
 @pytest.fixture(scope='module')
 def scenario(tmp_path_factory):
     tmp = tmp_path_factory.mktemp('paired')
-    data = json.loads((ROOT / 'instances/tiny/mission_interleaving.json').read_text()); data['horizon'] = 300
+    data = json.loads((ROOT / 'instances/tiny/mission_interleaving_d05.json').read_text()); data['horizon'] = 300
     (tmp / 'mi300.json').write_text(json.dumps(data))
     instance = load_instance(tmp / 'mi300.json')
     assert main(['--root', str(ROOT), 'solve', '--profile', 'spatial-portfolio', '--portfolio-strategy', 'portfolio',
