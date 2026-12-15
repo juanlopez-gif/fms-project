@@ -179,7 +179,7 @@ def test_job_sequence_ordinal_multi_operation(tmp_path):
     its PROCESS repeat (ordinal >= 1). A validator that keys every draw with ordinal 0 must fail
     here: the realized delays are checked against the draw with the true ordinal and at least
     one of them differs from the draw with ordinal 0."""
-    data = json.loads((ROOT / 'instances/benchmarks/route_templates.json').read_text()); data['horizon'] = 700
+    data = json.loads((ROOT / 'instances/benchmarks/route_templates_d05.json').read_text()); data['horizon'] = 700
     (tmp_path / 'rt700.json').write_text(json.dumps(data))
     instance = load_instance(tmp_path / 'rt700.json')
     wide = dict(distribution='uniform', minimum=1, maximum=9)
