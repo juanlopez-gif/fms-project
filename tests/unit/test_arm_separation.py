@@ -111,7 +111,7 @@ def loadable_instances():
 def test_arm_separation_pre_rule_registry_matches_measurement():
     instances = loadable_instances()
     violating = {rel for rel, inst in instances.items() if independent_violations(inst)}
-    assert (len(instances), len(violating)) == (53, 25)
+    assert (len(instances), len(violating)) == (54, 25)
     data = json.loads(REGISTRY.read_text(encoding='utf-8'))
     entries = data['entries'] if isinstance(data, dict) else data
     assert len(entries) == 25
