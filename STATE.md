@@ -32,6 +32,8 @@ P14-T00g5c (migración de `test_observation_basis.py` a `portable_cell_d05` y `m
 
 P14-T00g6a (migración de `test_independent_history.py`, `test_job_cancelled.py`, `test_new_job.py` y `test_spatial_missions.py` a `mission_*_d05`): verificada PASS en el ciclo 1 (commit verificado `ad8353a`; pendiente de merge). Los 74 nodeids pasan con el parche de sonda de D-05 y sin él; suite completa 1874 passed. Cambian 4 rutas y una caja de obstáculo (5 líneas), ningún assert. Quedan por migrar los ficheros restantes de g5/g6, g8 y P14-T00j.
 
+P14-T00i3 (instancia `parallel_static_blocker_d05` conforme con D-05, resultado D-02 medido y censo 52 → 53): verificada PASS en el ciclo 1 (commit verificado `add33bc`; pendiente de merge). Plan FEASIBLE ejecutable y determinista (14, 6), con y sin parche de sonda; no es óptimo (cota inferior 10). Suite completa 1877 passed. Habilita la migración del lote g6 (test_coherent_labels.py y test_spatial_portfolio.py). Hallazgos P14-T00i3-NF1 a NF3. Resultado científico POSITIVE.
+
 P14-T00g6b (migración de `test_residual_model.py` a `parallel_two_jobs_d05`): verificada PASS en el ciclo 1 (commit verificado `8b87632`; pendiente de merge). Los 7 nodeids pasan con el parche de sonda de D-05 y sin él; suite completa 1874 passed. Cambia 1 ruta, ningún assert. Resultado científico NOT_APPLICABLE.
 
 P14-T00i2 (5 instancias `mission_*_d05` conformes con D-05, resultado D-02 medido y censo 47 → 52): verificada PASS en el ciclo 1 (commit verificado `5eda5da`; pendiente de merge). Planes FEASIBLE ejecutables y deterministas (42, 35), (44, 37), (10, 6), (52, 20), (31, 26); no son óptimos. Suite completa 1874 passed. Hallazgos P14-T00i2-NF1 y NF2. Resultado científico POSITIVE.
