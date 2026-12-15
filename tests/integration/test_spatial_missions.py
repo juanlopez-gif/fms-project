@@ -18,7 +18,7 @@ ROOT = Path(__file__).parents[2]
 def planner_cases():
     results = {}
     for name in ('interleaving', 'handoff', 'wait', 'bounded_buffer', 'interleaving_detour'):
-        instance = load_instance(ROOT / 'instances/tiny' / f'mission_{name}.json')
+        instance = load_instance(ROOT / 'instances/tiny' / f'mission_{name}_d05.json')
         plan = solve(instance, root=ROOT, max_seconds=8, max_iterations=10)
         bundle = verify_bundle(instance, plan)
         assert bundle['report']['executable'], bundle['report']['diagnostics']

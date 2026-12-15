@@ -36,7 +36,7 @@ def uniform(a, b):
 
 
 def instance(**changes):
-    base = load_instance(ROOT / 'instances/tiny/mission_interleaving.json')
+    base = load_instance(ROOT / 'instances/tiny/mission_interleaving_d05.json')
     data = dict(base.model_dump(mode='json'), horizon=300)
     for key, value in changes.items():
         data[key] = value(data[key]) if callable(value) else value
@@ -415,7 +415,7 @@ def test_engine_fault_two_arms_on_one_service(monkeypatch, nominal):
 
 
 def test_engine_fault_arm_workspace_obstacle(monkeypatch, nominal):
-    box = [{'id': 'B0', 'minimum': [0.0, 3.0], 'maximum': [0.2, 3.2]}]   # within reach of R_source only
+    box = [{'id': 'B0', 'minimum': [0.0, 1.8], 'maximum': [0.2, 2.0]}]   # within reach of R_source only
     pick = find(nominal, 'C_source', 'J0')
     check_fault(monkeypatch, instance(obstacles=box), {}, nominal, ignoring('ARM_OBSTACLE'),
                 'ARM_OBSTACLE', 'ARM_OBSTACLE', pick['id'])
