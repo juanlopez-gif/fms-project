@@ -145,4 +145,8 @@ Ningún test se migra aquí.
 
 ## Suite
 
-Suite completa (run_suite.sh) lanzada sobre bc5fedb en un clon limpio; resultado pendiente al cerrar esta sesión (el Implementador no la vio terminar). El controlador la ejecuta sobre el commit verificado.
+Ejecutada con `$HOME/fms_prompts/fms/tools/run_suite.sh -p no:cacheprovider` desde la raíz de un clon
+limpio del commit bc5fedb (mismos src/, tests/ e instancias que la cabeza; el commit posterior solo añade
+este informe). Salida final: `1874 passed in 1424.69s (0:23:44)`, exit 0.
+
+SUITE COMPLETA (run_suite.sh): 1874 passed, 0 failed, exit 0
