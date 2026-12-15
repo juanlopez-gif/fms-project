@@ -73,4 +73,6 @@ ORACLE PASS
 
 ## Suite completa
 
-Pendiente: la suite completa (run_suite.sh) estaba en curso al cerrar la sesión del ciclo 1 (15 % sin fallos); la línea de resultado se añadirá con el número real.
+`$HOME/fms_prompts/fms/tools/run_suite.sh -p no:cacheprovider` sobre el commit 37a6f1b (rama de la tarea; los commits posteriores solo añaden este informe):
+
+SUITE COMPLETA (run_suite.sh): 1877 passed, 0 failed, exit 0
