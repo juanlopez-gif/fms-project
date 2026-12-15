@@ -2,6 +2,8 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P14-T00i4 (SCIENTIFIC, CRITICAL): verificada PASS (ciclo 1, commit verificado f9ecee2 sobre main 74bf698; suite completa 1880 passed; 4 ficheros, 0 desvío de alcance; resultado POSITIVE: instancia route_templates_d05 conforme con D-05, plan FEASIBLE ejecutable (24, 12), censo 54/25). Sin hallazgos nuevos. Sin movimientos de ciclo de vida.
+
 Estado P14-T00i3 (SCIENTIFIC, CRITICAL): verificada PASS (ciclo 1, commit verificado add33bc sobre main 92cb905; AC1–AC11 PASS, suite completa 1877 passed; 4 ficheros, 0 desvío de alcance; resultado POSITIVE: instancia parallel_static_blocker_d05 conforme con D-05, plan FEASIBLE ejecutable (14, 6), censo 53/25). Hallazgos nuevos (DISCOVERED): P14-T00i3-NF1, NF2, NF3. Sin movimientos de ciclo de vida.
 
 Estado P14-T00g5c (REFACTOR, CRITICAL): verificada PASS (ciclo 2, commit verificado bc68c2f sobre main 9da3c9e; AC1–AC5 PASS, suite completa 1874 passed; 2 ficheros, 0 desvío de alcance). Hallazgos nuevos (DISCOVERED): P14-T00g5c-NF1 y P14-T00g5c-NF2. Sin movimientos de ciclo de vida.
