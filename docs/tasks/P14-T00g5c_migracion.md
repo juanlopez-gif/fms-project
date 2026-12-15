@@ -24,8 +24,15 @@ DIFF ORACLE PASS (2 prescribed substitutions in 1 files)
 
 check_patched.sh de P14-T00g6a: `PATCHED BATCH PASS`.
 
-Suite completa sin parche (run_suite.sh -p no:cacheprovider): PENDIENTE — no había terminado al cierre de la sesión
-del Implementador (iba por el 23 %); sin fallos hasta ese punto.
+Suite completa sin parche (run_suite.sh -p no:cacheprovider, árbol de la rama, ciclo 2):
+
+```
+1874 passed in 1421.65s (0:23:41)
+```
+
+SUITE COMPLETA: 1874 passed, 0 failed
+
+En el ciclo 1, una ejecución anterior dio 1 failed: tests/integration/test_decomposed_pipeline.py::test_required_demo_pipeline[cell_d05], con plan_hash distinto entre dos solve. Ese test queda fuera de este fichero y en esta ejecución pasa: parece un no determinismo intermitente previo (posible hallazgo).
 
 ## Qué queda
 - g5: test_plan_execution, test_plan_execution_shift, test_transport_delay, test_parallel_planner (8 casos
