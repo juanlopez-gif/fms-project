@@ -26,7 +26,7 @@ from fms.validation.perturbations import verify_execution
 from fms.validation.spacetime import digest
 
 ROOT = Path(__file__).resolve().parents[2]
-INST = ROOT / 'instances/tiny/mission_interleaving.json'
+INST = ROOT / 'instances/tiny/mission_interleaving_d05.json'
 SNAPSHOT = '0' * 64
 
 
