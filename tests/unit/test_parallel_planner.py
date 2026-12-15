@@ -11,7 +11,7 @@ from fms.routing.parallel import solve
 from fms.routing.parallel_timing import _contact_ticks, _forbidden_differences
 from fms.simulation.spacetime_replay import verify_bundle
 
-FIXTURE = Path(__file__).parents[1] / 'fixtures' / 'parallel_two_jobs.json'
+FIXTURE = Path(__file__).parents[2] / 'instances/tiny/parallel_two_jobs_d05.json'
 
 
 def fixture(horizon=100):
@@ -76,7 +76,7 @@ def test_zero_budget_is_unknown_without_fabricating_spatial_data():
 
 @pytest.fixture(scope='module')
 def cell_serial_seed():
-    instance = load_instance(Path(__file__).parents[2] / 'instances/demo/cell.yaml')
+    instance = load_instance(Path(__file__).parents[2] / 'instances/demo/cell_d05.yaml')
     serial = decomposed.solve(instance, max_seconds=30)
     assert serial.status == 'FEASIBLE'
     seed = {
