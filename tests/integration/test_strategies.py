@@ -26,12 +26,12 @@ def _solve(factory, rel):
 
 @pytest.fixture(scope='module')
 def portable(tmp_path_factory):
-    return _solve(tmp_path_factory, 'instances/perturbations/portable_cell.json')
+    return _solve(tmp_path_factory, 'instances/perturbations/portable_cell_d05.json')
 
 
 @pytest.fixture(scope='module')
 def two(tmp_path_factory):
-    return _solve(tmp_path_factory, 'instances/tiny/parallel_two_jobs.json')
+    return _solve(tmp_path_factory, 'instances/tiny/parallel_two_jobs_d05.json')
 
 
 @pytest.fixture(scope='module')

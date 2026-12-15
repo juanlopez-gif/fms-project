@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.fixture(scope='module')
 def two(tmp_path_factory):
-    rel = 'instances/tiny/parallel_two_jobs.json'
+    rel = 'instances/tiny/parallel_two_jobs_d05.json'
     out = tmp_path_factory.mktemp('plan') / 'solve'
     assert main(['--root', str(ROOT), 'solve', '--profile', 'spatial-portfolio', '--portfolio-strategy', 'portfolio',
                  '--instance', str(ROOT / rel), '--out', str(out)]) == 0

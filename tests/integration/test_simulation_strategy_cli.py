@@ -9,7 +9,7 @@ from fms.domain.schemas import load_instance
 from fms.simulation.strategies import run_strategy
 
 ROOT = Path(__file__).resolve().parents[2]
-INSTANCE = ROOT / 'instances/tiny/parallel_two_jobs.json'
+INSTANCE = ROOT / 'instances/tiny/parallel_two_jobs_d05.json'
 
 
 def delays(seed, **kw):

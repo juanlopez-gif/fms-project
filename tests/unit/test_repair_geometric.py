@@ -12,7 +12,7 @@ from fms.domain.schemas import load_instance
 from fms.simulation.repair import affected_set
 
 ROOT = Path(__file__).resolve().parents[2]
-INSTANCE = ROOT / 'instances/tiny/parallel_two_jobs.json'
+INSTANCE = ROOT / 'instances/tiny/parallel_two_jobs_d05.json'
 
 # AMR VA moves (0,0)->(4,0) in [2,6]; AMR VB moves (2,-2)->(2,2) in [8,12]: no conflict nominally, but VA's
 # move shifted to [8,12] crosses VB's at (2,0) at tick 10. y:d (VB) starts at 14 where y:b ends; y:c is far.
