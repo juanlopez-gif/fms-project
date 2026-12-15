@@ -9,7 +9,7 @@ from fms.simulation.controller import run
 from fms.validation.perturbations import verify_execution
 
 ROOT = Path(__file__).resolve().parents[2]
-INSTANCE = ROOT / 'instances/perturbations/portable_cell.json'
+INSTANCE = ROOT / 'instances/perturbations/portable_cell_d05.json'
 
 
 def _latency(value):
@@ -94,7 +94,7 @@ def test_one_capture_per_tick_after_completions(results):
 
 def test_terminal_parking_waits_for_the_last_unload():
     # portable_cell has no terminal parking; mission_wait requires it.
-    instance = load_instance(ROOT / 'instances/tiny/mission_wait.json')
+    instance = load_instance(ROOT / 'instances/tiny/mission_wait_d05.json')
     result = run(instance, _latency(8), max_seconds=10, code_snapshot='0' * 64)
     assert result['status'] == 'FEASIBLE', result.get('diagnostics')
     assert _unobserved_uses(result) == []

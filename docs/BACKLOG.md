@@ -2,6 +2,8 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P14-T00g5c (REFACTOR, CRITICAL): verificada PASS (ciclo 2, commit verificado bc68c2f sobre main 9da3c9e; AC1–AC5 PASS, suite completa 1874 passed; 2 ficheros, 0 desvío de alcance). Hallazgos nuevos (DISCOVERED): P14-T00g5c-NF1 y P14-T00g5c-NF2. Sin movimientos de ciclo de vida.
+
 Estado P14-T00g4a (REFACTOR, CRITICAL): verificada PASS (ciclo 1, commit verificado aafe582 sobre main ff1b392; AC1–AC5 PASS, suite completa 1856 passed; 2 ficheros, 0 desvío de alcance). Hallazgos nuevos: ninguno. Sin movimientos de ciclo de vida.
 
 Estado P14-T00g3d (REFACTOR, CRITICAL): verificada PASS (ciclo 1, commit verificado 63a41f0 sobre main 458ffc6; AC1–AC4 PASS, suite completa 1856 passed; 2 ficheros, 0 desvío de alcance). Hallazgos nuevos (DISCOVERED):
@@ -355,3 +357,5 @@ Estado P12-T07b (PERFORMANCE, HIGH; rediseño de P12-T07 con `plan_hash_nocode`)
 | P14-T00g5b-NF3 | DISCOVERED | LOW | `INVARIANTS.md` (INV-013) sigue diciendo «sin validador todavía», pero `fms.validation.arm_separation.check_arm_separation` ya existe en `main` (P14-T00c). Documentación desactualizada; el Documentador no puede editarla (ruta prohibida por el contrato). | Corregir la fila INV-013 en una tarea que permita `INVARIANTS.md`. |
 | P14-T00i2-NF1 | DISCOVERED | LOW | `readiness.oracle_defined` del contrato dice «17 check_self_tests» pero el contrato contiene 19 (los 19 pasan). Texto del contrato. | Sin acción de código; corregir la cifra en futuros contratos. |
 | P14-T00i2-NF2 | DISCOVERED | LOW | `git worktree list` muestra 11 worktrees antiguos en `/tmp` de otras tareas (`p13t09a_wt`, `p14g4a_wt`, `wt_g5b`, `wt_t00i1`, `val-dry-*`), contra AGENTS.md §5. Repite P14-T00g5b-NF1. | Limpieza de higiene por el Decisor. |
+| P14-T00g5c-NF1 | DISCOVERED | MEDIUM | Posible no determinismo de `plan_hash` en `tests/integration/test_decomposed_pipeline.py::test_required_demo_pipeline[cell_d05]`: el Implementador vio 1 failed de 1874 en el ciclo 1; no se repitió en su ciclo 2 ni en la ejecución del Verificador (no reproducido). Ajeno al cambio. | Tarea propia que repita ese test N veces sobre `main`, también con la máquina cargada. |
+| P14-T00g5c-NF2 | DISCOVERED | LOW | `git worktree list` muestra 12 worktrees persistentes en `/tmp` de otras sesiones, entre ellos `/tmp/wt_g5c`, contra AGENTS.md §5. Repite P14-T00i2-NF2. | Limpieza de higiene por el Decisor. |
