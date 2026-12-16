@@ -22,9 +22,13 @@ from fms.validation.perturbations import verify_execution, verify_hold
 from fms.validation.spacetime import digest
 
 ROOT = Path(__file__).resolve().parents[2]
-PORTABLE = ROOT / 'instances/perturbations/portable_cell.json'
-NARROW = ROOT / 'instances/perturbations/narrow_access.json'
-CELL = ROOT / 'instances/demo/cell.yaml'
+PORTABLE = ROOT / 'instances/perturbations/portable_cell_d05.json'
+NARROW = ROOT / 'instances/perturbations/narrow_access_d05.json'
+CELL = ROOT / 'instances/demo/cell_d05.yaml'
+# P14-T00g5d (D-05): the two-retained-movements case of test_plan_multi_vehicle_outcome_is_honest only occurs on
+# the pre-rule demo; no *_d05 instance reproduces it (measured in P14-T00g5d), so that test stays on cell.yaml
+# (KEEP_PRE_RULE, P14-T00j).
+CELL_PRE_RULE = ROOT / 'instances/demo/cell.yaml'
 SNAPSHOT = '0' * 64
 MOVES = {'MOVE', 'EMPTY_MOVE'}
 
@@ -208,14 +212,23 @@ def test_empty_move_delay_and_midway_checkpoint():
 
 # ---------- --plan: deviation, no retiming, honest outcome ----------
 
-@pytest.fixture(scope='module')
-def canonical(tmp_path_factory):
+def _solve(tmp_path_factory, path):
     from fms.cli import main
     out = tmp_path_factory.mktemp('plan') / 'solve'
     assert main(['--root', str(ROOT), 'solve', '--profile', 'spatial-portfolio', '--portfolio-strategy', 'portfolio',
-                 '--instance', str(CELL), '--out', str(out)]) == 0
+                 '--instance', str(path), '--out', str(out)]) == 0
     plan_path = out / 'plan.json'
-    return load_instance(CELL), json.loads(plan_path.read_text()), plan_path
+    return load_instance(path), json.loads(plan_path.read_text()), plan_path
+
+
+@pytest.fixture(scope='module')
+def canonical(tmp_path_factory):
+    return _solve(tmp_path_factory, CELL)
+
+
+@pytest.fixture(scope='module')
+def canonical_pre_rule(tmp_path_factory):
+    return _solve(tmp_path_factory, CELL_PRE_RULE)
 
 
 def test_plan_execution_with_transport_delay(canonical, tmp_path):
@@ -258,13 +271,13 @@ FALSE_CAUSES = ('ACTION_LINK', 'ACTION_COVERAGE', 'CONTINUITY')
 
 
 @pytest.mark.parametrize('seed', range(8))
-def test_plan_multi_vehicle_outcome_is_honest(canonical, seed):
+def test_plan_multi_vehicle_outcome_is_honest(canonical_pre_rule, seed):
     """Several vehicles under --plan: the hold is valid (verify_hold) or SAFE_STOP_FAILED for a physical cause only.
 
     With two or more active movements retained, the validator (fixed in P13-T04v) checks each movement against
     its own vehicle's pending segments, so no false ACTION_LINK / ACTION_COVERAGE / CONTINUITY appears.
     """
-    instance, plan, _ = canonical
+    instance, plan, _ = canonical_pre_rule
     receipt = run_plan(instance, plan, {'seed': seed, 'transport': {'distribution': 'uniform', 'minimum': 0, 'maximum': 3}})
     assert not receipt['executable'] and 'bundle' not in receipt
     report = receipt['safe_stop_report']
