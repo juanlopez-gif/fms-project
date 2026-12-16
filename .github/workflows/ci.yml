@@ -40,7 +40,7 @@ jobs:
         run: |
           unset PYTHONPATH
           py="$RUNNER_TEMP/wenv/bin/python"
-          for n in cell expanded; do
+          for n in cell_d05 expanded_d05; do
             "$py" -I -m fms.cli solve --instance "$GITHUB_WORKSPACE/instances/demo/$n.yaml" --out "out/$n"
             "$py" -I -m fms.cli verify --instance "$GITHUB_WORKSPACE/instances/demo/$n.yaml" --plan "out/$n/plan.json"
             "$py" -I -c "import json,sys; r=json.load(open('out/$n/spatial_report.json')); sys.exit(0 if r['executable'] is True else 1)"
