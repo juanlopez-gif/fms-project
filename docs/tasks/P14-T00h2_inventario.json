@@ -1,0 +1,158 @@
+{
+ "task": "P14-T00h2",
+ "patch": "docs/tasks/P14-T00h_blocking.patch",
+ "patch_sha256": "e1d1250cc9bd49146465531df4bc0655c345ff5a5c6c9fa844660d7c887b712d",
+ "measured_commit": "2f6816a42868e17c220ec8ca204b1e808a5f7b96",
+ "suite": {
+  "exit": 1,
+  "total": 1899,
+  "failed": 16,
+  "passed": 1883
+ },
+ "failing_tests": [
+  {
+   "nodeid": "tests/integration/test_experiments.py::test_coordinated_arm_choice_changes_service_without_resource_change",
+   "instances": [
+    "instances/tiny/p6_joint.json"
+   ],
+   "class": "KEEP_PRE_RULE",
+   "reason": "oráculo p6_joint (AGENTS.md §8, KEEP_PRE_RULE declarado en la migración g3d); en P14-T00j cambia solo su expectativa",
+   "batch": "P14-T00j"
+  },
+  {
+   "nodeid": "tests/integration/test_experiments.py::test_traffic_feedback_rejects_blocked_distance_design",
+   "instances": [
+    "instances/benchmarks/traffic_blocking.json"
+   ],
+   "class": "EXACT_VALUE",
+   "reason": "usa traffic_blocking.json sin versión *_d05 y fija objective==14; g3d lo dejó sin cambios a la espera de traffic_blocking_d05",
+   "batch": "P14-T00g9"
+  },
+  {
+   "nodeid": "tests/integration/test_plan_execution.py::test_cli_publishes_unsafe_hold_with_exit_4",
+   "instances": [
+    "instances/demo/cell.yaml"
+   ],
+   "class": "KEEP_PRE_RULE",
+   "reason": "CELL_PRE_RULE: fixture cell sobre demo/cell.yaml anterior a la regla, KEEP_PRE_RULE declarado en la migración g; en P14-T00j cambia su expectativa",
+   "batch": "P14-T00j"
+  },
+  {
+   "nodeid": "tests/integration/test_plan_execution.py::test_unsafe_hold_is_detected_and_published_invalid",
+   "instances": [
+    "instances/demo/cell.yaml"
+   ],
+   "class": "KEEP_PRE_RULE",
+   "reason": "CELL_PRE_RULE: fixture cell sobre demo/cell.yaml anterior a la regla, KEEP_PRE_RULE declarado en la migración g; en P14-T00j cambia su expectativa",
+   "batch": "P14-T00j"
+  },
+  {
+   "nodeid": "tests/integration/test_transport_delay.py::test_plan_multi_vehicle_outcome_is_honest[0]",
+   "instances": [
+    "instances/demo/cell.yaml"
+   ],
+   "class": "KEEP_PRE_RULE",
+   "reason": "test_plan_multi_vehicle_outcome_is_honest parametrizado (seed 0..7, fixture canonical_pre_rule) sobre cell.yaml: KEEP_PRE_RULE declarado; cambia su expectativa en P14-T00j",
+   "batch": "P14-T00j"
+  },
+  {
+   "nodeid": "tests/integration/test_transport_delay.py::test_plan_multi_vehicle_outcome_is_honest[1]",
+   "instances": [
+    "instances/demo/cell.yaml"
+   ],
+   "class": "KEEP_PRE_RULE",
+   "reason": "test_plan_multi_vehicle_outcome_is_honest parametrizado (seed 0..7, fixture canonical_pre_rule) sobre cell.yaml: KEEP_PRE_RULE declarado; cambia su expectativa en P14-T00j",
+   "batch": "P14-T00j"
+  },
+  {
+   "nodeid": "tests/integration/test_transport_delay.py::test_plan_multi_vehicle_outcome_is_honest[2]",
+   "instances": [
+    "instances/demo/cell.yaml"
+   ],
+   "class": "KEEP_PRE_RULE",
+   "reason": "test_plan_multi_vehicle_outcome_is_honest parametrizado (seed 0..7, fixture canonical_pre_rule) sobre cell.yaml: KEEP_PRE_RULE declarado; cambia su expectativa en P14-T00j",
+   "batch": "P14-T00j"
+  },
+  {
+   "nodeid": "tests/integration/test_transport_delay.py::test_plan_multi_vehicle_outcome_is_honest[3]",
+   "instances": [
+    "instances/demo/cell.yaml"
+   ],
+   "class": "KEEP_PRE_RULE",
+   "reason": "test_plan_multi_vehicle_outcome_is_honest parametrizado (seed 0..7, fixture canonical_pre_rule) sobre cell.yaml: KEEP_PRE_RULE declarado; cambia su expectativa en P14-T00j",
+   "batch": "P14-T00j"
+  },
+  {
+   "nodeid": "tests/integration/test_transport_delay.py::test_plan_multi_vehicle_outcome_is_honest[4]",
+   "instances": [
+    "instances/demo/cell.yaml"
+   ],
+   "class": "KEEP_PRE_RULE",
+   "reason": "test_plan_multi_vehicle_outcome_is_honest parametrizado (seed 0..7, fixture canonical_pre_rule) sobre cell.yaml: KEEP_PRE_RULE declarado; cambia su expectativa en P14-T00j",
+   "batch": "P14-T00j"
+  },
+  {
+   "nodeid": "tests/integration/test_transport_delay.py::test_plan_multi_vehicle_outcome_is_honest[5]",
+   "instances": [
+    "instances/demo/cell.yaml"
+   ],
+   "class": "KEEP_PRE_RULE",
+   "reason": "test_plan_multi_vehicle_outcome_is_honest parametrizado (seed 0..7, fixture canonical_pre_rule) sobre cell.yaml: KEEP_PRE_RULE declarado; cambia su expectativa en P14-T00j",
+   "batch": "P14-T00j"
+  },
+  {
+   "nodeid": "tests/integration/test_transport_delay.py::test_plan_multi_vehicle_outcome_is_honest[6]",
+   "instances": [
+    "instances/demo/cell.yaml"
+   ],
+   "class": "KEEP_PRE_RULE",
+   "reason": "test_plan_multi_vehicle_outcome_is_honest parametrizado (seed 0..7, fixture canonical_pre_rule) sobre cell.yaml: KEEP_PRE_RULE declarado; cambia su expectativa en P14-T00j",
+   "batch": "P14-T00j"
+  },
+  {
+   "nodeid": "tests/integration/test_transport_delay.py::test_plan_multi_vehicle_outcome_is_honest[7]",
+   "instances": [
+    "instances/demo/cell.yaml"
+   ],
+   "class": "KEEP_PRE_RULE",
+   "reason": "test_plan_multi_vehicle_outcome_is_honest parametrizado (seed 0..7, fixture canonical_pre_rule) sobre cell.yaml: KEEP_PRE_RULE declarado; cambia su expectativa en P14-T00j",
+   "batch": "P14-T00j"
+  },
+  {
+   "nodeid": "tests/unit/test_spacetime_enumeration.py::test_complete_decimal_inputs_define_geometry_ticks_without_float_quotient_loss[False-expected0]",
+   "instances": [
+    "instances/tiny/p6_joint.json"
+   ],
+   "class": "KEEP_PRE_RULE",
+   "reason": "oráculo de enumeración (AGENTS.md §8, commit 8daad86) sobre p6_joint: KEEP_PRE_RULE; cambia su expectativa en P14-T00j, no el oráculo",
+   "batch": "P14-T00j"
+  },
+  {
+   "nodeid": "tests/unit/test_spacetime_enumeration.py::test_complete_decimal_inputs_define_geometry_ticks_without_float_quotient_loss[True-expected1]",
+   "instances": [
+    "instances/tiny/p6_joint.json"
+   ],
+   "class": "KEEP_PRE_RULE",
+   "reason": "oráculo de enumeración (AGENTS.md §8, commit 8daad86) sobre p6_joint: KEEP_PRE_RULE; cambia su expectativa en P14-T00j, no el oráculo",
+   "batch": "P14-T00j"
+  },
+  {
+   "nodeid": "tests/unit/test_spacetime_enumeration.py::test_service_yaw_uses_declared_orientation_tolerance[5e-10-expected1]",
+   "instances": [
+    "instances/tiny/p6_joint.json"
+   ],
+   "class": "KEEP_PRE_RULE",
+   "reason": "oráculo de enumeración (AGENTS.md §8, commit 8daad86) sobre p6_joint: KEEP_PRE_RULE; cambia su expectativa en P14-T00j, no el oráculo",
+   "batch": "P14-T00j"
+  },
+  {
+   "nodeid": "tests/unit/test_spacetime_enumeration.py::test_service_yaw_uses_declared_orientation_tolerance[5e-11-expected0]",
+   "instances": [
+    "instances/tiny/p6_joint.json"
+   ],
+   "class": "KEEP_PRE_RULE",
+   "reason": "oráculo de enumeración (AGENTS.md §8, commit 8daad86) sobre p6_joint: KEEP_PRE_RULE; cambia su expectativa en P14-T00j, no el oráculo",
+   "batch": "P14-T00j"
+  }
+ ]
+}
