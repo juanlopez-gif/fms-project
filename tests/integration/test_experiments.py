@@ -72,9 +72,9 @@ def test_parking_fixed_versus_optimized_changes_real_initial_movement(tmp_path):
 
 
 def test_traffic_feedback_rejects_blocked_distance_design(tmp_path):
-    instance=load_instance(ROOT/'instances/benchmarks/traffic_blocking.json')
+    instance=load_instance(ROOT/'instances/benchmarks/traffic_blocking_d05.json')
     center=LayoutCandidate(id='a_center')
-    left=LayoutCandidate(id='b_left',machine_positions={'M0':[2.5,3.]},arm_positions={'R0':[2.5,2.3]})
+    left=LayoutCandidate(id='b_left',machine_positions={'M0':[2.5,3.]},arm_positions={'R0':[2.5,2.]})
     distance=select_distance({'design':instance},[center,left])
     assert distance['candidate']['id']=='a_center'
     config=EvaluatorConfig(solver_seconds=2.,routing_seconds=4.)

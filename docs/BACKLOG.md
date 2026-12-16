@@ -2,6 +2,8 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P14-T00g9 (SCIENTIFIC, CRITICAL): verificada PASS (ciclo 1, commit verificado 6aa06f7 sobre main 0ae785a; suite completa 1899 passed; 4 ficheros, 0 desvío de alcance; resultado POSITIVE: instancia traffic_blocking_d05 conforme con D-05, a_center INFEASIBLE y b_left FEASIBLE 14, censo 64/25). Hallazgo nuevo (DISCOVERED): P14-T00g9-NF1. Sin movimientos de ciclo de vida.
+
 Estado P14-T00g8 (REFACTOR, CRITICAL): verificada PASS (ciclo 1, commit verificado 5a9e8dd sobre main 1b6d8c9; suite completa 1899 passed; 6 ficheros, 0 desvío de alcance). Sin hallazgos nuevos. Sin movimientos de ciclo de vida; P14-T00i5-NF1 sigue DISCOVERED (el informe g8 no añade versión de OR-Tools ni semillas).
 
 Estado P14-T00i5 (SCIENTIFIC, CRITICAL): verificada PASS (ciclo 1, commit verificado 10bba63 sobre main 172b2d3; suite completa 1899 passed; 14 ficheros, 0 desvío de alcance; resultado POSITIVE: familia layout_*_d05 conforme con D-05, optimize-layout selecciona center, enumeración exhaustiva OPTIMAL, censo 63/25). Hallazgo nuevo (DISCOVERED): P14-T00i5-NF1. Sin movimientos de ciclo de vida.
@@ -386,3 +388,4 @@ Estado P12-T07b (PERFORMANCE, HIGH; rediseño de P12-T07 con `plan_hash_nocode`)
 | P14-T00g5d-NF2 | DISCOVERED | LOW | `git worktree list` muestra 14 worktrees antiguos en `/tmp` de otras tareas, contra AGENTS.md §5. Repite P14-T00g5h-NF2. | Limpieza de higiene por el Decisor. |
 | P14-T00i5-NF1 | DISCOVERED | LOW | `docs/tasks/P14-T00i5_layout_d05.md` no escribe la versión de OR-Tools (9.15.6755) ni las semillas (0); constan en el protocolo del contrato y en el yaml y las instancias, pero no en el informe de tarea. No afecta al veredicto. | Añadir ambos datos al informe en una tarea de documentación o en P14-T00g8. |
 | P14-T00h2-NF2 | DISCOVERED | LOW | El inventario `docs/tasks/P14-T00h2_inventario.{json,md}` declara `measured_commit` = `2f6816a` (main), no la cabeza de la rama (equivalente: `src/`, `tests/` e `instances/` idénticos). El motivo de `test_coordinated…` cita «AGENTS.md §8» para `p6_joint`, pero §8 solo nombra `test_spacetime_enumeration`; la clasificación es válida por g3d. | Precisar ambos datos en una tarea de documentación o en P14-T00g9. |
+| P14-T00g9-NF1 | DISCOVERED | LOW | `git worktree list` muestra 17 worktrees antiguos en `/tmp` (`/tmp/dec_g9`, `/tmp/wt_g9`, `/tmp/p13t09a_wt`, `/tmp/val-dry-*`, etc.) de otras tareas, contra AGENTS.md §5. Repite P14-T00g5d-NF2. | Limpieza de higiene por el Decisor. |
