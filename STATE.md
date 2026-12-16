@@ -46,6 +46,8 @@ P14-T00j (D-05 bloqueante en `spatial_replay`, `verify_bundle` y `verify_executi
 
 P14-T00g9 (instancia `traffic_blocking_d05` conforme con D-05 y migración del último nodeid EXACT_VALUE, `test_traffic_feedback_rejects_blocked_distance_design`): verificada PASS en el ciclo 1 (commit verificado `6aa06f7`; pendiente de merge). a_center INFEASIBLE y b_left FEASIBLE con objective 14, validado por el validador independiente, con y sin el parche de sonda; censo de separación (64, 25); suite completa 1899 passed. Ningún assert cambia y `src/` queda sin cambios. Solo quedan los 15 nodeids KEEP_PRE_RULE para P14-T00j. Resultado científico POSITIVE.
 
+P14-CI5 (reparación de `main`: el paso de demos de la CI usa `cell_d05` y `expanded_d05`): verificada PASS en el ciclo 1 (commit verificado `4cb256f`; pendiente de merge y de la CI de GitHub tras el merge). Cambia una línea de `.github/workflows/ci.yml`; solve y verify salen con 0 y executable=true en ambas demos; con `cell.yaml` sigue saliendo 4. Hallazgo P14-CI5-NF0. Resultado científico NOT_APPLICABLE.
+
 P14-T00g8 (migración de los 5 tests de layout a `layout_*_d05`, `layout_d05.yaml` y `parallel_two_jobs_d05`): verificada PASS en el ciclo 1 (commit verificado `5a9e8dd`; pendiente de merge). Asserts intactos, 134 nodeids idénticos, parche de sonda PASS, suite completa 1899 passed. Resultado científico NOT_APPLICABLE.
 P14-T00h2 (nueva medición del inventario del modo bloqueante de D-05): verificada PASS en el ciclo 2 (commit verificado `0803d2f`; pendiente de merge). Solo documentos. 16 tests fallan con el parche de sonda (frente a 632) en 4 ficheros: 15 KEEP_PRE_RULE y 1 EXACT_VALUE (falta el lote P14-T00g9 antes de P14-T00j). Suite completa sin parche 1899 passed. Resultado científico NOT_APPLICABLE.
 
