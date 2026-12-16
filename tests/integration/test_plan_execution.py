@@ -9,21 +9,35 @@ from fms.validation.perturbations import verify_checkpoint, verify_execution, ve
 from fms.validation.spacetime import plan_digest
 
 ROOT = Path(__file__).resolve().parents[2]
-CELL = ROOT / 'instances/demo/cell.yaml'
+CELL = ROOT / 'instances/demo/cell_d05.yaml'
+# P14-T00g5f (D-05): the unsafe-drain reference case below only occurs on the pre-rule demo; no *_d05
+# instance reproduces it (measured in P14-T00g5f), so its two tests stay on cell.yaml (KEEP_PRE_RULE, P14-T00j).
+CELL_PRE_RULE = ROOT / 'instances/demo/cell.yaml'
 NOMINAL = dict(seed=5, observation=dict(distribution='uniform', minimum=0, maximum=8), lost_ack=True, duplicate_submit=True)
-DELAYED = dict(seed=17, process=dict(distribution='uniform', minimum=1, maximum=3))
+# P14-T00g5f (D-05): on cell_d05 a process delay makes the drain unsafe for every seed 0..39 (measured);
+# a one-tick handling delay is the safe deviation case there.
+DELAYED = dict(seed=17, handling=dict(distribution='uniform', minimum=1, maximum=1))
 # P13-T02c reference case: C_source of J3 (AMR0 at source_dock) lasts one extra tick while
 # AMR1's EMPTY_MOVE is already flying to that dock; draining without preemption is unsafe.
 UNSAFE = dict(seed=1, handling=dict(distribution='uniform', minimum=1, maximum=1))
 
 
-@pytest.fixture(scope='module')
-def canonical(tmp_path_factory):
+def _solve(tmp_path_factory, path):
     out = tmp_path_factory.mktemp('plan') / 'solve'
     assert main(['--root', str(ROOT), 'solve', '--profile', 'spatial-portfolio', '--portfolio-strategy', 'portfolio',
-                 '--instance', str(CELL), '--out', str(out)]) == 0
+                 '--instance', str(path), '--out', str(out)]) == 0
     plan_path = out / 'plan.json'
-    return load_instance(CELL), json.loads(plan_path.read_text()), plan_path
+    return load_instance(path), json.loads(plan_path.read_text()), plan_path
+
+
+@pytest.fixture(scope='module')
+def canonical(tmp_path_factory):
+    return _solve(tmp_path_factory, CELL)
+
+
+@pytest.fixture(scope='module')
+def canonical_pre_rule(tmp_path_factory):
+    return _solve(tmp_path_factory, CELL_PRE_RULE)
 
 
 def _planned(plan):
@@ -123,8 +137,8 @@ def test_cli_publishes_and_rejects(canonical, tmp_path):
     rejected(['simulate', '--instance', str(CELL), '--perturbations', str(nominal)], 'r6')
 
 
-def test_unsafe_hold_is_detected_and_published_invalid(canonical):
-    instance, plan, _ = canonical
+def test_unsafe_hold_is_detected_and_published_invalid(canonical_pre_rule):
+    instance, plan, _ = canonical_pre_rule
     receipt = run_plan(instance, plan, UNSAFE)
     assert receipt['status'] == 'SAFE_STOP_FAILED' and not receipt['executable'] and 'bundle' not in receipt
     trace = receipt['actual_trace']
@@ -151,13 +165,13 @@ def test_unsafe_hold_is_detected_and_published_invalid(canonical):
         assert json.dumps(again[key], sort_keys=True) == json.dumps(receipt[key], sort_keys=True)
 
 
-def test_cli_publishes_unsafe_hold_with_exit_4(canonical, tmp_path):
-    instance, _, plan_path = canonical
+def test_cli_publishes_unsafe_hold_with_exit_4(canonical_pre_rule, tmp_path):
+    instance, _, plan_path = canonical_pre_rule
     unsafe = tmp_path / 'unsafe.json'; unsafe.write_text(json.dumps(UNSAFE))
     outs = []
     for name in ('u1', 'u2'):
         out = tmp_path / name
-        assert main(['simulate', '--instance', str(CELL), '--plan', str(plan_path), '--perturbations', str(unsafe),
+        assert main(['simulate', '--instance', str(CELL_PRE_RULE), '--plan', str(plan_path), '--perturbations', str(unsafe),
                      '--out', str(out)]) == 4
         outs.append(out)
     out = outs[0]
