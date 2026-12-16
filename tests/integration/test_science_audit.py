@@ -45,7 +45,10 @@ def test_physical_parking_effect_and_null_control():
 
 
 def test_portability_requires_each_declared_outcome():
-    cfg=PortabilityConfig.model_validate_json((ROOT/'experiments/portability.json').read_text())
+    text=(ROOT/'experiments/portability.json').read_text()
+    for name in ('portable_cell','narrow_access','blocked_access'):
+        text=text.replace(f'instances/perturbations/{name}.json',f'instances/perturbations/{name}_d05.json')
+    cfg=PortabilityConfig.model_validate_json(text)
     matrix=expected_matrix(cfg);profile=cfg.profiles[0]
     rows=[]
     for path in cfg.incompatible_instances:
