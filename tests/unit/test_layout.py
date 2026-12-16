@@ -12,7 +12,7 @@ from fms.layout.search import optimize
 ROOT=Path(__file__).resolve().parents[2]
 
 
-def base():return load_instance(ROOT/'instances/tiny/layout_design_center.json')
+def base():return load_instance(ROOT/'instances/tiny/layout_design_center_d05.json')
 
 
 def test_cartesian_generation_and_attachment():
@@ -45,7 +45,7 @@ def test_reach_geometry_connectivity_and_budget_are_distinct():
 
 
 def test_local_descent_is_real_and_finite(tmp_path):
-    cfg=load_config(ROOT/'experiments/layout.yaml')
+    cfg=load_config(ROOT/'experiments/layout_d05.yaml')
     cfg.search.method='local';cfg.search.start_candidate_id='left';cfg.search.max_evaluations=3
     result=optimize(cfg,tmp_path/'local',ROOT)
     assert result['selected_candidate_id']=='center'
@@ -77,7 +77,7 @@ def test_unknown_is_not_infeasible_or_zero(tmp_path):
 
 
 def test_no_eligible_layout_is_explicit_and_oos_not_run(tmp_path):
-    cfg=load_config(ROOT/'experiments/layout.yaml');cfg.evaluator.routing_seconds=0.0
+    cfg=load_config(ROOT/'experiments/layout_d05.yaml');cfg.evaluator.routing_seconds=0.0
     result=optimize(cfg,tmp_path/'none',ROOT)
     assert result['selection_status']=='NO_ELIGIBLE_LAYOUT'
     assert result['selected_candidate_id'] is None and result['oos_results']==[]

@@ -21,7 +21,7 @@ ROOT = Path(__file__).parents[2]
 
 
 def tiny():
-    return load_instance(ROOT / 'instances/tiny/layout_design_center.json')
+    return load_instance(ROOT / 'instances/tiny/layout_design_center_d05.json')
 
 
 def test_attached_offsets_do_not_depend_on_ambient_decimal_precision():
@@ -60,7 +60,7 @@ def test_layout_cannot_smuggle_resource_or_fixed_endpoint_changes(field, value):
 
 @pytest.mark.parametrize('case', ['overlap', 'unknown', 'duplicate', 'uncovered', 'duplicate_candidate'])
 def test_design_and_heldout_partition_is_explicit_and_unambiguous(case):
-    data = yaml.safe_load((ROOT / 'experiments/layout.yaml').read_text())
+    data = yaml.safe_load((ROOT / 'experiments/layout_d05.yaml').read_text())
     if case == 'overlap':
         data['evaluation_scenario_ids'].append(data['design_scenario_ids'][0])
     elif case == 'unknown':
@@ -268,7 +268,7 @@ def test_cache_evidence_requires_a_mapping_and_recovers_by_reevaluation(positive
 
 def test_extreme_finite_candidate_is_reported_invalid(tmp_path):
     from fms.layout.search import optimize
-    raw = yaml.safe_load((ROOT / 'experiments/layout.yaml').read_text())
+    raw = yaml.safe_load((ROOT / 'experiments/layout_d05.yaml').read_text())
     center = next(c for c in raw['candidates'] if c['id'] == 'center')
     raw['candidates'] = [center, {'id': 'outside', 'machine_positions': {'M0': [1e200, 3.]}}]
     raw['search'].update(method='local', max_evaluations=2,

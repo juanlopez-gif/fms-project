@@ -28,7 +28,7 @@ def test_bounded_layout_selection_uses_only_proven_strict_domination():
 
 
 def test_adaptive_search_retains_incumbent_and_retries_unknown(tmp_path, monkeypatch):
-    cfg = load_config(ROOT / 'experiments/layout.yaml')
+    cfg = load_config(ROOT / 'experiments/layout_d05.yaml')
     raw = cfg.model_dump()
     raw['evaluator'].update(profile='spatial-parallel', routing_seconds=2.0)
     raw['search']['refinement'] = dict(max_finalists=2, routing_seconds=4.0,
@@ -71,7 +71,7 @@ def test_adaptive_search_retains_incumbent_and_retries_unknown(tmp_path, monkeyp
 
 @pytest.mark.parametrize('alias', ['copy', 'renamed', 'overwritten_position', 'reordered', 'signed_zero'])
 def test_heldout_duplicate_is_rejected_even_under_a_new_path(tmp_path, monkeypatch, alias):
-    source = ROOT/'instances/tiny/parallel_two_jobs.json'
+    source = ROOT/'instances/tiny/parallel_two_jobs_d05.json'
     design = tmp_path/'design.json'
     heldout = tmp_path/'heldout.json'
     design.write_bytes(source.read_bytes())
@@ -125,7 +125,7 @@ def test_scenario_identity_preserves_the_physical_operation_sequence():
     ('spatial-missions', 'mission_reservation_search'),
 ])
 def test_layout_cache_preserves_the_certified_ranking_bound(tmp_path, profile, method):
-    instance = load_instance(ROOT/'instances/tiny/parallel_two_jobs.json')
+    instance = load_instance(ROOT/'instances/tiny/parallel_two_jobs_d05.json')
     evaluator = dict(profile=profile, solver_seconds=5.0, routing_seconds=10.0,
                      max_iterations=3, workers=1, seed=0, bound_seconds=2.0)
     cold = evaluate(instance, evaluator, ROOT, tmp_path)
@@ -150,7 +150,7 @@ def test_disk_cache_cannot_certify_optimality_or_cross_solver_profiles(tmp_path)
     from fms.layout.config import EvaluatorConfig
     from fms.layout.evaluator import configured_instance
 
-    instance = load_instance(ROOT/'instances/tiny/layout_design_center.json')
+    instance = load_instance(ROOT/'instances/tiny/layout_design_center_d05.json')
     evaluator = EvaluatorConfig()
     cold = evaluate(instance, evaluator, ROOT, tmp_path)
     assert cold['operational_optimal']
