@@ -13,22 +13,20 @@
   {
    "nodeid": "tests/integration/test_experiments.py::test_coordinated_arm_choice_changes_service_without_resource_change",
    "instances": [
-    "instances/tiny/p6_joint.json",
-    "instances/benchmarks/traffic_blocking.json"
+    "instances/tiny/p6_joint.json"
    ],
    "class": "KEEP_PRE_RULE",
-   "reason": "oráculo p6_joint / traffic_blocking (AGENTS.md §8): KEEP_PRE_RULE declarado en la migración g; en P14-T00j cambia solo su expectativa",
+   "reason": "oráculo p6_joint (AGENTS.md §8, KEEP_PRE_RULE declarado en la migración g3d); en P14-T00j cambia solo su expectativa",
    "batch": "P14-T00j"
   },
   {
    "nodeid": "tests/integration/test_experiments.py::test_traffic_feedback_rejects_blocked_distance_design",
    "instances": [
-    "instances/tiny/p6_joint.json",
     "instances/benchmarks/traffic_blocking.json"
    ],
-   "class": "KEEP_PRE_RULE",
-   "reason": "oráculo p6_joint / traffic_blocking (AGENTS.md §8): KEEP_PRE_RULE declarado en la migración g; en P14-T00j cambia solo su expectativa",
-   "batch": "P14-T00j"
+   "class": "EXACT_VALUE",
+   "reason": "usa traffic_blocking.json sin versión *_d05 y fija objective==14; g3d lo dejó sin cambios a la espera de traffic_blocking_d05",
+   "batch": "P14-T00g9"
   },
   {
    "nodeid": "tests/integration/test_plan_execution.py::test_cli_publishes_unsafe_hold_with_exit_4",

@@ -15,20 +15,26 @@ Resultado: exit 1; **1899** tests ejecutados, **1883 passed**, **16** nodeids di
 
 ## Lotes
 
-No queda ningún test de clase MIGRATE ni EXACT_VALUE: **no se crean lotes P14-T00g9 ni posteriores**. Los 16 nodeids son todos KEEP_PRE_RULE y van al lote P14-T00j.
+Queda 1 nodeid de clase EXACT_VALUE, que forma el lote nuevo **P14-T00g9**; los otros 15 son KEEP_PRE_RULE y van al lote P14-T00j.
 
-### P14-T00j — 4 ficheros, 16 nodeids, clase KEEP_PRE_RULE
+### P14-T00g9 — 1 fichero, 1 nodeid, clase EXACT_VALUE
 
 | Fichero de test | Nodeids | Instancias anteriores a la regla | Clase | Qué haría falta / motivo |
 |---|---|---|---|---|
-| `tests/integration/test_experiments.py` | 2 | tiny/p6_joint.json, benchmarks/traffic_blocking.json | KEEP_PRE_RULE | oráculo p6_joint y traffic_blocking (AGENTS.md §8) mantenidos a propósito; cambia solo la expectativa |
+| `tests/integration/test_experiments.py` | 1 | benchmarks/traffic_blocking.json | EXACT_VALUE | `test_traffic_feedback_rejects_blocked_distance_design` usa una instancia sin versión `*_d05` y fija `objective==14`; P14-T00g3d lo dejó sin cambios. Hace falta crear `traffic_blocking_d05`, medir sus valores y migrar el test |
+
+### P14-T00j — 4 ficheros, 15 nodeids, clase KEEP_PRE_RULE
+
+| Fichero de test | Nodeids | Instancias anteriores a la regla | Clase | Qué haría falta / motivo |
+|---|---|---|---|---|
+| `tests/integration/test_experiments.py` | 1 | tiny/p6_joint.json | KEEP_PRE_RULE | `test_coordinated_arm_choice_changes_service_without_resource_change`: oráculo p6_joint (AGENTS.md §8, declarado KEEP_PRE_RULE en P14-T00g3d); cambia solo la expectativa |
 | `tests/integration/test_plan_execution.py` | 2 | demo/cell.yaml | KEEP_PRE_RULE | CELL_PRE_RULE: fixture `cell` anterior a la regla; cambia la expectativa (no executable, causa ARM_SEPARATION) |
 | `tests/integration/test_transport_delay.py` | 8 | demo/cell.yaml | KEEP_PRE_RULE | un solo test, `test_plan_multi_vehicle_outcome_is_honest`, parametrizado con seed 0..7 (fixture `canonical_pre_rule`); cambia la expectativa |
 | `tests/unit/test_spacetime_enumeration.py` | 4 | tiny/p6_joint.json | KEEP_PRE_RULE | oráculo de enumeración (AGENTS.md §8, commit 8daad86) sobre p6_joint; cambia la expectativa, no el oráculo (12,4) |
 
 ## Qué falta antes de P14-T00j
 
-Ninguna tarea de migración (g9…): el inventario de MIGRATE/EXACT_VALUE está vacío. P14-T00j debe actualizar la expectativa de estos 16 nodeids (de «executable» a «no executable, causa ARM_SEPARATION») sin tocar ningún oráculo de valor.
+Falta la tarea **P14-T00g9** (1 fichero, 1 nodeid EXACT_VALUE: crear `traffic_blocking_d05` y migrar `test_traffic_feedback_rejects_blocked_distance_design`). D-05 no permite empezar P14-T00j antes. Después, P14-T00j debe actualizar la expectativa de los 15 nodeids KEEP_PRE_RULE (de «executable» a «no executable, causa ARM_SEPARATION») sin tocar ningún oráculo de valor.
 
 ## Observaciones para P14-T00j
 
