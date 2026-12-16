@@ -20,7 +20,7 @@ EXPECTED = {'design': (13, 12, 13), 'heldout_longer': (15, 14, 15),
 
 def fixture(scenario, candidate):
     return load_instance(ROOT / 'instances/tiny' /
-                         f'layout_{scenario}_{candidate}.json')
+                         f'layout_{scenario}_{candidate}_d05.json')
 
 
 @pytest.mark.parametrize('scenario', SCENARIOS)
@@ -39,7 +39,7 @@ def test_every_layout_candidate_matches_independent_joint_certificate(scenario, 
 
 
 def test_layout_fixture_resources_and_scenario_roles_are_preserved():
-    manifest = json.loads((ROOT/'instances/tiny/layout_manifest.json').read_text())
+    manifest = json.loads((ROOT/'instances/tiny/layout_manifest_d05.json').read_text())
     assert set(manifest['design_ids']).isdisjoint(manifest['evaluation_ids'])
     base = fixture('design', 'center').model_dump()
     families = ('machines', 'arms', 'vehicles', 'buffers', 'docks', 'parking_slots')
@@ -57,7 +57,7 @@ def test_layout_fixture_resources_and_scenario_roles_are_preserved():
 
 def test_applied_candidates_match_independently_authored_geometric_fixtures():
     from fms.layout.candidates import LayoutCandidate, apply_candidate
-    manifest = json.loads((ROOT/'instances/tiny/layout_manifest.json').read_text())
+    manifest = json.loads((ROOT/'instances/tiny/layout_manifest_d05.json').read_text())
     for scenario in SCENARIOS:
         base = fixture(scenario, 'center')
         for raw in manifest['candidates']:
@@ -73,7 +73,7 @@ def test_applied_candidates_match_independently_authored_geometric_fixtures():
 def test_optimizer_selects_enumerated_best_then_only_evaluates_frozen_choice(tmp_path):
     from fms.layout.config import load_config
     from fms.layout.search import optimize
-    config = load_config(ROOT/'experiments/layout.yaml')
+    config = load_config(ROOT/'experiments/layout_d05.yaml')
     report = optimize(config, tmp_path/'layout', ROOT)
     assert report['selected_candidate_id'] == 'center'
     assert report['certificate']['kind'] == 'FINITE_SET_OPTIMAL'
