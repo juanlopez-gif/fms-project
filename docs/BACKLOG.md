@@ -2,6 +2,8 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P14-T00g8 (REFACTOR, CRITICAL): verificada PASS (ciclo 1, commit verificado 5a9e8dd sobre main 1b6d8c9; suite completa 1899 passed; 6 ficheros, 0 desvío de alcance). Sin hallazgos nuevos. Sin movimientos de ciclo de vida; P14-T00i5-NF1 sigue DISCOVERED (el informe g8 no añade versión de OR-Tools ni semillas).
+
 Estado P14-T00i5 (SCIENTIFIC, CRITICAL): verificada PASS (ciclo 1, commit verificado 10bba63 sobre main 172b2d3; suite completa 1899 passed; 14 ficheros, 0 desvío de alcance; resultado POSITIVE: familia layout_*_d05 conforme con D-05, optimize-layout selecciona center, enumeración exhaustiva OPTIMAL, censo 63/25). Hallazgo nuevo (DISCOVERED): P14-T00i5-NF1. Sin movimientos de ciclo de vida.
 
 Estado P14-T00i4 (SCIENTIFIC, CRITICAL): verificada PASS (ciclo 1, commit verificado f9ecee2 sobre main 74bf698; suite completa 1880 passed; 4 ficheros, 0 desvío de alcance; resultado POSITIVE: instancia route_templates_d05 conforme con D-05, plan FEASIBLE ejecutable (24, 12), censo 54/25). Sin hallazgos nuevos. Sin movimientos de ciclo de vida.
