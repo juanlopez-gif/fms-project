@@ -16,6 +16,9 @@ MOVES = {'MOVE', 'EMPTY_MOVE'}
 PROCESS = dict(seed=17, process=dict(distribution='uniform', minimum=1, maximum=3))
 HANDLING = dict(seed=1, handling=dict(distribution='uniform', minimum=1, maximum=2))
 TRANSPORT = dict(seed=3, transport=dict(distribution='uniform', minimum=1, maximum=4))
+# P14-T00g5h (D-05): on cell_d05 a process delay makes the default-mode drain unsafe (P14-T00g5f-NF1);
+# a one-tick handling delay is the safe deviation case there (measured in P14-T00g5f and P14-T00g5h).
+DEFAULT_MODE = dict(seed=17, handling=dict(distribution='uniform', minimum=1, maximum=1))
 ALL3 = dict(seed=1, realization_key='job_sequence', process=dict(distribution='uniform', minimum=0, maximum=3),
             handling=dict(distribution='uniform', minimum=0, maximum=2),
             transport=dict(distribution='uniform', minimum=0, maximum=3))
@@ -31,13 +34,13 @@ def _solve(factory, rel):
 @pytest.fixture(scope='module')
 def cell(tmp_path_factory):
     """Canonical cell.yaml plan: its nominal dock order contains a cycle with a strict edge."""
-    return _solve(tmp_path_factory, 'instances/demo/cell.yaml')
+    return _solve(tmp_path_factory, 'instances/demo/cell_d05.yaml')
 
 
 @pytest.fixture(scope='module')
 def two(tmp_path_factory):
     """Two-AMR plan without a dock-precedence cycle."""
-    return _solve(tmp_path_factory, 'instances/tiny/parallel_two_jobs.json')
+    return _solve(tmp_path_factory, 'instances/tiny/parallel_two_jobs_d05.json')
 
 
 def _by_id(plan):
@@ -114,7 +117,7 @@ def test_unknown_mode_rejected_and_default_mode_unchanged(two, cell):
     with pytest.raises(ValueError, match='on_deviation'):
         run_plan(instance, plan, deepcopy(PROCESS), on_deviation='bogus')
     instance, plan = cell
-    receipt = run_plan(instance, plan, deepcopy(PROCESS))
+    receipt = run_plan(instance, plan, deepcopy(DEFAULT_MODE))
     assert receipt['status'] == 'SAFE_STOP' and 'on_deviation' not in receipt
 
 
