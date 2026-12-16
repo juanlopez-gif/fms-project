@@ -1,0 +1,239 @@
+{
+  "schema_version": "1",
+  "instance_id": "layout_tiny_heldout_longer_left_d05",
+  "time_unit": {
+    "seconds_per_tick": 1.0,
+    "rounding": "ceil"
+  },
+  "horizon": 20,
+  "layout": {
+    "width": 6.0,
+    "height": 4.0,
+    "source": [
+      1.0,
+      1.0
+    ],
+    "sink": [
+      5.0,
+      1.0
+    ],
+    "source_dock_id": "source_dock",
+    "sink_dock_id": "sink_dock"
+  },
+  "obstacles": [],
+  "machines": [
+    {
+      "id": "M0",
+      "position": [
+        2.5,
+        3.0
+      ],
+      "radius": 0.3,
+      "capacity": 1,
+      "in_buffer": "IN_M0",
+      "out_buffer": "OUT_M0",
+      "dock": "dock_M0",
+      "calendar": []
+    }
+  ],
+  "arms": [
+    {
+      "id": "R0",
+      "position": [
+        2.5,
+        2.0
+      ],
+      "radius": 0.1,
+      "capacity": 1,
+      "reach": 1.05,
+      "initial_pose": "home",
+      "profile": "home",
+      "service_duration": 1.0,
+      "compatible_machines": [
+        "M0"
+      ],
+      "serves_source": false,
+      "serves_sink": false
+    },
+    {
+      "id": "R_source",
+      "position": [
+        1.0,
+        1.4
+      ],
+      "radius": 0.1,
+      "capacity": 1,
+      "reach": 0.41,
+      "initial_pose": "home",
+      "profile": "home",
+      "service_duration": 1.0,
+      "compatible_machines": [],
+      "serves_source": true,
+      "serves_sink": false
+    },
+    {
+      "id": "R_sink",
+      "position": [
+        5.0,
+        1.4
+      ],
+      "radius": 0.1,
+      "capacity": 1,
+      "reach": 0.41,
+      "initial_pose": "home",
+      "profile": "home",
+      "service_duration": 1.0,
+      "compatible_machines": [],
+      "serves_source": false,
+      "serves_sink": true
+    }
+  ],
+  "vehicles": [
+    {
+      "id": "AMR0",
+      "initial_position": [
+        1.0,
+        1.0
+      ],
+      "initial_yaw": 0.0,
+      "capacity": 1,
+      "profile": {
+        "radius": 0.1,
+        "speed": 1.0,
+        "turn_seconds": 0.0,
+        "motion": "holonomic",
+        "margin": 0.02
+      },
+      "availability": 0.0,
+      "initial_load": null,
+      "compatible_load_classes": [
+        "general"
+      ],
+      "initial_location_ref": {
+        "kind": "dock",
+        "id": "source_dock"
+      },
+      "terminal_parking_id": null
+    }
+  ],
+  "buffers": [
+    {
+      "id": "IN_M0",
+      "position": [
+        2.0,
+        2.8
+      ],
+      "radius": 0.1,
+      "capacity": 1,
+      "machine_id": "M0",
+      "kind": "IN",
+      "initial_jobs": []
+    },
+    {
+      "id": "OUT_M0",
+      "position": [
+        3.0,
+        2.8
+      ],
+      "radius": 0.1,
+      "capacity": 1,
+      "machine_id": "M0",
+      "kind": "OUT",
+      "initial_jobs": []
+    }
+  ],
+  "docks": [
+    {
+      "id": "source_dock",
+      "position": [
+        1.0,
+        1.0
+      ],
+      "radius": 0.2,
+      "yaw": null,
+      "yaw_tolerance": 1e-08,
+      "capacity": 1
+    },
+    {
+      "id": "dock_M0",
+      "position": [
+        2.5,
+        1.0
+      ],
+      "radius": 0.2,
+      "yaw": null,
+      "yaw_tolerance": 1e-08,
+      "capacity": 1
+    },
+    {
+      "id": "sink_dock",
+      "position": [
+        5.0,
+        1.0
+      ],
+      "radius": 0.2,
+      "yaw": null,
+      "yaw_tolerance": 1e-08,
+      "capacity": 1
+    }
+  ],
+  "parking_slots": [
+    {
+      "id": "park0",
+      "position": [
+        1.0,
+        3.0
+      ],
+      "radius": 0.3,
+      "yaw": null,
+      "yaw_tolerance": 1e-08,
+      "capacity": 1
+    }
+  ],
+  "jobs": [
+    {
+      "load_class": "general",
+      "id": "J0",
+      "release": 1.0,
+      "operations": [
+        {
+          "id": "J0_O0",
+          "alternatives": [
+            {
+              "machine_id": "M0",
+              "duration": 3.0
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "policies": {
+    "buffer_reservation": "deposit_start_to_withdrawal_end",
+    "delivery": "final_sink_unload",
+    "arm_pose": "home_return_included",
+    "initial_state": "all_jobs_at_source",
+    "buffer_layout": "attached_to_machine"
+  },
+  "solver_config": {
+    "max_time_seconds": 30.0,
+    "workers": 1,
+    "random_seed": 0
+  },
+  "seeds": {
+    "scenario": 1,
+    "solver": 0
+  },
+  "handling_transport": null,
+  "fleet_transport": null,
+  "spatial_config": {
+    "schema_version": "1",
+    "resolution": 2.0,
+    "connectivity": 8,
+    "tolerance": 1e-08,
+    "max_nodes": 100000,
+    "max_search_seconds": 10.0,
+    "allow_wait": true
+  },
+  "default_solver_profile": "spatial-reference"
+}

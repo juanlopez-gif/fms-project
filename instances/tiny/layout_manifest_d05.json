@@ -1,0 +1,179 @@
+{
+  "status": "versioned_tiny_layout_fixture_set_pending_operational_verification",
+  "resource_policy": "same machine/arm/vehicle/buffer counts and capacities for all candidates",
+  "attached_buffers": "IN/OUT and dock translate with M0; R0 position is an explicit associated arm candidate",
+  "design_ids": [
+    "design"
+  ],
+  "evaluation_ids": [
+    "heldout_longer",
+    "heldout_fractional"
+  ],
+  "candidates": [
+    {
+      "id": "left",
+      "machine_positions": {
+        "M0": [
+          2.5,
+          3.0
+        ]
+      },
+      "arm_positions": {
+        "R0": [
+          2.5,
+          2.0
+        ]
+      },
+      "parking_positions": {
+        "park0": [
+          1.0,
+          3.0
+        ]
+      },
+      "attached_translation": {
+        "machine_id": "M0",
+        "delta": [
+          -0.5,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "center",
+      "machine_positions": {
+        "M0": [
+          3.0,
+          3.0
+        ]
+      },
+      "arm_positions": {
+        "R0": [
+          3.0,
+          2.0
+        ]
+      },
+      "parking_positions": {
+        "park0": [
+          1.0,
+          3.0
+        ]
+      },
+      "attached_translation": {
+        "machine_id": "M0",
+        "delta": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "right",
+      "machine_positions": {
+        "M0": [
+          3.5,
+          3.0
+        ]
+      },
+      "arm_positions": {
+        "R0": [
+          3.5,
+          2.0
+        ]
+      },
+      "parking_positions": {
+        "park0": [
+          1.0,
+          3.0
+        ]
+      },
+      "attached_translation": {
+        "machine_id": "M0",
+        "delta": [
+          0.5,
+          0.0
+        ]
+      }
+    }
+  ],
+  "instances": [
+    {
+      "scenario": "design",
+      "candidate": "left",
+      "path": "instances/tiny/layout_design_left_d05.json",
+      "role": "design"
+    },
+    {
+      "scenario": "heldout_longer",
+      "candidate": "left",
+      "path": "instances/tiny/layout_heldout_longer_left_d05.json",
+      "role": "evaluation"
+    },
+    {
+      "scenario": "heldout_fractional",
+      "candidate": "left",
+      "path": "instances/tiny/layout_heldout_fractional_left_d05.json",
+      "role": "evaluation"
+    },
+    {
+      "scenario": "design",
+      "candidate": "center",
+      "path": "instances/tiny/layout_design_center_d05.json",
+      "role": "design"
+    },
+    {
+      "scenario": "heldout_longer",
+      "candidate": "center",
+      "path": "instances/tiny/layout_heldout_longer_center_d05.json",
+      "role": "evaluation"
+    },
+    {
+      "scenario": "heldout_fractional",
+      "candidate": "center",
+      "path": "instances/tiny/layout_heldout_fractional_center_d05.json",
+      "role": "evaluation"
+    },
+    {
+      "scenario": "design",
+      "candidate": "right",
+      "path": "instances/tiny/layout_design_right_d05.json",
+      "role": "design"
+    },
+    {
+      "scenario": "heldout_longer",
+      "candidate": "right",
+      "path": "instances/tiny/layout_heldout_longer_right_d05.json",
+      "role": "evaluation"
+    },
+    {
+      "scenario": "heldout_fractional",
+      "candidate": "right",
+      "path": "instances/tiny/layout_heldout_fractional_right_d05.json",
+      "role": "evaluation"
+    }
+  ],
+  "expected_manual_projection_not_certificate": {
+    "design": {
+      "left": 13,
+      "center": 12,
+      "right": 13
+    },
+    "heldout_longer": {
+      "left": 15,
+      "center": 14,
+      "right": 15
+    },
+    "heldout_fractional": {
+      "left": 14,
+      "center": 13,
+      "right": 14
+    }
+  },
+  "mandatory_future_checks": [
+    "validate geometry/reach for every candidate",
+    "run operational evaluator with equal budgets",
+    "compare joint CP with independent exhaustive oracle for all three design candidates",
+    "select only on design; evaluate frozen selection on held-out scenarios",
+    "verify cache invalidation and fixed quantities/capacities",
+    "two new independent review rounds for P7"
+  ]
+}
