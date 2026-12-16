@@ -7,6 +7,7 @@ from fms.cli import main, load_instance
 from fms.simulation.plan_execution import plan_actions, run_plan
 from fms.validation.perturbations import verify_checkpoint, verify_execution, verify_hold
 from fms.validation.spacetime import plan_digest
+from fms.simulation.spacetime_replay import verify_bundle
 
 ROOT = Path(__file__).resolve().parents[2]
 CELL = ROOT / 'instances/demo/cell_d05.yaml'
@@ -35,9 +36,39 @@ def canonical(tmp_path_factory):
     return _solve(tmp_path_factory, CELL)
 
 
+def _solve_rejected(tmp_path_factory, path):
+    """P14-T00j (D-05 blocking): solve on a pre-rule instance publishes no plan (exit 4).
+
+    Returns the instance, a FEASIBLE candidate of the search whose only validation diagnostics are
+    ARM_SEPARATION (the cause of the rejection) and that candidate written to a file."""
+    out = tmp_path_factory.mktemp('plan') / 'solve'
+    assert main(['--root', str(ROOT), 'solve', '--profile', 'spatial-portfolio', '--portfolio-strategy', 'portfolio',
+                 '--instance', str(path), '--out', str(out)]) == 4
+    assert not (out / 'plan.json').exists()
+    unvalidated = json.loads((out / 'unvalidated_plan.json').read_text())
+    assert not unvalidated['validation_report']['executable']
+    found = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            codes = {d.get('code') for d in node.get('diagnostics') or [] if isinstance(d, dict)}
+            if isinstance(node.get('candidate'), dict) and codes == {'ARM_SEPARATION'}:
+                found.append(node['candidate'])
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+    walk(unvalidated['metadata'])
+    assert found, 'no search candidate rejected only by ARM_SEPARATION'
+    plan_path = out / 'arm_separation_candidate.json'
+    plan_path.write_text(json.dumps(found[0]))
+    return load_instance(path), found[0], plan_path
+
+
 @pytest.fixture(scope='module')
 def canonical_pre_rule(tmp_path_factory):
-    return _solve(tmp_path_factory, CELL_PRE_RULE)
+    return _solve_rejected(tmp_path_factory, CELL_PRE_RULE)
 
 
 def _planned(plan):
@@ -138,51 +169,28 @@ def test_cli_publishes_and_rejects(canonical, tmp_path):
 
 
 def test_unsafe_hold_is_detected_and_published_invalid(canonical_pre_rule):
+    # P14-T00j (D-05 blocking): cell.yaml violates arm separation (KEEP_PRE_RULE), so the independent
+    # validator rejects the plan before any execution; the unsafe-hold case is no longer reachable.
     instance, plan, _ = canonical_pre_rule
-    receipt = run_plan(instance, plan, UNSAFE)
-    assert receipt['status'] == 'SAFE_STOP_FAILED' and not receipt['executable'] and 'bundle' not in receipt
-    trace = receipt['actual_trace']
-    assert trace['status'] == 'SAFE_STOP_FAILED' and _starts_on_plan(trace, plan)
-    (stop,) = receipt['safe_stops']
-    late = 'action:["J3",null,"C_source"]'
-    assert stop['reason'].startswith('PLAN_DEVIATION') and late in stop['reason'] and stop['timestamp'] == 5
-    assert all(e['timestamp'] < stop['timestamp'] for e in trace['events'] if e['type'] == 'START')
-    # The engine rejected the drain at t=6; the diagnostic is kept in the PLAN_DEVIATION record.
-    violation = stop['engine_violation']
-    assert violation['code'] == 'LOCATION_CAPACITY' and violation['timestamp'] == 6 and 'LOCATION_CAPACITY' in stop['reason']
-    assert stop['drained'] is False and stop['drained_at'] == 5
-    # Checkpoint of the last accepted state: unfinished actions are still active, moves keep their segments.
-    checkpoint = receipt['checkpoint']
-    assert checkpoint['timestamp'] == 5 and late in checkpoint['state']['active']
-    moving = [a for a in checkpoint['state']['active'].values() if a['type'] in {'MOVE', 'EMPTY_MOVE'}]
-    assert moving and checkpoint['pending_segments']
-    assert {s['action_id'] for s in checkpoint['pending_segments']} == {'timeline/' + a['id'] for a in moving}
-    report = receipt['safe_stop_report']
-    assert report['valid'] is False and report == verify_hold(instance, checkpoint)
-    assert verify_checkpoint(instance, checkpoint)['valid'] is False and checkpoint['stopped'] is False
-    again = run_plan(instance, plan, UNSAFE)
-    for key in ('actual_trace', 'checkpoint', 'safe_stops', 'safe_stop_report', 'commands', 'observations'):
-        assert json.dumps(again[key], sort_keys=True) == json.dumps(receipt[key], sort_keys=True)
+    report = verify_bundle(instance, plan)['report']
+    assert not report['executable'] and {d['code'] for d in report['diagnostics']} == {'ARM_SEPARATION'}
+    with pytest.raises(ValueError, match='plan is not executable.*ARM_SEPARATION'):
+        run_plan(instance, plan, UNSAFE)
 
 
-def test_cli_publishes_unsafe_hold_with_exit_4(canonical_pre_rule, tmp_path):
-    instance, _, plan_path = canonical_pre_rule
+def test_cli_publishes_unsafe_hold_with_exit_4(canonical_pre_rule, tmp_path, capsys):
+    # P14-T00j (D-05 blocking): the solve of the fixture already exited 4 without plan.json; simulate
+    # rejects the candidate (exit 2, nothing published) and names ARM_SEPARATION, deterministically.
+    _, _, plan_path = canonical_pre_rule
     unsafe = tmp_path / 'unsafe.json'; unsafe.write_text(json.dumps(UNSAFE))
-    outs = []
+    capsys.readouterr()
+    errors = []
     for name in ('u1', 'u2'):
         out = tmp_path / name
         assert main(['simulate', '--instance', str(CELL_PRE_RULE), '--plan', str(plan_path), '--perturbations', str(unsafe),
-                     '--out', str(out)]) == 4
-        outs.append(out)
-    out = outs[0]
-    assert (out / 'rejected_checkpoint.json').exists() and not (out / 'checkpoint.json').exists()
-    assert not (out / 'perturbation_bundle.json').exists()
-    for name in ('actual_trace.json', 'safe_stops.jsonl', 'commands.jsonl', 'observations.jsonl', 'replay_report.json'):
-        assert (out / name).exists(), name
-    assert json.loads((out / 'actual_trace.json').read_text())['status'] == 'SAFE_STOP_FAILED'
-    report = json.loads((out / 'replay_report.json').read_text())
-    assert report['valid'] is False
-    assert report == verify_hold(instance, json.loads((out / 'rejected_checkpoint.json').read_text()))
-    assert 'PLAN_DEVIATION' in (out / 'safe_stops.jsonl').read_text()
-    for name in ('actual_trace.json', 'safe_stops.jsonl', 'rejected_checkpoint.json', 'replay_report.json'):
-        assert (outs[0] / name).read_bytes() == (outs[1] / name).read_bytes(), name
+                     '--out', str(out)]) == 2
+        assert not out.exists() or not any(out.iterdir())
+        captured = capsys.readouterr()
+        errors.append(captured.out + captured.err)
+    assert 'ARM_SEPARATION' in errors[0] and 'not executable' in errors[0]
+    assert errors[0] == errors[1]

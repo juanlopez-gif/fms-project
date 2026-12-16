@@ -1,6 +1,7 @@
 """Replay a supplied coordinated solution, never silently reroute or retime it."""
 from fms.simulation.replay import replay
 from fms.validation.spacetime import verify,raw,digest,plan_digest,trajectory_export
+from fms.validation.arm_separation import check_arm_separation
 
 
 def verify_bundle(instance,plan,trajectories=None,*,code_snapshot=None,max_events=100000):
@@ -20,10 +21,13 @@ def verify_bundle(instance,plan,trajectories=None,*,code_snapshot=None,max_event
         return dict(plan=plan, trajectories=exported, trace=trace.model_dump(), report=report)
     validation=verify(instance,plan,exported,trace=trace)
     diagnostics=list(validation['diagnostics'])
+    # D-05 (INV-013): an instance whose arms violate the separation rule makes every plan non-executable.
+    arm_violations=check_arm_separation(instance)
+    diagnostics.extend(arm_violations)
     if trace.status!='COMPLETED':
         diagnostics.extend(trace.diagnostics)
         diagnostics.append(dict(code='EVENT_REPLAY',detail='independent event replay did not complete: '+trace.status,action_id='plan',resource_id='trace',timestamp=0))
-    valid=validation['valid'] and trace.status=='COMPLETED'
+    valid=validation['valid'] and trace.status=='COMPLETED' and not arm_violations
     report=dict(status='SPATIOTEMPORAL_VALIDATED' if valid else 'SPATIAL_INVALID',
         executable=valid,execution_profile='SPATIOTEMPORAL_VALIDATED' if valid else 'TEMPORAL_RELAXATION',
         geometry_validated=valid,trace_status=trace.status,instance_hash=instance.content_hash(),

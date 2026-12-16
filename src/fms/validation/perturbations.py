@@ -8,6 +8,7 @@ import json
 from collections import defaultdict
 from copy import deepcopy
 from fms.validation.spacetime import digest, plan_digest
+from fms.validation.arm_separation import check_arm_separation
 
 
 class KeyedDelays:
@@ -342,6 +343,8 @@ def verify_execution(instance,bundle):
         spatial=geometry(instance,dict(segments=plan['trajectories'],horizon=instance.horizon,instance_hash=instance.content_hash(),code_snapshot=plan['code_snapshot']),plan=plan)
         diagnostics.extend(spatial['diagnostics'])
     except (ValueError,KeyError,TypeError,IndexError) as exc:diagnostics.append(dict(code='PERTURBATION_HISTORY',detail=str(exc)))
+    # D-05 (INV-013): arm-separation violations of the instance block execution of any plan.
+    diagnostics.extend(check_arm_separation(instance))
     valid=not diagnostics
     return dict(valid=valid,executable=valid,status='SPATIOTEMPORAL_VALIDATED' if valid else 'PERTURBATION_INVALID',
         execution_profile='SPATIOTEMPORAL_VALIDATED' if valid else 'TEMPORAL_RELAXATION',geometry_validated=bool(spatial and spatial['valid']),
