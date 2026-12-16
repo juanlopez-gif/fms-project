@@ -12,6 +12,7 @@ from fms.simulation.replay import replay
 from fms.validation.fleet import verify as verify_temporal
 from fms.validation.spatial import verify as verify_spatial
 from fms.validation.spacetime import plan_digest
+from fms.validation.arm_separation import check_arm_separation
 
 
 def digest(value):
@@ -95,6 +96,8 @@ def spatial_replay(instance,plan,*,code_snapshot='unversioned',max_events=100000
     spatial=verify_spatial(instance,trajectories,plan=raw,trace=trace)
     report['spatial_report']=spatial
     report['diagnostics'].extend(spatial['diagnostics'])
+    # D-05 (INV-013): arm-separation violations of the instance block execution of any plan.
+    report['diagnostics'].extend(check_arm_separation(instance))
     valid=spatial['valid'] and not report['diagnostics']
     report.update(status='SPATIOTEMPORAL_VALIDATED' if valid else 'SPATIAL_INVALID',
         executable=valid,geometry_validated=valid,

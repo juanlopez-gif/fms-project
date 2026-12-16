@@ -226,9 +226,40 @@ def canonical(tmp_path_factory):
     return _solve(tmp_path_factory, CELL)
 
 
+def _solve_rejected(tmp_path_factory, path):
+    """P14-T00j (D-05 blocking): solve on a pre-rule instance publishes no plan (exit 4).
+
+    Returns the instance, a FEASIBLE candidate of the search whose only validation diagnostics are
+    ARM_SEPARATION (the cause of the rejection) and that candidate written to a file."""
+    from fms.cli import main
+    out = tmp_path_factory.mktemp('plan') / 'solve'
+    assert main(['--root', str(ROOT), 'solve', '--profile', 'spatial-portfolio', '--portfolio-strategy', 'portfolio',
+                 '--instance', str(path), '--out', str(out)]) == 4
+    assert not (out / 'plan.json').exists()
+    unvalidated = json.loads((out / 'unvalidated_plan.json').read_text())
+    assert not unvalidated['validation_report']['executable']
+    found = []
+
+    def walk(node):
+        if isinstance(node, dict):
+            codes = {d.get('code') for d in node.get('diagnostics') or [] if isinstance(d, dict)}
+            if isinstance(node.get('candidate'), dict) and codes == {'ARM_SEPARATION'}:
+                found.append(node['candidate'])
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+    walk(unvalidated['metadata'])
+    assert found, 'no search candidate rejected only by ARM_SEPARATION'
+    plan_path = out / 'arm_separation_candidate.json'
+    plan_path.write_text(json.dumps(found[0]))
+    return load_instance(path), found[0], plan_path
+
+
 @pytest.fixture(scope='module')
 def canonical_pre_rule(tmp_path_factory):
-    return _solve(tmp_path_factory, CELL_PRE_RULE)
+    return _solve_rejected(tmp_path_factory, CELL_PRE_RULE)
 
 
 def test_plan_execution_with_transport_delay(canonical, tmp_path):
@@ -272,29 +303,11 @@ FALSE_CAUSES = ('ACTION_LINK', 'ACTION_COVERAGE', 'CONTINUITY')
 
 @pytest.mark.parametrize('seed', range(8))
 def test_plan_multi_vehicle_outcome_is_honest(canonical_pre_rule, seed):
-    """Several vehicles under --plan: the hold is valid (verify_hold) or SAFE_STOP_FAILED for a physical cause only.
+    """Several vehicles under --plan on the pre-rule demo: the outcome is honest, i.e. rejected.
 
-    With two or more active movements retained, the validator (fixed in P13-T04v) checks each movement against
-    its own vehicle's pending segments, so no false ACTION_LINK / ACTION_COVERAGE / CONTINUITY appears.
+    P14-T00j (D-05 blocking): cell.yaml violates arm separation (KEEP_PRE_RULE), so the independent validator
+    rejects every plan before execution, whatever the seeded transport delay; no hold is ever published.
     """
     instance, plan, _ = canonical_pre_rule
-    receipt = run_plan(instance, plan, {'seed': seed, 'transport': {'distribution': 'uniform', 'minimum': 0, 'maximum': 3}})
-    assert not receipt['executable'] and 'bundle' not in receipt
-    report = receipt['safe_stop_report']
-    assert report == verify_hold(instance, receipt['checkpoint'])
-    text = json.dumps(report['diagnostics'])
-    assert not any(code in text for code in FALSE_CAUSES), text
-    if report['valid']:
-        assert receipt['status'] == 'SAFE_STOP'
-    else:
-        assert receipt['status'] == receipt['actual_trace']['status'] == 'SAFE_STOP_FAILED'
-        assert 'COLLISION' in text or 'CAPACITY' in text
-    pending = receipt['checkpoint']['pending_segments']
-    active = receipt['checkpoint']['state']['active']
-    # Every pending segment belongs to an active movement of its own vehicle.
-    for s in pending:
-        assert s['vehicle_id'] in {a.get('vehicle_id') for a in active.values()}
-    if seed == 4:
-        # The case behind the P13-T04b contract defect: two active movements retained, physical cause only.
-        assert len({s['vehicle_id'] for s in pending}) >= 2
-        assert receipt['status'] == 'SAFE_STOP_FAILED' and 'VEHICLE_COLLISION' in text
+    with pytest.raises(ValueError, match='plan is not executable.*ARM_SEPARATION'):
+        run_plan(instance, plan, {'seed': seed, 'transport': {'distribution': 'uniform', 'minimum': 0, 'maximum': 3}})

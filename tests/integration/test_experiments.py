@@ -48,8 +48,16 @@ def test_coordinated_arm_choice_changes_service_without_resource_change():
     data=load_instance(ROOT/'instances/tiny/p6_joint.json').model_dump();data['horizon']=30
     slow=deepcopy(data['arms'][1]);slow.update(id='A_slow',position=[0.5,1.8],service_duration=3.)
     data['arms'].append(slow);instance=Instance.model_validate(data)
-    local=checked_local(instance);coordinated=checked_local(instance,arms='coordinated')
-    assert local['objective']==14 and coordinated['objective']==12
+    # P14-T00j (D-05 blocking): p6_joint violates arm separation, so the independent validator rejects
+    # both plans (KEEP_PRE_RULE); the dispatch decisions and the plan objectives are still exposed.
+    def rejected_local(**kw):
+        r=dispatch(instance,root=ROOT,code_snapshot=CODE,max_seconds=4.,**kw)
+        assert r['status']=='INVALID' and not r['executable'] and not r['bundle']['report']['executable']
+        assert any(d['code']=='ARM_SEPARATION' for d in r['diagnostics'])
+        assert any(d['code']=='ARM_SEPARATION' for d in r['bundle']['report']['diagnostics'])
+        return r
+    local=rejected_local();coordinated=rejected_local(arms='coordinated')
+    assert local['plan']['objective']==14 and coordinated['plan']['objective']==12
     assert local['partial_actions'][0]['resources'][-1]['id']=='A_slow'
     assert coordinated['partial_actions'][0]['resources'][-1]['id']=='R_source'
     assert coordinated['coordination_seed']['metadata']['solver_invoked']

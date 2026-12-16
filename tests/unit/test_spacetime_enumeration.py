@@ -301,7 +301,8 @@ def test_complete_decimal_inputs_define_geometry_ticks_without_float_quotient_lo
     plan=solve(instance,graphs=graphs,root=ROOT)
     assert plan.status=='OPTIMAL' and (plan.objective,plan.movement_objective)==expected
     from fms.simulation.spacetime_replay import verify_bundle
-    assert verify_bundle(instance,plan)['report']['executable']
+    report=verify_bundle(instance,plan)['report']
+    assert not report['executable'] and any(d.get('code')=='ARM_SEPARATION' for d in report['diagnostics'])
 
 @pytest.mark.parametrize('small_angle',[5e-11,5e-10])
 def test_oriented_automata_have_same_declared_angular_resolution(small_angle):
@@ -329,7 +330,8 @@ def test_service_yaw_uses_declared_orientation_tolerance(required_yaw,expected):
     plan=solve(instance,graphs=graphs,root=ROOT)
     assert plan.status=='OPTIMAL' and (plan.objective,plan.movement_objective)==expected
     from fms.simulation.spacetime_replay import verify_bundle
-    assert verify_bundle(instance,plan)['report']['executable']
+    report=verify_bundle(instance,plan)['report']
+    assert not report['executable'] and any(d.get('code')=='ARM_SEPARATION' for d in report['diagnostics'])
 
 
 def two_jobs(horizon,jobs=2):
