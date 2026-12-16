@@ -400,5 +400,8 @@ executable=true sobre una instancia que incumple.
 
 ## Suite completa
 
-Pendiente: `run_suite.sh -p no:cacheprovider -q` sobre 6f26530 estaba en curso (≈15 % sin fallos) cuando la sesión
-del Implementador tuvo que cerrarse; no se declara resultado de la suite completa.
+`~/fms_prompts/fms/tools/run_suite.sh -p no:cacheprovider -q` desde la raíz del árbol, sobre el commit de código
+6f26530 (el commit final solo añade este informe): 1907 tests pasados, ningún F/E/s/x en la barra de progreso
+(con `-q` doble no se imprime la línea de resumen; el recuento sale de los caracteres de progreso), exit 0.
+
+SUITE COMPLETA (run_suite.sh): 1907 passed, 0 failed, exit 0
