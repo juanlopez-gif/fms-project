@@ -1,0 +1,120 @@
+{
+ "artifacts": {
+  "comparability.csv": "997e607a867e3d5c34c47921371650e7dabc8dc702ccc559a4bd451f23989664",
+  "figures/makespan_median.png": "952e659107da7d1c493b0c7324b983d38951214ea1f4c712f206620f936e61d4",
+  "instances/blocked_access_d05__s0.json": "9ebc7e234ce65be0f2239529b3728c5c0431c21c721503f8c27e0c9096630b36",
+  "instances/narrow_access_d05__s0.json": "55b1e37dff306f67b237c750ad321c0494b7313b8a5ee04ed3cfb2a39fdccc08",
+  "instances/portable_cell_d05__s0.json": "38b0b99ac3ac2633487aa8df562a432f853582888669f18671e885981c8fb769",
+  "perturbations/delay_high__r0.json": "7b179f1ae90823015546599b8e9ad58e7685193e4fa0a101f4df7ba577d11949",
+  "perturbations/delay_low__r0.json": "040fc14ed6b3517a4b857b0dd8a6ab0c91df11eaf16bbe5ece671bddaed3d99e",
+  "raw_runs.csv": "d99932354a9afdf71ed0d26f3efac9c6e76ddad891a7098261d623f79ab7729d",
+  "sim_runs.csv": "c5635fd221c667bb3de24002ef470921acb69d446c91c9aa6b2b7228ca995268",
+  "sim_summary.csv": "496cec35fbfa58d928d03b25301f66a90f053c20f4d629235b050c3f5173b120",
+  "summary.csv": "6befc34906c282a0cb63eb8f71ab42ea3c6a911d111ae6d9f1675641bc90b71b",
+  "tables/comparability.md": "32dd312410068de2dd39dfb8090212d7c66b90415cbf3bc2c36932aa26fe5351",
+  "tables/simulation.md": "7d957a118822bfab1956e1920c8134deebd199e81466d6d9029f2cedf71a22df",
+  "tables/summary.md": "203ad073a9273cf9c70cf25a41816a246ffd4f47d8f4f345b9458a74858ed64b"
+ },
+ "battery_id": "p14_battery",
+ "battery_path": "experiments/p14_battery.yaml",
+ "battery_sha256": "fb5263cd24be16fe964d80eacbf6d939a6928184a6772d8ac26f386346168297",
+ "commit": "c4a03ceedc5c219d955010914f483c1154cd8c43",
+ "config_path": "/tmp/t05a_pilot/cfg/simulation.yaml",
+ "config_sha256": "37285a0002aeb1e1fc00eb89d8d06795131835209e437bc219f5f18e09188ab7",
+ "dirty": false,
+ "experiment_id": "p14_t05a_pilot_simulation",
+ "instances": [
+  {
+   "content_hash": "fb8fce3535397664e66c29cf99a41c475b0d436eb186f928117a020535352421",
+   "path": "instances/perturbations/portable_cell_d05.json"
+  },
+  {
+   "content_hash": "f8d863d3d09b3b7b5f3db01c486e2db505c525a7ebfdc5b428d7030e826d1207",
+   "path": "instances/perturbations/narrow_access_d05.json"
+  },
+  {
+   "content_hash": "2affbb227252e63b89ef8ecdebf749a79cdc209f49f7ca638c42d292fe2a22cd",
+   "path": "instances/perturbations/blocked_access_d05.json"
+  }
+ ],
+ "methods": [
+  {
+   "id": "portfolio",
+   "max_iterations": 8,
+   "portfolio_strategy": "portfolio",
+   "profile": "spatial-portfolio",
+   "routing_seconds": null
+  }
+ ],
+ "ortools_version": "9.15.6755",
+ "python_version": "3.12.3",
+ "requirements_lock_sha256": "52d1a2ba4fd7dd590623a3055dd1b6f0c2e285fdf38f455cdc789efc4d5e4efb",
+ "runs": 3,
+ "schema": "p14-experiment-v1",
+ "seeds": [
+  0
+ ],
+ "sim_runs": 24,
+ "simulation": {
+  "perturbations": [
+   {
+    "config": {
+     "handling": {
+      "distribution": "uniform",
+      "maximum": 1,
+      "minimum": 0
+     },
+     "process": {
+      "distribution": "uniform",
+      "maximum": 2,
+      "minimum": 0
+     },
+     "realization_key": "job_sequence",
+     "transport": {
+      "distribution": "uniform",
+      "maximum": 1,
+      "minimum": 0
+     }
+    },
+    "id": "delay_low"
+   },
+   {
+    "config": {
+     "handling": {
+      "distribution": "uniform",
+      "maximum": 3,
+      "minimum": 0
+     },
+     "process": {
+      "distribution": "uniform",
+      "maximum": 6,
+      "minimum": 0
+     },
+     "realization_key": "job_sequence",
+     "transport": {
+      "distribution": "uniform",
+      "maximum": 3,
+      "minimum": 0
+     }
+    },
+    "id": "delay_high"
+   }
+  ],
+  "plan_method": "portfolio",
+  "realization_seeds": [
+   0
+  ],
+  "strategies": [
+   "S0",
+   "S1",
+   "S2",
+   "S3"
+  ],
+  "timeout_seconds": 600.0
+ },
+ "status_counts": {
+  "ERROR": 1,
+  "FEASIBLE": 2
+ },
+ "timeout_seconds": 600.0
+}

@@ -1,0 +1,31 @@
+# P14-T05a: diseño congelado de la campaña P14 (tramo external_a). Lo lanza P14-T05b con
+# `fms experiment run experiments/p14_campaign_external_a.yaml --out <dir fuera del repo>`.
+schema_version: '1'
+experiment_id: p14_campaign_external_a
+battery: experiments/p14_external_battery.yaml
+instances:
+  - instances/external/bilge_ulusoy/EX11.json
+  - instances/external/bilge_ulusoy/EX12.json
+  - instances/external/bilge_ulusoy/EX13.json
+  - instances/external/bilge_ulusoy/EX14.json
+  - instances/external/bilge_ulusoy/EX21.json
+  - instances/external/bilge_ulusoy/EX22.json
+  - instances/external/bilge_ulusoy/EX23.json
+  - instances/external/bilge_ulusoy/EX24.json
+  - instances/external/bilge_ulusoy/EX31.json
+  - instances/external/bilge_ulusoy/EX32.json
+  - instances/external/bilge_ulusoy/EX33.json
+  - instances/external/bilge_ulusoy/EX34.json
+  - instances/external/bilge_ulusoy/EX41.json
+  - instances/external/bilge_ulusoy/EX42.json
+  - instances/external/bilge_ulusoy/EX43.json
+  - instances/external/bilge_ulusoy/EX44.json
+  - instances/external/bilge_ulusoy/EX51.json
+  - instances/external/bilge_ulusoy/EX52.json
+  - instances/external/bilge_ulusoy/EX53.json
+  - instances/external/bilge_ulusoy/EX54.json
+methods:
+  - id: fleet
+    profile: fleet
+seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+timeout_seconds: 600

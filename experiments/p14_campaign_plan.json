@@ -1,0 +1,48 @@
+{
+ "schema": "p14-campaign-plan-v1",
+ "processes": 1,
+ "segments": [
+  {
+   "id": "static",
+   "kind": "static",
+   "config": "experiments/p14_campaign_static.yaml",
+   "runs": 1120,
+   "sim_runs": 0,
+   "estimated_seconds": 4769,
+   "memory_mb": 1024
+  },
+  {
+   "id": "simulation",
+   "kind": "simulation",
+   "config": "experiments/p14_campaign_simulation.yaml",
+   "runs": 30,
+   "sim_runs": 2400,
+   "estimated_seconds": 2202,
+   "memory_mb": 1024
+  },
+  {
+   "id": "external_a",
+   "kind": "external",
+   "config": "experiments/p14_campaign_external_a.yaml",
+   "runs": 200,
+   "sim_runs": 0,
+   "estimated_seconds": 31507,
+   "memory_mb": 1024
+  },
+  {
+   "id": "external_b",
+   "kind": "external",
+   "config": "experiments/p14_campaign_external_b.yaml",
+   "runs": 200,
+   "sim_runs": 0,
+   "estimated_seconds": 31507,
+   "memory_mb": 1024
+  }
+ ],
+ "total_estimated_seconds": 69985,
+ "pilot": {
+  "static": "docs/tasks/P14-T05a_piloto/static",
+  "simulation": "docs/tasks/P14-T05a_piloto/simulation",
+  "external": "docs/tasks/P14-T05a_piloto/external"
+ }
+}

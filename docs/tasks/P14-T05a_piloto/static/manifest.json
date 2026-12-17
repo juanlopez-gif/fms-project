@@ -1,0 +1,203 @@
+{
+ "artifacts": {
+  "comparability.csv": "ade21f154d6e56399b355c394eded264186f50d42821e6fc6533859ee6ec3b95",
+  "figures/makespan_median.png": "9cd0b7031b91ab48b42876e6f496a762d89250ad6abd8e95ce480a68344f74af",
+  "instances/alvik_bottleneck__s0.json": "7e3f4771d5f22a2a8a681b3cbcf31ed0622404f9161c1211361d9ff1a64eac3c",
+  "instances/blocked_access_d05__s0.json": "9ebc7e234ce65be0f2239529b3728c5c0431c21c721503f8c27e0c9096630b36",
+  "instances/cell_d05__s0.json": "f159e59b4360109c62725c073f9ef80404a3504bd10408f219b8eeff6ee6a30a",
+  "instances/expanded_d05__s0.json": "7d9d82f591953ea2c71d6672bb96bff4826a1e0530617df8d9a5c248ec616785",
+  "instances/mission_bounded_buffer_d05__s0.json": "c8453e347683cb051373e935e863ee8205858ce0b751c08598aa70e9d8f72314",
+  "instances/mission_handoff_d05__s0.json": "e0f62d6bcb76d937b98a68745d88f0d4aee220de64401d69a0e775e88e2d894e",
+  "instances/mission_interleaving_d05__s0.json": "dbb4d8654d3b21a3493cf814be411615e6252214a3ae03c737c5d12d44731aa0",
+  "instances/mission_interleaving_detour_d05__s0.json": "75d15c6bb748eb7fdfa98d6c1e331135fa29b4eed0949601fb10f4443c8f5e6d",
+  "instances/mission_wait_d05__s0.json": "95ff1073a3f8a8f16366511f1f53e84ad145aebfa347f4210840b45f6a10fec8",
+  "instances/narrow_access_d05__s0.json": "55b1e37dff306f67b237c750ad321c0494b7313b8a5ee04ed3cfb2a39fdccc08",
+  "instances/p0__s0.json": "843cde52986b844efe7bc0de8c70e2028155a87c21c869cb7ecd34d82bc65420",
+  "instances/p1_alternatives__s0.json": "34c07dc57f6c0f618b83809f0a3c074783961caaf46dbb5f99e0b02ad064cbce",
+  "instances/p1_calendar__s0.json": "1670c58cb4755d8030bec0d8292fd1253050df85001067f12a18ecb13f6fa236",
+  "instances/p1_competing__s0.json": "e3947a55f7edc73bf2463d674dd13b3b50101214194a49e92d892c60fcc52852",
+  "instances/p1_single__s0.json": "d0a97b11e13d7f21e5defad999ad36919b0d323ef7d6a90e514ecaa7a38722be",
+  "instances/p2_competing__s0.json": "31f6458c58705ee2266570da93b7bb3a8adbfe12c3d6abfb0fb4da57e808c60f",
+  "instances/p2_shared__s0.json": "e5bd396b9570c0dff880b7504c05e5b419bdb6568fae9dda5dd50170a2adecdf",
+  "instances/p2_single__s0.json": "ecee9fa181f08587381bc5c9739c8ed16bb668b0b2977d1fd116094e6fbe8253",
+  "instances/p3_single__s0.json": "1e067d26d49ce24643b68f8c3710757ca7728bdf860340a04929dc9215f6153c",
+  "instances/p5_differential__s0.json": "f7f6471eca852f4af98efd8e6face3dc72b9f9e46d82cb2d6c059df8063ac3e9",
+  "instances/p5_spatial__s0.json": "adf5a5d2dba037ee96001709e2c69c04db792f9d7cfe3103a2a6e82dfd25befc",
+  "instances/p5_terminal__s0.json": "d5ac0031fdd6a460c10d24045ac058b9fd556748e5dcbe65fb6561cc531a2244",
+  "instances/p6_joint_d05__s0.json": "baf03b55d079d56e557989638f999696ab4f897062aeff899eecca8e7a7542cd",
+  "instances/parallel_static_blocker_d05__s0.json": "9f91e8bc581bb848528f78d5de40ece613213b7b6864393b9e2d276455f58880",
+  "instances/parallel_two_jobs_d05__s0.json": "1939734a4782d74fd464b1d714611b01fd2acbfd293e3aa90d5f0c6fb4e49dee",
+  "instances/portable_cell_d05__s0.json": "38b0b99ac3ac2633487aa8df562a432f853582888669f18671e885981c8fb769",
+  "instances/route_templates_d05__s0.json": "880c7100235e32a4317310e262141e89e80edda2c50a0d3a13a02f8e2842c6cc",
+  "instances/traffic_blocking_d05__s0.json": "379b8ca32b7b962ab82dd2d11865a9e35541d0aa4a6baa6eaa92b4ad52dbe119",
+  "raw_runs.csv": "d4f9eb3268421a3f10141577e5352b4cdd2eb9fa3091f8f15f6f515070ce13f4",
+  "summary.csv": "9bf33023ac74cee812fd81230a0e50ca774ed78c2e5ee908120a6694cb73b54a",
+  "tables/comparability.md": "4685bb34e0a3e6b910b66ac64c5d509792dae694c8c0a7f36207d51df4f213ca",
+  "tables/summary.md": "b1f4335d569a33e9715225cb36d7adbafab261d24ca08aefe8df133713cf1d02"
+ },
+ "battery_id": "p14_battery",
+ "battery_path": "experiments/p14_battery.yaml",
+ "battery_sha256": "fb5263cd24be16fe964d80eacbf6d939a6928184a6772d8ac26f386346168297",
+ "commit": "c4a03ceedc5c219d955010914f483c1154cd8c43",
+ "config_path": "/tmp/t05a_pilot/cfg/static.yaml",
+ "config_sha256": "5d33bad30c64666607b4711f0ef18337aea23ae24680a045476367912ebf7f8a",
+ "dirty": false,
+ "experiment_id": "p14_t05a_pilot_static",
+ "instances": [
+  {
+   "content_hash": "84d0e23bf19a49b42eb03fc5a18d61ebdc0e8161835b0c7d3c9c2dd57b42650d",
+   "path": "instances/demo/alvik_bottleneck.yaml"
+  },
+  {
+   "content_hash": "e41abd03bbb83d2190ff7adde3a3193fc04846571412a2804ee00881ebd4bcb9",
+   "path": "instances/demo/cell_d05.yaml"
+  },
+  {
+   "content_hash": "69eae203d50962c65ebef54fec09bb589119cf08f4d49f867ab71cf342d70cf7",
+   "path": "instances/demo/expanded_d05.yaml"
+  },
+  {
+   "content_hash": "a29fd69a1f7122651687483d2aaaff7c03997e5b34018c81c4336fd3714be121",
+   "path": "instances/tiny/p6_joint_d05.json"
+  },
+  {
+   "content_hash": "060d1d6b7cfd7a459e35beb29a64f414ab22f952e32c1cfb5d326467cb90f1a4",
+   "path": "instances/tiny/p1_single.yaml"
+  },
+  {
+   "content_hash": "cca5ff0c40d6a5fc2f8f8d83c7fde25aadf4aaaaf72d74140fef0d5a1b062dee",
+   "path": "instances/tiny/p1_competing.yaml"
+  },
+  {
+   "content_hash": "fc7346e4205040558a658b28cc0823086a75973c02a2f5f974f5cf90b963e34b",
+   "path": "instances/tiny/p1_alternatives.yaml"
+  },
+  {
+   "content_hash": "188aa592be16641f2a0c9df5e2748956508d0768cb49085bd40c03d6919f2f7c",
+   "path": "instances/tiny/p1_calendar.yaml"
+  },
+  {
+   "content_hash": "64b2d9ead65794fea3327fb0f37de9c63da6d9fdb0aa8dbc7ca45a5ea9bb6d36",
+   "path": "instances/tiny/p2_single.yaml"
+  },
+  {
+   "content_hash": "23fb050ffcde73a8f1ccf6dd8e2ead97ec43e21545f4994b9e3ea0623af26098",
+   "path": "instances/tiny/p0.yaml"
+  },
+  {
+   "content_hash": "a8778dbcb70f48e6785bb4c770a34704d721d5cfaae2403ff2aabf712310a350",
+   "path": "instances/tiny/p2_competing.yaml"
+  },
+  {
+   "content_hash": "4bedf6dc192c189bad4667789071ceddd4b4ebc77f419028fcc435426ed87f6b",
+   "path": "instances/tiny/p2_shared.yaml"
+  },
+  {
+   "content_hash": "5e138127f798cde0f299725a547168e0e660776664abd5df873fabb4a5336c24",
+   "path": "instances/tiny/p3_single.yaml"
+  },
+  {
+   "content_hash": "5ff26cc46b81d3f269a5f03006396284480292f8476493b2dc48c06d8a0c5c16",
+   "path": "instances/tiny/p5_differential.yaml"
+  },
+  {
+   "content_hash": "d8959e17064c0b95107a855814802240e1d4c1ee1ceea2dd1aaee2ce1d34cee3",
+   "path": "instances/tiny/p5_spatial.yaml"
+  },
+  {
+   "content_hash": "888304179f0083e9a800be70c7a2ca8e76d3302db06d4e9c24344f231b1b03d9",
+   "path": "instances/tiny/p5_terminal.yaml"
+  },
+  {
+   "content_hash": "164b2be73730481c88fc65935b1bda6308c9a74cda98045759baf611925bf0fe",
+   "path": "instances/tiny/mission_bounded_buffer_d05.json"
+  },
+  {
+   "content_hash": "df9daf94ef2813b46260dfc8ca06f871c6f58848f4a986231fea2f3300e4a72c",
+   "path": "instances/tiny/mission_handoff_d05.json"
+  },
+  {
+   "content_hash": "4fcf02766df482fc56b09b78092473566cbba96c36ada0963885593a7d40f3c9",
+   "path": "instances/tiny/mission_interleaving_d05.json"
+  },
+  {
+   "content_hash": "4779421b92d1e787791727a9d6f97388bdf3c15abd779aba2fd28a8ad5066dc9",
+   "path": "instances/tiny/mission_interleaving_detour_d05.json"
+  },
+  {
+   "content_hash": "dc42e6d3155a5ca2b9adce9ff51b57dd3b8e8b4d69a4a94c22dbb7448d7d44e9",
+   "path": "instances/tiny/mission_wait_d05.json"
+  },
+  {
+   "content_hash": "a8c5886fe7f5c20140bc3745c0363373df0ef1eeeea5d094f31b766da63c08d7",
+   "path": "instances/tiny/parallel_static_blocker_d05.json"
+  },
+  {
+   "content_hash": "83375cb5cf21558acf17602b4898329604157c480ebd7548b76432ba458d8c18",
+   "path": "instances/tiny/parallel_two_jobs_d05.json"
+  },
+  {
+   "content_hash": "fb8fce3535397664e66c29cf99a41c475b0d436eb186f928117a020535352421",
+   "path": "instances/perturbations/portable_cell_d05.json"
+  },
+  {
+   "content_hash": "f8d863d3d09b3b7b5f3db01c486e2db505c525a7ebfdc5b428d7030e826d1207",
+   "path": "instances/perturbations/narrow_access_d05.json"
+  },
+  {
+   "content_hash": "2affbb227252e63b89ef8ecdebf749a79cdc209f49f7ca638c42d292fe2a22cd",
+   "path": "instances/perturbations/blocked_access_d05.json"
+  },
+  {
+   "content_hash": "23ae531ece6ea6b30128dfda50c59638068b71c3504d43457d4cd24b899e8fc6",
+   "path": "instances/benchmarks/route_templates_d05.json"
+  },
+  {
+   "content_hash": "9b30f7943b585cc1ffa61d5ef64f8050684c708cfcbed9d4d48186196d89f78e",
+   "path": "instances/benchmarks/traffic_blocking_d05.json"
+  }
+ ],
+ "methods": [
+  {
+   "id": "decomposed",
+   "max_iterations": 8,
+   "portfolio_strategy": null,
+   "profile": "spatial-decomposed",
+   "routing_seconds": null
+  },
+  {
+   "id": "parallel",
+   "max_iterations": 8,
+   "portfolio_strategy": null,
+   "profile": "spatial-parallel",
+   "routing_seconds": null
+  },
+  {
+   "id": "missions",
+   "max_iterations": 8,
+   "portfolio_strategy": null,
+   "profile": "spatial-missions",
+   "routing_seconds": null
+  },
+  {
+   "id": "portfolio",
+   "max_iterations": 8,
+   "portfolio_strategy": "portfolio",
+   "profile": "spatial-portfolio",
+   "routing_seconds": null
+  }
+ ],
+ "ortools_version": "9.15.6755",
+ "python_version": "3.12.3",
+ "requirements_lock_sha256": "52d1a2ba4fd7dd590623a3055dd1b6f0c2e285fdf38f455cdc789efc4d5e4efb",
+ "runs": 112,
+ "schema": "p14-experiment-v1",
+ "seeds": [
+  0
+ ],
+ "status_counts": {
+  "ERROR": 45,
+  "FEASIBLE": 67
+ },
+ "timeout_seconds": 600.0
+}

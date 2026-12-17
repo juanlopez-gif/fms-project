@@ -1,0 +1,21 @@
+# P14-T05a: diseño congelado de la campaña P14 (tramo static). Lo lanza P14-T05b con
+# `fms experiment run experiments/p14_campaign_static.yaml --out <dir fuera del repo>`.
+schema_version: '1'
+experiment_id: p14_campaign_static
+battery: experiments/p14_battery.yaml
+methods:
+  - id: decomposed
+    profile: spatial-decomposed
+    max_iterations: 8
+  - id: parallel
+    profile: spatial-parallel
+    max_iterations: 8
+  - id: missions
+    profile: spatial-missions
+    max_iterations: 8
+  - id: portfolio
+    profile: spatial-portfolio
+    portfolio_strategy: portfolio
+    max_iterations: 8
+seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+timeout_seconds: 600

@@ -1,0 +1,65 @@
+{
+ "artifacts": {
+  "comparability.csv": "7fcc41ea9519808864514babd43e87a460532302472c825aed68d08154f07e97",
+  "external_runs.csv": "1758e5ea2e307787ffca66e6e82c80097ddb87a5b88a3991ee24d804357b99c1",
+  "external_summary.csv": "226e5c5d2e72434b16d63bc0825b811c09847cfbdab8001561b3bd051273ca5e",
+  "figures/makespan_median.png": "8bc0d3b110168ede319a79f4c8a02365af07eb3b5a85f802f7897b78f9263fad",
+  "instances/EX104__s0.json": "9a0100c5c4ba361158cf0bbc3280479d1c2444fdcfab0600187db83ae14f0fc9",
+  "instances/EX11__s0.json": "0a3ec151a991569ae4c834fc606046abcd17df15cd1c907dbd8248f20b1a285c",
+  "instances/EX44__s0.json": "5ed58dfcf692428a1baa1d0b3f1a0ca9d278e2a6a293e3a74896cc2f9d4ffeeb",
+  "instances/EX73__s0.json": "6ff783aa35309c8cea933116cce4ec45759763dfc174675380c63e92526b6df4",
+  "raw_runs.csv": "fe99d6d1b60dfc2601990b93f6f1146b18eeb63cb17ab7f6bc90b6262b4495f1",
+  "summary.csv": "080c7c1cd05b46095b66f2fce3801347dfef0246dec4eb4498ef3ea4c8be6823",
+  "tables/comparability.md": "ac08ad07eb070d6f7055968e67a01b23b1dc830826001fab0f27707e2477500a",
+  "tables/external.md": "f9d145864e6db022c17848c9ef8598e5477445e2d536f4cd7491a5969bcb327a",
+  "tables/summary.md": "53595d4ec96156c627d9dc2cc1524f30b9f61716330972b23aab894a2c8b0eac"
+ },
+ "battery_id": "p14_external_bilge_ulusoy",
+ "battery_path": "experiments/p14_external_battery.yaml",
+ "battery_sha256": "9e8edbc1e3e0f417341a448d3546e5d2b10780617bea714bcd76ea1b62c32206",
+ "commit": "c4a03ceedc5c219d955010914f483c1154cd8c43",
+ "config_path": "/tmp/t05a_pilot/cfg/external.yaml",
+ "config_sha256": "e4c813393491a7662092a9eb840d7704d97517c633ad79adb910797e042daa08",
+ "dirty": false,
+ "experiment_id": "p14_t05a_pilot_external",
+ "external_runs": 4,
+ "instances": [
+  {
+   "content_hash": "dd65853f2aee3c8c14190123c45cbb45e1d3809acef4db16532ad475f8e80a8d",
+   "path": "instances/external/bilge_ulusoy/EX11.json"
+  },
+  {
+   "content_hash": "0cbc993dc75d1f3aac7cadd699831c766d8fca9a67d9c861491ddac19342a755",
+   "path": "instances/external/bilge_ulusoy/EX44.json"
+  },
+  {
+   "content_hash": "b04f6e9da600fa872fb8f7d9f45b035d4e46b4913c4ecd754fe8bf038cc9f09e",
+   "path": "instances/external/bilge_ulusoy/EX73.json"
+  },
+  {
+   "content_hash": "f3543178d78d37ab0a8b105c5cfc0e0eb3cdff86ffdc3ccae996280585c99ead",
+   "path": "instances/external/bilge_ulusoy/EX104.json"
+  }
+ ],
+ "methods": [
+  {
+   "id": "fleet",
+   "max_iterations": null,
+   "portfolio_strategy": null,
+   "profile": "fleet",
+   "routing_seconds": null
+  }
+ ],
+ "ortools_version": "9.15.6755",
+ "python_version": "3.12.3",
+ "requirements_lock_sha256": "52d1a2ba4fd7dd590623a3055dd1b6f0c2e285fdf38f455cdc789efc4d5e4efb",
+ "runs": 4,
+ "schema": "p14-experiment-v1",
+ "seeds": [
+  0
+ ],
+ "status_counts": {
+  "FEASIBLE": 4
+ },
+ "timeout_seconds": 600.0
+}
