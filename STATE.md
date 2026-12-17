@@ -169,6 +169,8 @@ P14-T01a (runner `fms experiment run CONFIG --out DIR` sobre la batería congela
 
 P14-T02 (`fms experiment reproduce DIR --out OUT`, regeneración de summary/tablas/figuras desde manifest + raw_runs): verificada PASS en el ciclo 1 (commit verificado `395d822`; pendiente de merge). ORACLE PASS (base_run y fresh_run idénticos byte a byte; rechazos correctos), suite completa 1944 passed, 4 ficheros, 0 desvío de alcance. Limitaciones conocidas: P14-T02-NF1 (filas corruptas con hash coherente dan TypeError, exit 1) y P14-T02-NF2 (`--out` dentro de DIR no se rechaza).
 
+P14-T01b (sección `simulation` en `fms experiment run` y regeneración de `sim_summary`/`tables/simulation.md` en `reproduce`): verificada PASS en el ciclo 1 (commit verificado `92d5758`; pendiente de merge). Oráculo `check_t01b.py` ORACLE PASS (16 filas, 14 ejecutables), oráculos T01a/T02 PASS, suite completa 1948 passed; 6 ficheros, 0 desvío de alcance. Resultado científico NOT_APPLICABLE.
+
 ## Regla de seguridad
 
 No ejecutar `fms`, `python -m fms.cli` ni `pytest` en un directorio que contenga

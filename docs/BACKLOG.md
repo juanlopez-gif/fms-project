@@ -2,6 +2,8 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P14-T01b (FEATURE, HIGH): verificada PASS (ciclo 1, commit verificado 92d5758 sobre main e0da9b8; suite completa 1948 passed; 6 ficheros, 0 desvío de alcance; NOT_APPLICABLE). Sin hallazgos nuevos. Sin movimientos de ciclo de vida.
+
 Estado P14-T01a (FEATURE, HIGH): verificada PASS (ciclo 1, commit verificado 2eecad0 sobre main dbfad26; suite completa 1943 passed; 6 ficheros, 0 desvío de alcance; NOT_APPLICABLE). Hallazgos nuevos (DISCOVERED): P14-T01a-NF1, P14-T01a-VNF2, P14-T01a-VNF3 (VNF1 confirma NF1). Sin movimientos de ciclo de vida.
 
 Estado P14-T00k (FEATURE, CRITICAL): verificada PASS (ciclo 1, commit verificado 3c7540d sobre main 2bb8a02; suite completa 1940 passed; 3 ficheros, 0 desvío de alcance; NOT_APPLICABLE). Hallazgos nuevos (DISCOVERED): P14-T00k-NF1, P14-T00k-NF2, P14-T00k-NF3. Sin movimientos de ciclo de vida.
