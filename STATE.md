@@ -167,6 +167,8 @@ P14-T00k (batería de P14 congelada: `experiments/p14_battery.yaml`, 28 instanci
 
 P14-T01a (runner `fms experiment run CONFIG --out DIR` sobre la batería congelada, métodos de planificación estática): verificada PASS en el ciclo 1 (commit verificado `2eecad0`; pendiente de merge). ORACLE PASS (12 ejecuciones), suite completa 1943 passed, 6 ficheros, 0 desvío de alcance. Limitaciones conocidas: P14-T01a-NF1/VNF1 (exit ≠ 0 de `fms solve` se registra como ERROR), VNF2 (`fms verify` sin timeout), VNF3 (`dirty` con `--out` dentro de ROOT). Pendiente P14-T01b (simulación S2/S3 y perturbaciones) y P14-T02.
 
+P14-T02 (`fms experiment reproduce DIR --out OUT`, regeneración de summary/tablas/figuras desde manifest + raw_runs): verificada PASS en el ciclo 1 (commit verificado `395d822`; pendiente de merge). ORACLE PASS (base_run y fresh_run idénticos byte a byte; rechazos correctos), suite completa 1944 passed, 4 ficheros, 0 desvío de alcance. Limitaciones conocidas: P14-T02-NF1 (filas corruptas con hash coherente dan TypeError, exit 1) y P14-T02-NF2 (`--out` dentro de DIR no se rechaza).
+
 ## Regla de seguridad
 
 No ejecutar `fms`, `python -m fms.cli` ni `pytest` en un directorio que contenga
