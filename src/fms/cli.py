@@ -134,6 +134,9 @@ def _main(argv=None):
     experiment_run = experiment_actions.add_parser("run")
     experiment_run.add_argument("config", type=Path)
     experiment_run.add_argument("--out", type=Path, required=True)
+    experiment_reproduce = experiment_actions.add_parser("reproduce")
+    experiment_reproduce.add_argument("directory", type=Path)
+    experiment_reproduce.add_argument("--out", type=Path, required=True)
     analysis = commands.add_parser("analyze-benchmark")
     analysis.add_argument("--rows", type=Path, required=True)
     analysis.add_argument("--out", type=Path, required=True)
@@ -163,6 +166,11 @@ def _main(argv=None):
             result = run(load_config(args.config), args.out, args.root)
             print(json.dumps(dict(attempted=result["manifest"]["attempted"], completed=result["manifest"]["completed"], artifacts=str(args.out)), indent=2))
             return 0
+        elif args.command == "experiment" and args.experiment_action == "reproduce":
+            from fms.experiments.battery_reproduce import reproduce_experiment
+            report = reproduce_experiment(args.directory, args.out)
+            print(json.dumps(dict(all_match=report["all_match"], artifacts=str(args.out)), indent=2))
+            return 0 if report["all_match"] else 1
         elif args.command == "experiment":
             from fms.experiments.battery_runner import run_experiment
             manifest = run_experiment(args.config, args.out, args.root)
