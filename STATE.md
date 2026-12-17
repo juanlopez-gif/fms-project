@@ -163,6 +163,8 @@ cell 144 y expanded 277 (cota del certificado 42 / 50).
 
 Hallazgos abiertos: `docs/BACKLOG.md`. Plan de fases: `ROADMAP.md`. Cambios integrados: `CHANGELOG.md`.
 
+P14-T00k (batería de P14 congelada: `experiments/p14_battery.yaml`, 28 instancias que cumplen D-05, y test que exige 0 violaciones y 0 instancias anteriores a la regla): verificada PASS en el ciclo 1 (commit verificado `3c7540d`; pendiente de merge). ORACLE PASS (28 instancias, 0 violaciones, 0 anteriores a la regla); suite completa 1940 passed; 3 ficheros nuevos, `src/` e `instances/` sin cambios. Cierra P14-T00; la batería queda congelada y la siguiente tarea es P14-T01 (runner). Hallazgos P14-T00k-NF1..NF3. Resultado científico NOT_APPLICABLE.
+
 ## Regla de seguridad
 
 No ejecutar `fms`, `python -m fms.cli` ni `pytest` en un directorio que contenga
