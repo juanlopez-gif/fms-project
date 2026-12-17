@@ -179,6 +179,8 @@ P14-T04b (conversor Bilge-Ulusoy, 40 instancias fleet en `instances/external/bil
 
 P14-T04c (perfil fleet en el runner, batería externa congelada y comparación con el valor publicado, D-06 punto 6): verificada PASS en el ciclo 1 (commit verificado `8d6a511`; pendiente de merge). `check_t04c.py` ORACLE PASS (40/40), oráculos T01a/T03 PASS, suite completa 2001 passed y 1 skipped; 6 ficheros, 0 desvío de alcance. Siguiente: P14-T05. Resultado científico NOT_APPLICABLE.
 
+P14-T05a2 (diseño congelado de la campaña P14: 4 tramos, plan de 69985 s ≈ 19,4 h, semillas 0..9, piloto medido; `blocked_access_d05` declarada NO_NOMINAL_PLAN «no medido»): verificada PASS en el ciclo 1 (commit verificado `e1d2061`; pendiente de merge). `check_t05a2.py` ORACLE PASS (4 segments, 1550 runs + 2400 sim runs, total 69985 s, 1 simulation instances without nominal plan); 13 ficheros, 0 desvío de alcance; la suite completa no terminó en la sesión del Verificador (sin fallos, sin cambios de código). Hallazgos P14-T05a-NF1..NF3. Siguiente: P14-T05b (lanzamiento desacoplado). Resultado científico POSITIVE.
+
 ## Regla de seguridad
 
 No ejecutar `fms`, `python -m fms.cli` ni `pytest` en un directorio que contenga
