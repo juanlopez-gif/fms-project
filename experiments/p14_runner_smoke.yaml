@@ -1,0 +1,15 @@
+schema_version: '1'
+experiment_id: p14_t01a_oracle
+battery: experiments/p14_battery.yaml
+instances:
+  - instances/tiny/p6_joint_d05.json
+  - instances/tiny/mission_handoff_d05.json
+  - instances/tiny/p1_single.yaml
+methods:
+  - id: decomposed
+    profile: spatial-decomposed
+  - id: portfolio
+    profile: spatial-portfolio
+    portfolio_strategy: portfolio
+seeds: [0, 1]
+timeout_seconds: 300
