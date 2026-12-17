@@ -177,6 +177,8 @@ P14-T04a (ADR D-06, benchmark externo Bilge-Ulusoy con perfil fleet, 40 instanci
 
 P14-T04b (conversor Bilge-Ulusoy, 40 instancias fleet en `instances/external/bilge_ulusoy/`): verificada PASS en el ciclo 1 (commit verificado `085d98e`; pendiente de merge). `check_t04b.py` ORACLE PASS, oráculo independiente del Verificador con 0 discrepancias en las 40 instancias, suite completa 1995 passed y 1 skipped; 46 ficheros, 0 desvío de alcance. Siguiente: P14-T04c (comparación con valores publicados). Resultado científico NOT_APPLICABLE.
 
+P14-T04c (perfil fleet en el runner, batería externa congelada y comparación con el valor publicado, D-06 punto 6): verificada PASS en el ciclo 1 (commit verificado `8d6a511`; pendiente de merge). `check_t04c.py` ORACLE PASS (40/40), oráculos T01a/T03 PASS, suite completa 2001 passed y 1 skipped; 6 ficheros, 0 desvío de alcance. Siguiente: P14-T05. Resultado científico NOT_APPLICABLE.
+
 ## Regla de seguridad
 
 No ejecutar `fms`, `python -m fms.cli` ni `pytest` en un directorio que contenga
