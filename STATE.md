@@ -173,6 +173,8 @@ P14-T01b (sección `simulation` en `fms experiment run` y regeneración de `sim_
 
 P14-T03 (comparabilidad del presupuesto efectivo, P-17: columnas `budget_seconds`/`budget_iterations` en `raw_runs.csv`, `comparability.csv` y `tables/comparability.md`, regenerados por `reproduce`): verificada PASS en el ciclo 1 (commit verificado `ae1c0e7`; pendiente de merge). `check_t03.py` ORACLE PASS, oráculos T01a/T01b PASS, suite completa 1950 passed; 5 ficheros, 0 desvío de alcance. Con la config por defecto los métodos NO son comparables (decomposed 3 iteraciones, portfolio 8): igualar es decisión de la config de campaña (P14-T05). Resultado científico NOT_APPLICABLE.
 
+P14-T04a (ADR D-06, benchmark externo Bilge-Ulusoy con perfil fleet, 40 instancias de referencia): verificada PASS en el ciclo 1 (commit verificado `2284bca`; pendiente de merge). Solo documentos (`docs/decisions/D-06-benchmark-externo.md`, `docs/tasks/P14-T04a_adr.md`); `check_adr.py` ORACLE PASS y hashes reproducidos por el Verificador. Siguiente: P14-T04b (conversor y validación). Resultado científico NOT_APPLICABLE.
+
 ## Regla de seguridad
 
 No ejecutar `fms`, `python -m fms.cli` ni `pytest` en un directorio que contenga
