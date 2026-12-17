@@ -1,0 +1,34 @@
+# P14-T05a: diseño congelado de la campaña P14 (tramo simulation). Lo lanza P14-T05b con
+# `fms experiment run experiments/p14_campaign_simulation.yaml --out <dir fuera del repo>`.
+schema_version: '1'
+experiment_id: p14_campaign_simulation
+battery: experiments/p14_battery.yaml
+instances:
+  - instances/perturbations/portable_cell_d05.json
+  - instances/perturbations/narrow_access_d05.json
+  - instances/perturbations/blocked_access_d05.json
+methods:
+  - id: portfolio
+    profile: spatial-portfolio
+    portfolio_strategy: portfolio
+    max_iterations: 8
+seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+timeout_seconds: 600
+simulation:
+  plan_method: portfolio
+  strategies: [S0, S1, S2, S3]
+  perturbations:
+    - id: delay_low
+      config:
+        process: {distribution: uniform, minimum: 0, maximum: 2}
+        handling: {distribution: uniform, minimum: 0, maximum: 1}
+        transport: {distribution: uniform, minimum: 0, maximum: 1}
+        realization_key: job_sequence
+    - id: delay_high
+      config:
+        process: {distribution: uniform, minimum: 0, maximum: 6}
+        handling: {distribution: uniform, minimum: 0, maximum: 3}
+        transport: {distribution: uniform, minimum: 0, maximum: 3}
+        realization_key: job_sequence
+  realization_seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  timeout_seconds: 600
