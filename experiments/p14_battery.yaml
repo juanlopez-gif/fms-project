@@ -1,0 +1,99 @@
+# Batería congelada de la fase P14 (D-05, P14-T00k). Solo instancias que cumplen la regla de
+# separación entre brazos (INV-013), ligadas a su content_hash (INV-012). Cambiarla exige tarea propia;
+# la comprueba tests/integration/test_battery_arm_separation.py.
+schema_version: '1'
+battery_id: p14_battery
+adr: D-05
+frozen_on: '2026-12-16'
+excluded:
+  - pattern: instances/tiny/layout_*
+    reason: Instancias de búsqueda de layout; pertenecen a P16 (D-05, Decisión 4), no a la campaña de P14.
+  - pattern: instances/regression/*
+    reason: Fixtures de regresión de tests, no instancias de campaña.
+  - pattern: src/fms/validation/arm_separation_pre_rule.json
+    reason: Instancias anteriores a la regla de separación (registro pre_rule de D-05, por content_hash); incumplen INV-013.
+instances:
+  - path: instances/demo/alvik_bottleneck.yaml
+    category: demo
+    content_hash: 84d0e23bf19a49b42eb03fc5a18d61ebdc0e8161835b0c7d3c9c2dd57b42650d
+  - path: instances/demo/cell_d05.yaml
+    category: demo
+    content_hash: e41abd03bbb83d2190ff7adde3a3193fc04846571412a2804ee00881ebd4bcb9
+  - path: instances/demo/expanded_d05.yaml
+    category: demo
+    content_hash: 69eae203d50962c65ebef54fec09bb589119cf08f4d49f867ab71cf342d70cf7
+  - path: instances/tiny/p6_joint_d05.json
+    category: tiny_exact
+    content_hash: a29fd69a1f7122651687483d2aaaff7c03997e5b34018c81c4336fd3714be121
+  - path: instances/tiny/p1_single.yaml
+    category: tiny_exact
+    content_hash: 060d1d6b7cfd7a459e35beb29a64f414ab22f952e32c1cfb5d326467cb90f1a4
+  - path: instances/tiny/p1_competing.yaml
+    category: tiny_exact
+    content_hash: cca5ff0c40d6a5fc2f8f8d83c7fde25aadf4aaaaf72d74140fef0d5a1b062dee
+  - path: instances/tiny/p1_alternatives.yaml
+    category: tiny_exact
+    content_hash: fc7346e4205040558a658b28cc0823086a75973c02a2f5f974f5cf90b963e34b
+  - path: instances/tiny/p1_calendar.yaml
+    category: tiny_exact
+    content_hash: 188aa592be16641f2a0c9df5e2748956508d0768cb49085bd40c03d6919f2f7c
+  - path: instances/tiny/p2_single.yaml
+    category: tiny_exact
+    content_hash: 64b2d9ead65794fea3327fb0f37de9c63da6d9fdb0aa8dbc7ca45a5ea9bb6d36
+  - path: instances/tiny/p0.yaml
+    category: tiny
+    content_hash: 23fb050ffcde73a8f1ccf6dd8e2ead97ec43e21545f4994b9e3ea0623af26098
+  - path: instances/tiny/p2_competing.yaml
+    category: tiny
+    content_hash: a8778dbcb70f48e6785bb4c770a34704d721d5cfaae2403ff2aabf712310a350
+  - path: instances/tiny/p2_shared.yaml
+    category: tiny
+    content_hash: 4bedf6dc192c189bad4667789071ceddd4b4ebc77f419028fcc435426ed87f6b
+  - path: instances/tiny/p3_single.yaml
+    category: tiny
+    content_hash: 5e138127f798cde0f299725a547168e0e660776664abd5df873fabb4a5336c24
+  - path: instances/tiny/p5_differential.yaml
+    category: tiny
+    content_hash: 5ff26cc46b81d3f269a5f03006396284480292f8476493b2dc48c06d8a0c5c16
+  - path: instances/tiny/p5_spatial.yaml
+    category: tiny
+    content_hash: d8959e17064c0b95107a855814802240e1d4c1ee1ceea2dd1aaee2ce1d34cee3
+  - path: instances/tiny/p5_terminal.yaml
+    category: tiny
+    content_hash: 888304179f0083e9a800be70c7a2ca8e76d3302db06d4e9c24344f231b1b03d9
+  - path: instances/tiny/mission_bounded_buffer_d05.json
+    category: tiny
+    content_hash: 164b2be73730481c88fc65935b1bda6308c9a74cda98045759baf611925bf0fe
+  - path: instances/tiny/mission_handoff_d05.json
+    category: tiny
+    content_hash: df9daf94ef2813b46260dfc8ca06f871c6f58848f4a986231fea2f3300e4a72c
+  - path: instances/tiny/mission_interleaving_d05.json
+    category: tiny
+    content_hash: 4fcf02766df482fc56b09b78092473566cbba96c36ada0963885593a7d40f3c9
+  - path: instances/tiny/mission_interleaving_detour_d05.json
+    category: tiny
+    content_hash: 4779421b92d1e787791727a9d6f97388bdf3c15abd779aba2fd28a8ad5066dc9
+  - path: instances/tiny/mission_wait_d05.json
+    category: tiny
+    content_hash: dc42e6d3155a5ca2b9adce9ff51b57dd3b8e8b4d69a4a94c22dbb7448d7d44e9
+  - path: instances/tiny/parallel_static_blocker_d05.json
+    category: tiny
+    content_hash: a8c5886fe7f5c20140bc3745c0363373df0ef1eeeea5d094f31b766da63c08d7
+  - path: instances/tiny/parallel_two_jobs_d05.json
+    category: tiny
+    content_hash: 83375cb5cf21558acf17602b4898329604157c480ebd7548b76432ba458d8c18
+  - path: instances/perturbations/portable_cell_d05.json
+    category: perturbation
+    content_hash: fb8fce3535397664e66c29cf99a41c475b0d436eb186f928117a020535352421
+  - path: instances/perturbations/narrow_access_d05.json
+    category: perturbation
+    content_hash: f8d863d3d09b3b7b5f3db01c486e2db505c525a7ebfdc5b428d7030e826d1207
+  - path: instances/perturbations/blocked_access_d05.json
+    category: perturbation
+    content_hash: 2affbb227252e63b89ef8ecdebf749a79cdc209f49f7ca638c42d292fe2a22cd
+  - path: instances/benchmarks/route_templates_d05.json
+    category: benchmark
+    content_hash: 23ae531ece6ea6b30128dfda50c59638068b71c3504d43457d4cd24b899e8fc6
+  - path: instances/benchmarks/traffic_blocking_d05.json
+    category: benchmark
+    content_hash: 9b30f7943b585cc1ffa61d5ef64f8050684c708cfcbed9d4d48186196d89f78e
