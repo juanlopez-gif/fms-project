@@ -1,7 +1,7 @@
 # P14-T05a — Diseño congelado de la campaña P14 (P14-T05)
 
-Estado: **BORRADOR — contrato P14-T05a v1 devuelto como CONTRACT_DEFECT** (ver «Defecto del contrato»). Las
-configs, el plan y el piloto son los medidos; el diseño no se ajustó tras ver resultados del piloto.
+Estado: **DISEÑO CONGELADO (P14-T05a2)**. Las configs, el plan y el piloto son los medidos; el diseño no se
+ajustó tras ver resultados del piloto (ver «Historia»).
 
 ## Coste declarado del piloto (antes de ejecutarlo)
 
@@ -241,24 +241,39 @@ Preregistradas para P14-T05c/T06 (no se evalúan aquí):
 - El runner no es reanudable: un tramo caído pierde su directorio entero.
 - Métodos y factores del plan de fase que la campaña NO cubre: despacho voraz; factores no variados
   (presupuesto, nº de iteraciones, layout); solo perturbaciones de retardo.
-- blocked_access_d05 no tiene plan nominal con ningún método espacial (piloto): sus ejecuciones de simulación
-  son NO_NOMINAL_PLAN.
+- blocked_access_d05 no tiene plan nominal ejecutable con spatial-portfolio (ver «Instancia sin plan nominal»).
+- Estados ERROR del piloto static, publicados tal cual: 45 de 112 ejecuciones (67 FEASIBLE). Instancias y
+  código de salida de `fms solve` (`solve_exit_code`): salida 2 en los cuatro métodos para p1_single, p1_competing,
+  p1_alternatives, p1_calendar y p0; salida 4 en los cuatro métodos para p2_shared, p3_single,
+  blocked_access_d05 y traffic_blocking_d05; salida 1 en parallel, missions y portfolio (no en decomposed) para
+  p5_differential, p5_spatial y p5_terminal. Ninguna instancia se excluye de la campaña. Regla fijada ahora,
+  antes de la campaña: H1–H3 se evalúan solo sobre las instancias con resultado ejecutable en ambos lados de la
+  comparación; el subconjunto previsto según el piloto para H1 son las 16 instancias de la batería con
+  decomposed y portfolio ejecutables (28 menos las 12 anteriores); el subconjunto definitivo se declara en
+  P14-T05c con los datos de la campaña y las excluidas se publican como «no medido».
 
 Regla «no medido»: una ejecución cortada por timeout, un tramo caído o una simulación sin plan nominal
 (NO_NOMINAL_PLAN) no es un resultado; se informa como «no medido».
 
-## Defecto del contrato
+## Instancia sin plan nominal
 
-Salida real del oráculo (`~/fms_venv/bin/python -I .../check_t05a.py`, desde la raíz del árbol):
+`blocked_access_d05` no tiene plan nominal ejecutable con spatial-portfolio: su plan en
+`docs/tasks/P14-T05a_piloto/simulation/raw_runs.csv` es ERROR, `executable=false`, `solve_exit_code` 4. El runner
+escribe por tanto sus simulaciones como **NO_NOMINAL_PLAN** con `wall_seconds` 0.0 sin lanzar `fms simulate`.
+La instancia sigue en el tramo simulation (no se quita ninguna): sus 800 simulaciones de campaña
+(10 semillas de plan × 4 estrategias × 2 perturbaciones × 10 realization_seeds) saldrán NO_NOMINAL_PLAN y se
+informan como «no medido»; no contribuyen a la estimación de coste ni a H2 (el piloto tiene 8 filas así).
+
+## Historia
+
+P14-T05a se abortó por defecto del oráculo (exigía `wall_seconds > 0` en toda fila de `sim_runs.csv`, incompatible
+con NO_NOMINAL_PLAN). P14-T05a2 corrige el oráculo (acepta NO_NOMINAL_PLAN solo con wall 0 y plan no ejecutable;
+exige este informe declare la instancia y contenga la salida real) y adopta sin rehacer configs, plan y piloto.
+
+## Salida del oráculo
+
+`~/fms_venv/bin/python -I /home/isecapstone/fms_agent_runs/tasks/P14-T05a2/check_t05a2.py`:
 
 ```
-ORACLE FAIL (pilot row blocked_access_d05__portfolio__s0__S0__delay_low__r0 has wall_seconds <= 0)
+ORACLE PASS (4 segments, 1550 runs + 2400 sim runs, total 69985 s, 1 simulation instances without nominal plan)
 ```
-
-El contrato obliga a incluir blocked_access_d05 en el tramo simulation (R1(b), `PERTURBATION_INSTANCES`) con
-plan_method spatial-portfolio/portfolio. Ese método devuelve UNKNOWN / `executable: false` en esa instancia con
-las semillas 0–3, con `--max-iterations 32` y con `--routing-seconds 300` (≈2 s, no lo limita el presupuesto),
-y los cuatro perfiles espaciales fallan en el piloto static. El runner escribe esas filas como
-NO_NOMINAL_PLAN con `wall_seconds=0.0` (`src/fms/experiments/battery_runner.py:465`) y el oráculo exige
-`wall_seconds > 0` en toda fila de `sim_runs.csv` sin poder editar el CSV (sha256 del manifest). Ninguna
-implementación conforme puede pasar AC1.
