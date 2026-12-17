@@ -19,12 +19,12 @@ cd /home/isecapstone/fms_project_p14_campaign && setsid nohup sh /home/isecapsto
 - 1 proceso simultáneo; 1024 MB por tramo.
 - Duración estimada: 4769 + 2202 + 31507 + 31507 = 69985 s ≈ 19,4 h.
 
-## Verificación (≈ 5 min tras el lanzamiento)
-- Proceso vivo; `driver.log` registra commit = etiqueta, `porcelain []`, fms_module bajo el clon y «segment static start».
-- Logs `*.solve.log` en static/logs: 19 en el momento de la verificación.
+## Verificación (ciclo 3, 15:05:49 -05:00, 254 s ≈ 4,2 min tras el lanzamiento a las 15:01:34)
+- Proceso 394677 vivo (ELAPSED 254 s); `driver.log` registra commit = etiqueta, `porcelain []`, fms_module bajo el clon y «segment static start».
+- Logs `*.solve.log` en static/logs: 51 a las 15:05:51 (la verificación del ciclo 2, hecha ≈50 s tras el lanzamiento, vio 19; no cumplía la espera de 3–10 min del contrato).
 
 ## Amenazas
-- Carga de CPU concurrente durante la verificación y la documentación de esta tarea (ventana 15:01–15:15 -05:00 del 2026-12-17): CP-SAT con límite de tiempo es sensible a ella.
+- Carga de CPU concurrente durante la verificación y la documentación de esta tarea (sesiones de verificación y documentación desde las 15:01 -05:00 del 2026-12-17; carga media observada a las 15:05: 1,46): CP-SAT con límite de tiempo es sensible a ella.
 - La etiqueta `p14-campaign` no está publicada (solo local): hallazgo para la puerta de fase.
 
 ## Salida del oráculo
