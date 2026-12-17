@@ -1,0 +1,414 @@
+{
+ "adr": "D-06",
+ "source_url": "https://amine-oussama.github.io/JSPT.zip",
+ "source_zip_sha256": "2dadf90179a86f4e500ada7ebb278348250a0529653e1de738cf3cd704b010d0",
+ "citations": [
+  "Bilge, U. and Ulusoy, G. (1995). A time window approach to simultaneous scheduling of machines and material handling system in an FMS. Operations Research 43(6), 1058-1070. https://doi.org/10.1287/opre.43.6.1058",
+  "Oussama, A., Gayon, J.-P. and Lacomme, P. (2025). Job-Shop Scheduling with Cooperative Transportation Resources. ROADEF 2025, Paris. Instances: https://amine-oussama.github.io/JSPT.zip (page https://amine-oussama.github.io/research/JSPT-C)"
+ ],
+ "license": "not declared by the source; originals are not redistributed (D-06)",
+ "converter": "python -m fms.experiments.bilge_ulusoy --source JSPT.zip --out instances/external/bilge_ulusoy",
+ "reference_makespan_definition": "end of the last processing operation in the CPLEX model of Oussama et al.; not a bound and not directly comparable with the FMS sink makespan",
+ "instances": [
+  {
+   "instance_id": "EX11",
+   "path": "instances/external/bilge_ulusoy/EX11.json",
+   "source_sha256": "30398c66954ae253079db3bc36df05f45fb97f11072786a4aeb18105bf49e4bf",
+   "instance_sha256": "03a890eb7662b518fea9c34e5b207c8a94533aeefb1ebd77a8b3ac4ec5f5df35",
+   "reference_makespan": 96,
+   "reference_status": "OPTIMAL",
+   "jobs": 5,
+   "operations": 13
+  },
+  {
+   "instance_id": "EX12",
+   "path": "instances/external/bilge_ulusoy/EX12.json",
+   "source_sha256": "58ac11a4b148fc8d8ebaced52d678b32b93f796bd9038f3e1deaea996dd72712",
+   "instance_sha256": "df2a51e855606aaf3031cd417635d299f518b9d64bb3b72bb4170b550334d809",
+   "reference_makespan": 82,
+   "reference_status": "OPTIMAL",
+   "jobs": 5,
+   "operations": 13
+  },
+  {
+   "instance_id": "EX13",
+   "path": "instances/external/bilge_ulusoy/EX13.json",
+   "source_sha256": "777ce46b8fd0fbd6b33460393d5308970e9ce6019b551b3c0b7f8285e650ef12",
+   "instance_sha256": "234226be050e2954862265a9e7120f7144e5eb3de8d3112dff8c0daee5450772",
+   "reference_makespan": 84,
+   "reference_status": "OPTIMAL",
+   "jobs": 5,
+   "operations": 13
+  },
+  {
+   "instance_id": "EX14",
+   "path": "instances/external/bilge_ulusoy/EX14.json",
+   "source_sha256": "5719e82fa4907e54e62f82cf4ac021dd899ffa42294f144ece24f9db06e5da5a",
+   "instance_sha256": "c2d54acca93dfdc5ef2562f5b8be8911eb96e519a9c0b4e0e7dc8ca5a925cf00",
+   "reference_makespan": 103,
+   "reference_status": "OPTIMAL",
+   "jobs": 5,
+   "operations": 13
+  },
+  {
+   "instance_id": "EX21",
+   "path": "instances/external/bilge_ulusoy/EX21.json",
+   "source_sha256": "fee4f1046293820ea7143e6e777e76f8557e31a3f022745c4f2b479c9c535070",
+   "instance_sha256": "9fdd83c322ef218edb93814326e614339a4322325e5ecf380ea3e758893ba255",
+   "reference_makespan": 100,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 15
+  },
+  {
+   "instance_id": "EX22",
+   "path": "instances/external/bilge_ulusoy/EX22.json",
+   "source_sha256": "f8fcda9d92e35ca1e9b6a10480a6fc683e1c4371a7836a10783ed0bd75802597",
+   "instance_sha256": "521e78e844894a9e0ad168feaf88e678bc9e8c3f225082f88746e29f4c974e10",
+   "reference_makespan": 76,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 15
+  },
+  {
+   "instance_id": "EX23",
+   "path": "instances/external/bilge_ulusoy/EX23.json",
+   "source_sha256": "7360adc8c043c9200f516a8faaad6c3a1ae24a240b2d2f6adc1c68f540d86029",
+   "instance_sha256": "cc4657b1c6bc49e2014c461b34ea8a1cda45921c0f949a1b0bc70233152fb6c5",
+   "reference_makespan": 86,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 15
+  },
+  {
+   "instance_id": "EX24",
+   "path": "instances/external/bilge_ulusoy/EX24.json",
+   "source_sha256": "8ee07bdd8e001dcc946a99ab2dde1385b024af774c95447f18dc5f961cddb0f2",
+   "instance_sha256": "c354198b5609f3f2e51d3709ff5f09377be8bb796a10c050286eca1af961535c",
+   "reference_makespan": 108,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 15
+  },
+  {
+   "instance_id": "EX31",
+   "path": "instances/external/bilge_ulusoy/EX31.json",
+   "source_sha256": "b317dec166509ce3f20c283b791c4ea2650e67d33461eaea67f65cfb176002c6",
+   "instance_sha256": "d4a161996fc51e092bf7f5662bfc4c81033a1928164c021f6ad6b49119a53ce6",
+   "reference_makespan": 99,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 16
+  },
+  {
+   "instance_id": "EX32",
+   "path": "instances/external/bilge_ulusoy/EX32.json",
+   "source_sha256": "c8ec73dfb14b7a84303f39178fe59b4f99e9e6eeec46f4550ee1d603a5ea1e98",
+   "instance_sha256": "4e53e2940c05321f7577896492d05daa742f540b1fe1b54ddc1a6a0f26af6173",
+   "reference_makespan": 85,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 16
+  },
+  {
+   "instance_id": "EX33",
+   "path": "instances/external/bilge_ulusoy/EX33.json",
+   "source_sha256": "8805ab26365cd7a65680bb2fbd06975cacf64d21e552ea078439735f48df0618",
+   "instance_sha256": "4f6ecd95f7fc37a9f0406669f73ef6a78f5ca5efbfd7b9471eedebdec0326bd7",
+   "reference_makespan": 86,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 16
+  },
+  {
+   "instance_id": "EX34",
+   "path": "instances/external/bilge_ulusoy/EX34.json",
+   "source_sha256": "db9788aa2a198a5d514ac37e80e930cbcdd6ddd6545db36e63261beab66b964c",
+   "instance_sha256": "67a91eff286a7e53227216a13440215d964f8b6c831cd3993b2360b3ba3dcd28",
+   "reference_makespan": 111,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 16
+  },
+  {
+   "instance_id": "EX41",
+   "path": "instances/external/bilge_ulusoy/EX41.json",
+   "source_sha256": "fd41d731c002139450d12a6f32fc3fe0e370a6adc0c2e1870ab491db76ec1f58",
+   "instance_sha256": "25b9d7433129de0f87778364c9643dab09b482adcd53b63df6827222087b7f44",
+   "reference_makespan": 112,
+   "reference_status": "OPTIMAL",
+   "jobs": 5,
+   "operations": 19
+  },
+  {
+   "instance_id": "EX42",
+   "path": "instances/external/bilge_ulusoy/EX42.json",
+   "source_sha256": "a5adf5a937067376f4e505e8797e33b379864ed9b3bfc7ebaac84d159137b57b",
+   "instance_sha256": "51e7074d776221e2c527105fe4d8567ecbab5e4e9400f5b2215a3d4fb0713aaa",
+   "reference_makespan": 87,
+   "reference_status": "OPTIMAL",
+   "jobs": 5,
+   "operations": 19
+  },
+  {
+   "instance_id": "EX43",
+   "path": "instances/external/bilge_ulusoy/EX43.json",
+   "source_sha256": "0829809b690d4adde72cd9546cd95bfabcf3f117a1229775db9af9c4e36646bc",
+   "instance_sha256": "e622178f7c55f29dbe7b85c985add40d06c25dc5bec710b8046c2bdffdac996d",
+   "reference_makespan": 89,
+   "reference_status": "OPTIMAL",
+   "jobs": 5,
+   "operations": 19
+  },
+  {
+   "instance_id": "EX44",
+   "path": "instances/external/bilge_ulusoy/EX44.json",
+   "source_sha256": "c4130d0e3df14d2fb7b65b213bbeaed889dfd043ec1a78945e0838b8427073ee",
+   "instance_sha256": "7f7b1fde4eaa2980d4a492cb585e78068c0173cdbd81429e6020ed759322df0d",
+   "reference_makespan": 121,
+   "reference_status": "OPTIMAL",
+   "jobs": 5,
+   "operations": 19
+  },
+  {
+   "instance_id": "EX51",
+   "path": "instances/external/bilge_ulusoy/EX51.json",
+   "source_sha256": "ccb4a2607cfc1a411f9e33a06b12d96da8f96607de7e0a2da955c3a3c04ebfb7",
+   "instance_sha256": "e22b77dd8e3b598e2c9816d67e374d93579bb2b9748b0ede57f0c2ef1a86df8c",
+   "reference_makespan": 87,
+   "reference_status": "OPTIMAL",
+   "jobs": 5,
+   "operations": 13
+  },
+  {
+   "instance_id": "EX52",
+   "path": "instances/external/bilge_ulusoy/EX52.json",
+   "source_sha256": "b67f9d51d090919229bcdca5337429d478767c1d3a93156954f0887bec9960d0",
+   "instance_sha256": "90aab05fcc22707ed65b5808b393bb028bbd380f117a03268dfae0bf20e989d0",
+   "reference_makespan": 69,
+   "reference_status": "OPTIMAL",
+   "jobs": 5,
+   "operations": 13
+  },
+  {
+   "instance_id": "EX53",
+   "path": "instances/external/bilge_ulusoy/EX53.json",
+   "source_sha256": "692c109124b164e893a6a27e896d8e3fa0dd6f1a11847ed4cc38f98151583354",
+   "instance_sha256": "3e4b948aa2ac63461dac98d354e14615fa63e4afe93bd7d17bc02e5657a27075",
+   "reference_makespan": 74,
+   "reference_status": "OPTIMAL",
+   "jobs": 5,
+   "operations": 13
+  },
+  {
+   "instance_id": "EX54",
+   "path": "instances/external/bilge_ulusoy/EX54.json",
+   "source_sha256": "3ee8fc140fb4add63b49a113f7b4637a0b53e900a87596ee9865eedcd177282b",
+   "instance_sha256": "9975c940b39aa825783e4c98504f33f71c0373642271ab3163b7c1b2590ebb64",
+   "reference_makespan": 96,
+   "reference_status": "OPTIMAL",
+   "jobs": 5,
+   "operations": 13
+  },
+  {
+   "instance_id": "EX61",
+   "path": "instances/external/bilge_ulusoy/EX61.json",
+   "source_sha256": "17e96da098cba571fd7bea52dc6635960279af832703d2f58ec02b2f646a1edb",
+   "instance_sha256": "0e24d651c53c689dd93f5bdcd258a533bc8442254e8842c1939fd1ec336bbe2f",
+   "reference_makespan": 118,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 18
+  },
+  {
+   "instance_id": "EX62",
+   "path": "instances/external/bilge_ulusoy/EX62.json",
+   "source_sha256": "76af3c793e9887b5e18d156f9fe69bf2a26b998b69ce3adb00f8bf220a5e77ad",
+   "instance_sha256": "21e26ec1aeadce5adea2c2df0c808d3da82f5cb61f903502f8c2eb507c13d330",
+   "reference_makespan": 98,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 18
+  },
+  {
+   "instance_id": "EX63",
+   "path": "instances/external/bilge_ulusoy/EX63.json",
+   "source_sha256": "b502b76f15ba4a6fd4f4378f0cf68b747c1449cd08f6c7104749b7688b751f56",
+   "instance_sha256": "dfdd54353f8bfcc30db459254561f7565af719c6684ed8cc77fd5fe023b85b4a",
+   "reference_makespan": 103,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 18
+  },
+  {
+   "instance_id": "EX64",
+   "path": "instances/external/bilge_ulusoy/EX64.json",
+   "source_sha256": "b91cd4eb3df0e5cd5b2039661921cbdca623969154d309e2c7b9dee043f368c0",
+   "instance_sha256": "5644faa1e60b41488768d0ed80b0db438ddc5a555d78e03337ead06d00177554",
+   "reference_makespan": 120,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 18
+  },
+  {
+   "instance_id": "EX71",
+   "path": "instances/external/bilge_ulusoy/EX71.json",
+   "source_sha256": "f803dc5135f554779965c2a5fe266b09055d8ca309050d725bc3e6d3e78e532b",
+   "instance_sha256": "4905b3c660078028e5cd452a895a941cb06261bacd97e7fd04de0c47dd2bff0f",
+   "reference_makespan": 112,
+   "reference_status": "FEASIBLE",
+   "jobs": 8,
+   "operations": 19
+  },
+  {
+   "instance_id": "EX72",
+   "path": "instances/external/bilge_ulusoy/EX72.json",
+   "source_sha256": "f4c0eded5947eb835273998e466459cfed47358901c05e6e0015476ef85003fc",
+   "instance_sha256": "1717dbc24ad8f90f2eccad48e7af4f7b01f38ecf98cc97e2d59d34b4f7beb660",
+   "reference_makespan": 79,
+   "reference_status": "OPTIMAL",
+   "jobs": 8,
+   "operations": 19
+  },
+  {
+   "instance_id": "EX73",
+   "path": "instances/external/bilge_ulusoy/EX73.json",
+   "source_sha256": "1c7a8f0bc4db38d65c85625f46608136a86f7ff206cab36b59c117b89c3ac8de",
+   "instance_sha256": "b2d36607d5f0c0475ab4299ce710cd012435743b266af58bba69e20bd0ce32dd",
+   "reference_makespan": 83,
+   "reference_status": "OPTIMAL",
+   "jobs": 8,
+   "operations": 19
+  },
+  {
+   "instance_id": "EX74",
+   "path": "instances/external/bilge_ulusoy/EX74.json",
+   "source_sha256": "ee781bff30f1fd4f64a9f3323c551bc87c376025c6ed1ffa7b02404c96038885",
+   "instance_sha256": "0814bbd54fb4d4ad43fecee90b17f1532459b618fe5b22d255437da3c655f936",
+   "reference_makespan": 127,
+   "reference_status": "FEASIBLE",
+   "jobs": 8,
+   "operations": 19
+  },
+  {
+   "instance_id": "EX81",
+   "path": "instances/external/bilge_ulusoy/EX81.json",
+   "source_sha256": "9ef6d3fb84f61c3e3134ff96597636758d26eb93e67060165a071c787c400f5d",
+   "instance_sha256": "5a40de6c8658c0dfd0ad45cdbbe638ce3aaccd210844eea123f89bc9e00cdc3e",
+   "reference_makespan": 161,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 20
+  },
+  {
+   "instance_id": "EX82",
+   "path": "instances/external/bilge_ulusoy/EX82.json",
+   "source_sha256": "fe24594da3a18ae727048149af0e94250ef461a4b324e6fd51fada47fd643e1f",
+   "instance_sha256": "d11eb6569fe3cbd8149e2e92f627844fa0de1d11026f6f3e6be7a30646d4ef4b",
+   "reference_makespan": 151,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 20
+  },
+  {
+   "instance_id": "EX83",
+   "path": "instances/external/bilge_ulusoy/EX83.json",
+   "source_sha256": "f44cd506dfa04de71d2e956f9fe17017d2775f98ad9d9cb1b0a0b258f6c532b9",
+   "instance_sha256": "9fb1ac496943c9d0159a0f9121ee9c94dfcb10dc391e5952c67e19fc28bfb3f0",
+   "reference_makespan": 153,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 20
+  },
+  {
+   "instance_id": "EX84",
+   "path": "instances/external/bilge_ulusoy/EX84.json",
+   "source_sha256": "26a4a34c0931c6a7fd361a16bcf065c5d6b66034a718db05cf99efdc05e6c68d",
+   "instance_sha256": "bb2b9d994ec5167285508d55e7ca9f6b6814531cf9533fa9654e8be8e1d53d82",
+   "reference_makespan": 163,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 20
+  },
+  {
+   "instance_id": "EX91",
+   "path": "instances/external/bilge_ulusoy/EX91.json",
+   "source_sha256": "3c1a2c8f0a6fbbeffa5415887e2d69429151b44bd3f6a86418163fbeaa8771ca",
+   "instance_sha256": "1417c91ce7374ef92e400d067582d35b5705dca92f0f0cdc5ac3c8609631a68e",
+   "reference_makespan": 116,
+   "reference_status": "OPTIMAL",
+   "jobs": 5,
+   "operations": 17
+  },
+  {
+   "instance_id": "EX92",
+   "path": "instances/external/bilge_ulusoy/EX92.json",
+   "source_sha256": "2987f0f3a00190115266bc0cb11531049936ae20defebf1a17490edfbf59b369",
+   "instance_sha256": "530543d4ce4b24ed189bc054e3925c5fe5629c5ed1c5080696a22af36b3b447a",
+   "reference_makespan": 102,
+   "reference_status": "OPTIMAL",
+   "jobs": 5,
+   "operations": 17
+  },
+  {
+   "instance_id": "EX93",
+   "path": "instances/external/bilge_ulusoy/EX93.json",
+   "source_sha256": "438a52e808d08829f1eb650cc49917dfff13c94b6523974bf15819eeae797e3b",
+   "instance_sha256": "d5e2f023ea8e2679d8f208c71df807f22e669aea8634888004ca9b856d37ec70",
+   "reference_makespan": 105,
+   "reference_status": "OPTIMAL",
+   "jobs": 5,
+   "operations": 17
+  },
+  {
+   "instance_id": "EX94",
+   "path": "instances/external/bilge_ulusoy/EX94.json",
+   "source_sha256": "45d5b65d1d96bfee78491d5d28862ac23f929f0367bb804cb48b244db939f463",
+   "instance_sha256": "195d8470aefa9413de2b02731112781764b08933612805f3f231f1224f8439a8",
+   "reference_makespan": 120,
+   "reference_status": "OPTIMAL",
+   "jobs": 5,
+   "operations": 17
+  },
+  {
+   "instance_id": "EX101",
+   "path": "instances/external/bilge_ulusoy/EX101.json",
+   "source_sha256": "2e9a96601c4b35dfa667bb872cb5cb8d7d3c862ff5784bd8496d6bf3a3711b40",
+   "instance_sha256": "ee49a3a411adb93eb253ff7467a38f8273921e43f1395ce34ef8cacc45545fe6",
+   "reference_makespan": 146,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 21
+  },
+  {
+   "instance_id": "EX102",
+   "path": "instances/external/bilge_ulusoy/EX102.json",
+   "source_sha256": "29b49db1441a68cebb95ecf93d20cdcff1ca395f0939c64c1383475e8ee662c0",
+   "instance_sha256": "04436d0e4b582f2b748e11d0a82fc0a7a48cb14ac72313baf4e7b8015ebfb992",
+   "reference_makespan": 135,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 21
+  },
+  {
+   "instance_id": "EX103",
+   "path": "instances/external/bilge_ulusoy/EX103.json",
+   "source_sha256": "aafc476e440bc865a069c2c74936dfbe2f1b3dc8e26c8e80b8c77efc15bdf55a",
+   "instance_sha256": "97332cdedacdda866c9d18da5e8af48cd467a1eb1192e148a9121d0a5fb1b161",
+   "reference_makespan": 137,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 21
+  },
+  {
+   "instance_id": "EX104",
+   "path": "instances/external/bilge_ulusoy/EX104.json",
+   "source_sha256": "6e66548573123af45db8d6b6eb666aaec090be9cdc32f2c481fabd5c9b44ddb3",
+   "instance_sha256": "f5466445121f2bc9bd82432915ff0929d9c47361fe3bc955a5da81f77b0d085e",
+   "reference_makespan": 157,
+   "reference_status": "OPTIMAL",
+   "jobs": 6,
+   "operations": 21
+  }
+ ]
+}
