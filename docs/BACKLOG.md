@@ -2,6 +2,8 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P14-T01a (FEATURE, HIGH): verificada PASS (ciclo 1, commit verificado 2eecad0 sobre main dbfad26; suite completa 1943 passed; 6 ficheros, 0 desvío de alcance; NOT_APPLICABLE). Hallazgos nuevos (DISCOVERED): P14-T01a-NF1, P14-T01a-VNF2, P14-T01a-VNF3 (VNF1 confirma NF1). Sin movimientos de ciclo de vida.
+
 Estado P14-T00k (FEATURE, CRITICAL): verificada PASS (ciclo 1, commit verificado 3c7540d sobre main 2bb8a02; suite completa 1940 passed; 3 ficheros, 0 desvío de alcance; NOT_APPLICABLE). Hallazgos nuevos (DISCOVERED): P14-T00k-NF1, P14-T00k-NF2, P14-T00k-NF3. Sin movimientos de ciclo de vida.
 
 Estado P14-CI5 (BUGFIX, LOW): verificada PASS (ciclo 1, commit verificado 4cb256f sobre main 0b01a7a; 2 ficheros, 0 desvío de alcance; NOT_APPLICABLE). Hallazgo nuevo (DISCOVERED): P14-CI5-NF0. Sin movimientos de ciclo de vida.
@@ -401,3 +403,6 @@ Estado P12-T07b (PERFORMANCE, HIGH; rediseño de P12-T07 con `plan_hash_nocode`)
 | P14-T00k-NF1 | DISCOVERED | LOW | `run_suite.sh` ya pasa `-q`; con un segundo `-q` pytest omite la línea «N passed». El mandatory_test del contrato no lleva `-q` y con él la línea aparece (confirmado por el Verificador). | Documentar en la herramienta o en los contratos: no añadir `-q` a `run_suite.sh`. |
 | P14-T00k-NF2 | DISCOVERED | LOW | El test del repositorio fija el tamaño de la batería (28) pero no la pertenencia exacta ni las categorías por miembro; eso solo lo comprueba `check_t00k.py`, fuera del repositorio. Una sustitución futura de un miembro por otra instancia conforme con categoría válida pasaría el test. El contrato no lo exigía. | Cubrirlo en la tarea que modifique la batería o en P14-T01. |
 | P14-T00k-NF3 | DISCOVERED | LOW | `git worktree list` muestra 18 worktrees antiguos en `/tmp` de tareas cerradas (entre ellos `/tmp/wt_t00k`). Repite P14-T00j-NF2. | Limpieza de higiene por el Decisor. |
+| P14-T01a-NF1 | DISCOVERED | MEDIUM | R4 registra ERROR cuando `fms solve` sale con código ≠ 0 aunque imprima JSON válido con status INFEASIBLE/UNKNOWN/MODEL_INVALID (exit 4/5) o FEASIBLE no ejecutable; el estado real queda solo en el log y en solve_exit_code. Fiel al contrato, pero tensiona AGENTS.md §6 / INV-011. Confirmado por el Verificador (P14-T01a-VNF1). | Decidir en P14-T01b o en tarea propia si el runner debe registrar el status impreso. |
+| P14-T01a-VNF2 | DISCOVERED | LOW | La llamada a `fms verify` del runner no tiene timeout; un verify colgado bloquearía la campaña. | Añadir timeout en P14-T01b. |
+| P14-T01a-VNF3 | DISCOVERED | LOW | `dirty` se calcula tras escribir los artefactos; si `--out` está dentro de ROOT, el manifest marca dirty=true por la propia salida. | Calcular `dirty` antes de escribir o exigir `--out` fuera de ROOT. |

@@ -1,0 +1,240 @@
+"""P14-T01a: `fms experiment run CONFIG --out DIR` over the frozen P14 battery.
+
+Runs instances x methods x seeds through `fms solve` and `fms verify` in subprocesses, records every
+attempt (failed ones too) and writes manifest.json, raw_runs.csv, summary.csv, tables/, figures/, logs/.
+The solve status is copied verbatim; the runner only adds ERROR (non-zero exit or non-JSON output) and
+TIMEOUT. A run is executable only if `fms solve` says so AND `fms verify` exits 0 (INV-007, INV-011).
+Nothing is written under ROOT; wall-clock times live only in raw_runs.csv and logs (INV-012).
+"""
+import csv
+import hashlib
+import json
+import platform
+import statistics
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from fms.domain.schemas import load_instance
+from fms.experiments.battery_config import load_battery, load_experiment_config
+
+STATUSES = ('OPTIMAL', 'FEASIBLE', 'INFEASIBLE', 'UNKNOWN', 'MODEL_INVALID', 'UNSUPPORTED', 'ERROR', 'TIMEOUT')
+RAW_COLUMNS = ('run_id', 'instance_path', 'instance_content_hash', 'variant_path', 'variant_content_hash',
+               'method_id', 'profile', 'portfolio_strategy', 'seed', 'solve_exit_code', 'status', 'executable',
+               'verify_exit_code', 'objective', 'makespan', 'best_bound', 'bound_method', 'gap',
+               'loaded_movement', 'empty_movement', 'wall_seconds', 'plan_sha256')
+SUMMARY_COLUMNS = (('instance_path', 'method_id', 'runs') + tuple(f'n_{s}' for s in STATUSES)
+                   + ('executable', 'makespan_min', 'makespan_median', 'makespan_max', 'best_bound_max',
+                      'bound_methods', 'gap_median'))
+
+
+def _sha256(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _cell(value):
+    return '' if value is None else value
+
+
+def _git(root, *args):
+    try:
+        done = subprocess.run(['git', '-C', str(root), *args], capture_output=True, text=True)
+    except OSError:
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def _text(value):
+    if value is None:
+        return ''
+    return value.decode(errors='replace') if isinstance(value, bytes) else value
+
+
+def prepare(config_path, out, root):
+    """Validate everything before writing: config, battery membership, content hashes, empty --out."""
+    root = Path(root).resolve()
+    config = load_experiment_config(config_path)
+    battery_file = root / config.battery
+    battery_id, battery = load_battery(battery_file)
+    paths = list(config.instances) if config.instances is not None else list(battery)
+    instances = []
+    for path in paths:
+        if path not in battery:
+            raise ValueError(f'instance {path} is not in the battery {config.battery}')
+        instance = load_instance(root / path)
+        if instance.content_hash() != battery[path]:
+            raise ValueError(f'instance {path}: content_hash {instance.content_hash()} differs from the '
+                             f'battery ({battery[path]})')
+        instances.append((path, instance))
+    stems = [Path(path).stem for path, _ in instances]
+    if len(stems) != len(set(stems)):
+        raise ValueError('two instances share a file stem; run ids would collide')
+    out = Path(out)
+    if out.exists() and (not out.is_dir() or any(out.iterdir())):
+        raise ValueError(f'--out {out} exists and is not empty; choose a fresh directory')
+    return root, config, battery_file, battery_id, battery, instances
+
+
+def _variant(instance, seed):
+    return instance.model_copy(update=dict(
+        solver_config=instance.solver_config.model_copy(update=dict(random_seed=seed)),
+        seeds=instance.seeds.model_copy(update=dict(solver=seed))))
+
+
+def _solve_command(root, method, variant_path, run_dir):
+    cmd = [sys.executable, '-m', 'fms.cli', '--root', str(root), 'solve', '--profile', method.profile,
+           '--instance', str(variant_path), '--out', str(run_dir)]
+    if method.portfolio_strategy is not None:
+        cmd += ['--portfolio-strategy', method.portfolio_strategy]
+    if method.routing_seconds is not None:
+        cmd += ['--routing-seconds', repr(method.routing_seconds)]
+    if method.max_iterations is not None:
+        cmd += ['--max-iterations', str(method.max_iterations)]
+    return cmd
+
+
+def _execute(root, out, config, method, seed, path, instance_hash, variant_path, variant_hash):
+    stem = Path(path).stem
+    run_id = f'{stem}__{method.id}__s{seed}'
+    run_dir = out / 'runs' / run_id
+    started = time.perf_counter()
+    result = None
+    try:
+        solve = subprocess.run(_solve_command(root, method, variant_path, run_dir), cwd=out,
+                               capture_output=True, text=True, timeout=config.timeout_seconds)
+        wall = time.perf_counter() - started
+        exit_code, log = solve.returncode, solve.stdout + solve.stderr
+        status = 'ERROR'
+        if exit_code == 0:
+            try:
+                result = json.loads(solve.stdout)
+            except ValueError:
+                result = None
+            if type(result) is dict and isinstance(result.get('status'), str):
+                status = result['status']
+            else:
+                result = None
+    except subprocess.TimeoutExpired as exc:
+        wall = time.perf_counter() - started
+        exit_code, status = '', 'TIMEOUT'
+        log = _text(exc.stdout) + _text(exc.stderr) + f'\nTIMEOUT after {config.timeout_seconds} s\n'
+    (out / 'logs' / f'{run_id}.solve.log').write_text(log)
+    plan = run_dir / 'plan.json'
+    verify_code = ''
+    if plan.is_file():
+        verify = subprocess.run([sys.executable, '-m', 'fms.cli', '--root', str(root), 'verify',
+                                 '--instance', str(variant_path), '--plan', str(plan)],
+                                cwd=out, capture_output=True, text=True)
+        (out / 'logs' / f'{run_id}.verify.log').write_text(verify.stdout + verify.stderr)
+        verify_code = verify.returncode
+    result = result or {}
+    metrics_file = run_dir / 'metrics.json'
+    metrics = json.loads(metrics_file.read_text()) if metrics_file.is_file() else {}
+    if type(metrics) is not dict:
+        metrics = {}
+    executable = result.get('executable') is True and verify_code == 0
+    return dict(
+        run_id=run_id, instance_path=path, instance_content_hash=instance_hash,
+        variant_path=variant_path.relative_to(out).as_posix(), variant_content_hash=variant_hash,
+        method_id=method.id, profile=method.profile, portfolio_strategy=_cell(method.portfolio_strategy),
+        seed=seed, solve_exit_code=exit_code, status=status, executable='true' if executable else 'false',
+        verify_exit_code=verify_code, objective=_cell(result.get('objective')),
+        makespan=_cell(metrics.get('makespan')), best_bound=_cell(result.get('best_bound')),
+        bound_method=_cell(result.get('bound_method')), gap=_cell(result.get('gap')),
+        loaded_movement=_cell(metrics.get('loaded_movement')), empty_movement=_cell(metrics.get('empty_movement')),
+        wall_seconds=round(wall, 3), plan_sha256=_sha256(plan) if plan.is_file() else '')
+
+
+def summarize(rows):
+    """One row per (instance_path, method_id), sorted; derived only from raw_runs rows."""
+    summary = []
+    for path, method_id in sorted({(r['instance_path'], r['method_id']) for r in rows}):
+        sel = [r for r in rows if r['instance_path'] == path and r['method_id'] == method_id]
+        ex = [r for r in sel if r['executable'] == 'true']
+        spans = [float(r['makespan']) for r in ex if r['makespan'] != '']
+        bounds = [float(r['best_bound']) for r in sel if r['best_bound'] != '']
+        gaps = [float(r['gap']) for r in ex if r['gap'] != '']
+        row = dict(instance_path=path, method_id=method_id, runs=len(sel),
+                   **{f'n_{s}': sum(r['status'] == s for r in sel) for s in STATUSES}, executable=len(ex),
+                   makespan_min=min(spans) if spans else '', makespan_median=statistics.median(spans) if spans else '',
+                   makespan_max=max(spans) if spans else '', best_bound_max=max(bounds) if bounds else '',
+                   bound_methods=';'.join(sorted({str(r['bound_method']) for r in sel if r['bound_method'] != ''})),
+                   gap_median=statistics.median(gaps) if gaps else '')
+        summary.append(row)
+    return summary
+
+
+def _write_csv(path, columns, rows):
+    with open(path, 'w', newline='') as handle:
+        writer = csv.DictWriter(handle, list(columns))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def _write_table(path, summary):
+    head = ['instance', 'method', 'runs'] + list(STATUSES) + ['executable', 'makespan median', 'best bound max',
+                                                              'bound methods', 'gap median']
+    lines = ['| ' + ' | '.join(head) + ' |', '|' + '---|' * len(head)]
+    for s in summary:
+        cells = [s['instance_path'], s['method_id'], s['runs'], *(s[f'n_{k}'] for k in STATUSES), s['executable'],
+                 s['makespan_median'], s['best_bound_max'], s['bound_methods'], s['gap_median']]
+        lines.append('| ' + ' | '.join(str(c) for c in cells) + ' |')
+    path.write_text('# Resumen de la campaña\n\nEstados copiados de `fms solve`; ERROR/TIMEOUT los añade el runner.\n\n'
+                    + '\n'.join(lines) + '\n')
+
+
+def _write_figure(path, summary):
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    labels = [f"{Path(s['instance_path']).stem}\n{s['method_id']}" for s in summary]
+    values = [float(s['makespan_median']) if s['makespan_median'] != '' else 0.0 for s in summary]
+    fig, ax = plt.subplots(figsize=(max(4, 1.2 * len(summary)), 4))
+    ax.bar(range(len(summary)), values)
+    ax.set_xticks(range(len(summary)), labels, fontsize=7)
+    ax.set_ylabel('makespan median (executable runs; 0 = none)')
+    fig.tight_layout()
+    fig.savefig(path, format='png')
+    plt.close(fig)
+
+
+def run_experiment(config_path, out, root):
+    root, config, battery_file, battery_id, battery, instances = prepare(config_path, out, root)
+    out = Path(out).resolve()
+    for sub in ('instances', 'runs', 'logs', 'tables', 'figures'):
+        (out / sub).mkdir(parents=True, exist_ok=True)
+    rows = []
+    for path, instance in instances:
+        for seed in config.seeds:
+            variant = _variant(instance, seed)
+            variant_path = out / 'instances' / f'{Path(path).stem}__s{seed}.json'
+            variant_path.write_text(json.dumps(variant.model_dump(mode='json'), indent=1, sort_keys=True) + '\n')
+            variant_hash = load_instance(variant_path).content_hash()
+            for method in config.methods:
+                rows.append(_execute(root, out, config, method, seed, path, battery[path], variant_path, variant_hash))
+    _write_csv(out / 'raw_runs.csv', RAW_COLUMNS, rows)
+    summary = summarize(rows)
+    _write_csv(out / 'summary.csv', SUMMARY_COLUMNS, summary)
+    _write_table(out / 'tables' / 'summary.md', summary)
+    _write_figure(out / 'figures' / 'makespan_median.png', summary)
+    import ortools
+    lock = root / 'requirements.lock'
+    commit = _git(root, 'rev-parse', 'HEAD')
+    porcelain = _git(root, 'status', '--porcelain') if commit is not None else None
+    artifacts = {name: _sha256(out / name) for name in ('raw_runs.csv', 'summary.csv')}
+    for sub in ('tables', 'figures', 'instances'):
+        for file in sorted((out / sub).rglob('*')):
+            if file.is_file():
+                artifacts[file.relative_to(out).as_posix()] = _sha256(file)
+    manifest = dict(
+        schema='p14-experiment-v1', experiment_id=config.experiment_id, config_path=str(config_path),
+        config_sha256=_sha256(config_path), battery_path=config.battery, battery_id=battery_id,
+        battery_sha256=_sha256(battery_file), commit=commit, dirty=bool(porcelain),
+        python_version=platform.python_version(), ortools_version=ortools.__version__,
+        requirements_lock_sha256=_sha256(lock) if lock.is_file() else None, seeds=list(config.seeds),
+        methods=[m.model_dump() for m in config.methods], timeout_seconds=config.timeout_seconds,
+        instances=[dict(path=path, content_hash=battery[path]) for path, _ in instances], runs=len(rows),
+        status_counts={s: n for s in STATUSES if (n := sum(r['status'] == s for r in rows))}, artifacts=artifacts)
+    (out / 'manifest.json').write_text(json.dumps(manifest, indent=1, sort_keys=True) + '\n')
+    return manifest
