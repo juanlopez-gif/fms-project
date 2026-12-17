@@ -1,6 +1,6 @@
 """P14-T01a: campaign configuration over the frozen P14 battery (not the P8 benchmark config)."""
 from pathlib import Path, PurePosixPath
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Any, Literal, Optional
 
 from pydantic import Field, model_validator
 
@@ -34,6 +34,37 @@ class MethodSpec(StrictModel):
         return self
 
 
+class PerturbationSpec(StrictModel):
+    id: SafeId
+    config: Annotated[dict[str, Any], Field(min_length=1)]
+
+    @model_validator(mode='after')
+    def runner_owns_seed(self):
+        if 'seed' in self.config:
+            raise ValueError(f'perturbation {self.id}: config must not set seed (the runner sets realization seeds)')
+        return self
+
+
+class SimulationSpec(StrictModel):
+    """P14-T01b: D-04 strategies under seeded perturbations over the nominal plan of one campaign method."""
+    plan_method: SafeId
+    strategies: Annotated[list[Literal['S0', 'S1', 'S2', 'S3']], Field(min_length=1)]
+    perturbations: Annotated[list[PerturbationSpec], Field(min_length=1)]
+    realization_seeds: Annotated[list[Seed], Field(min_length=1)]
+    timeout_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+
+    @model_validator(mode='after')
+    def unique(self):
+        if len(self.strategies) != len(set(self.strategies)):
+            raise ValueError('duplicate simulation strategy')
+        ids = [p.id for p in self.perturbations]
+        if len(ids) != len(set(ids)):
+            raise ValueError('duplicate perturbation id')
+        if len(self.realization_seeds) != len(set(self.realization_seeds)):
+            raise ValueError('duplicate realization seed')
+        return self
+
+
 class ExperimentConfig(StrictModel):
     schema_version: Literal['1']
     experiment_id: SafeId
@@ -42,6 +73,7 @@ class ExperimentConfig(StrictModel):
     methods: Annotated[list[MethodSpec], Field(min_length=1)]
     seeds: Annotated[list[Seed], Field(min_length=1)]
     timeout_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    simulation: Optional[SimulationSpec] = None
 
     @model_validator(mode='after')
     def unique_and_relative(self):
@@ -56,6 +88,8 @@ class ExperimentConfig(StrictModel):
             raise ValueError('duplicate method id')
         if len(self.seeds) != len(set(self.seeds)):
             raise ValueError('duplicate seed')
+        if self.simulation is not None and self.simulation.plan_method not in ids:
+            raise ValueError(f'simulation.plan_method {self.simulation.plan_method!r} is not a method id')
         return self
 
 

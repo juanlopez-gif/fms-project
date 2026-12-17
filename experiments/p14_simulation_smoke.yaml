@@ -1,0 +1,23 @@
+schema_version: '1'
+experiment_id: p14_t01b_oracle
+battery: experiments/p14_battery.yaml
+instances:
+  - instances/perturbations/portable_cell_d05.json
+  - instances/tiny/parallel_two_jobs_d05.json
+methods:
+  - id: decomposed
+    profile: spatial-decomposed
+seeds: [0]
+timeout_seconds: 300
+simulation:
+  plan_method: decomposed
+  strategies: [S0, S1, S2, S3]
+  perturbations:
+    - id: delay_low
+      config:
+        process: {distribution: uniform, minimum: 0, maximum: 2}
+        handling: {distribution: uniform, minimum: 0, maximum: 1}
+        transport: {distribution: uniform, minimum: 0, maximum: 1}
+        realization_key: job_sequence
+  realization_seeds: [0, 1]
+  timeout_seconds: 300

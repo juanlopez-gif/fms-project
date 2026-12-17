@@ -5,6 +5,10 @@ attempt (failed ones too) and writes manifest.json, raw_runs.csv, summary.csv, t
 The solve status is copied verbatim; the runner only adds ERROR (non-zero exit or non-JSON output) and
 TIMEOUT. A run is executable only if `fms solve` says so AND `fms verify` exits 0 (INV-007, INV-011).
 Nothing is written under ROOT; wall-clock times live only in raw_runs.csv and logs (INV-012).
+P14-T01b: with a `simulation` section, the nominal plan of `plan_method` is executed under every D-04 strategy and
+seeded perturbation through `fms simulate --strategy`, each run is re-checked with `fms verify-perturbation`, and
+sim_runs.csv, sim_summary.csv, tables/simulation.md and perturbations/ are written (status copied verbatim; the runner
+only adds NO_NOMINAL_PLAN, ERROR and TIMEOUT).
 """
 import csv
 import hashlib
@@ -24,6 +28,13 @@ RAW_COLUMNS = ('run_id', 'instance_path', 'instance_content_hash', 'variant_path
                'method_id', 'profile', 'portfolio_strategy', 'seed', 'solve_exit_code', 'status', 'executable',
                'verify_exit_code', 'objective', 'makespan', 'best_bound', 'bound_method', 'gap',
                'loaded_movement', 'empty_movement', 'wall_seconds', 'plan_sha256')
+SIM_COLUMNS = ('sim_run_id', 'plan_run_id', 'instance_path', 'variant_content_hash', 'plan_method_id', 'seed',
+               'plan_sha256', 'strategy', 'perturbation_id', 'realization_seed', 'perturbation_sha256',
+               'simulate_exit_code', 'status', 'executable', 'verify_exit_code', 'makespan', 'completion_delay_sum',
+               'completion_delay_max', 'reconciliations', 'replanifications', 'wall_seconds')
+SIM_SUMMARY_COLUMNS = ('instance_path', 'plan_method_id', 'strategy', 'perturbation_id', 'runs', 'status_counts',
+                       'executable', 'makespan_median', 'completion_delay_sum_median', 'replanifications_median')
+SIM_METRICS = ('makespan', 'completion_delay_sum', 'completion_delay_max', 'reconciliations', 'replanifications')
 SUMMARY_COLUMNS = (('instance_path', 'method_id', 'runs') + tuple(f'n_{s}' for s in STATUSES)
                    + ('executable', 'makespan_min', 'makespan_median', 'makespan_max', 'best_bound_max',
                       'bound_methods', 'gap_median'))
@@ -199,6 +210,132 @@ def _write_figure(path, summary):
     plt.close(fig)
 
 
+def _sim_metrics(receipt_file):
+    """strategy_metrics of the simulation receipt; None or missing -> '' (never 0)."""
+    try:
+        receipt = json.loads(receipt_file.read_text()) if receipt_file.is_file() else {}
+    except ValueError:
+        receipt = {}
+    sm = receipt.get('strategy_metrics') if type(receipt) is dict else None
+    sm = sm if type(sm) is dict else {}
+    delay = sm.get('completion_delay') if type(sm.get('completion_delay')) is dict else {}
+    stability = sm.get('stability') if type(sm.get('stability')) is dict else {}
+    return dict(makespan=_cell(sm.get('makespan')), completion_delay_sum=_cell(delay.get('sum')),
+                completion_delay_max=_cell(delay.get('max')), reconciliations=_cell(sm.get('reconciliations')),
+                replanifications=_cell(stability.get('replanifications')))
+
+
+def _simulate(root, out, sim, plan_row, strategy, perturbation, realization_seed, perturbation_file):
+    """One D-04 run: status copied from `fms simulate` (exit 0 or 4); executable needs verify-perturbation 0."""
+    plan_run_id = plan_row['run_id']
+    sim_run_id = f'{plan_run_id}__{strategy}__{perturbation.id}__r{realization_seed}'
+    row = dict(sim_run_id=sim_run_id, plan_run_id=plan_run_id, instance_path=plan_row['instance_path'],
+               variant_content_hash=plan_row['variant_content_hash'], plan_method_id=sim.plan_method,
+               seed=plan_row['seed'], plan_sha256=plan_row['plan_sha256'], strategy=strategy,
+               perturbation_id=perturbation.id, realization_seed=realization_seed,
+               perturbation_sha256=_sha256(perturbation_file), simulate_exit_code='', status='NO_NOMINAL_PLAN',
+               executable='false', verify_exit_code='', **{m: '' for m in SIM_METRICS}, wall_seconds=0.0)
+    if plan_row['executable'] != 'true':
+        return row
+    run_dir = out / 'sim_runs' / sim_run_id
+    cmd = [sys.executable, '-m', 'fms.cli', '--root', str(root), 'simulate', '--instance',
+           str(out / plan_row['variant_path']), '--plan', str(out / 'runs' / plan_run_id / 'plan.json'),
+           '--strategy', strategy, '--perturbations', str(perturbation_file), '--out', str(run_dir)]
+    started = time.perf_counter()
+    printed = {}
+    try:
+        done = subprocess.run(cmd, cwd=out, capture_output=True, text=True, timeout=sim.timeout_seconds)
+        wall = time.perf_counter() - started
+        exit_code, log, status = done.returncode, done.stdout + done.stderr, 'ERROR'
+        if exit_code in (0, 4):
+            try:
+                printed = json.loads(done.stdout)
+            except ValueError:
+                printed = None
+            if type(printed) is dict and isinstance(printed.get('status'), str):
+                status = printed['status']
+            else:
+                printed = {}
+    except subprocess.TimeoutExpired as exc:
+        wall = time.perf_counter() - started
+        exit_code, status = '', 'TIMEOUT'
+        log = _text(exc.stdout) + _text(exc.stderr) + f'\nTIMEOUT after {sim.timeout_seconds} s\n'
+    (out / 'logs' / f'{sim_run_id}.simulate.log').write_text(log)
+    verify_code = ''
+    bundle = run_dir / 'perturbation_bundle.json'
+    if bundle.is_file():
+        try:
+            verify = subprocess.run([sys.executable, '-m', 'fms.cli', '--root', str(root), 'verify-perturbation',
+                                     '--bundle', str(bundle)], cwd=out, capture_output=True, text=True,
+                                    timeout=sim.timeout_seconds)
+            verify_log, verify_code = verify.stdout + verify.stderr, verify.returncode
+        except subprocess.TimeoutExpired as exc:
+            verify_log = _text(exc.stdout) + _text(exc.stderr) + f'\nTIMEOUT after {sim.timeout_seconds} s\n'
+        (out / 'logs' / f'{sim_run_id}.verify.log').write_text(verify_log)
+    executable = exit_code == 0 and printed.get('executable') is True and verify_code == 0
+    row.update(simulate_exit_code=exit_code, status=status, executable='true' if executable else 'false',
+               verify_exit_code=verify_code, wall_seconds=round(wall, 3))
+    if exit_code != '':
+        row.update(_sim_metrics(run_dir / 'receipt.json'))
+    return row
+
+
+def run_simulations(root, out, config, instances, plan_rows):
+    """Instances x seeds x strategies x perturbations x realization seeds, in config order."""
+    sim = config.simulation
+    (out / 'perturbations').mkdir(parents=True, exist_ok=True)
+    files = {}
+    for perturbation in sim.perturbations:
+        for r in sim.realization_seeds:
+            file = out / 'perturbations' / f'{perturbation.id}__r{r}.json'
+            file.write_text(json.dumps(dict(perturbation.config, seed=r), indent=1, sort_keys=True) + '\n')
+            files[perturbation.id, r] = file
+    by_id = {row['run_id']: row for row in plan_rows}
+    rows = []
+    for path, _ in instances:
+        for seed in config.seeds:
+            plan_row = by_id[f'{Path(path).stem}__{sim.plan_method}__s{seed}']
+            for strategy in sim.strategies:
+                for perturbation in sim.perturbations:
+                    for r in sim.realization_seeds:
+                        rows.append(_simulate(root, out, sim, plan_row, strategy, perturbation, r,
+                                              files[perturbation.id, r]))
+    return rows
+
+
+def _median(rows, key):
+    values = [float(r[key]) for r in rows if r[key] != '']
+    return statistics.median(values) if values else ''
+
+
+def summarize_simulation(rows):
+    """One row per (instance_path, plan_method_id, strategy, perturbation_id), sorted; only from sim_runs rows."""
+    summary = []
+    for key in sorted({(r['instance_path'], r['plan_method_id'], r['strategy'], r['perturbation_id']) for r in rows}):
+        sel = [r for r in rows if (r['instance_path'], r['plan_method_id'], r['strategy'], r['perturbation_id']) == key]
+        ex = [r for r in sel if r['executable'] == 'true']
+        counts = {}
+        for r in sel:
+            counts[r['status']] = counts.get(r['status'], 0) + 1
+        summary.append(dict(zip(SIM_SUMMARY_COLUMNS[:4], key), runs=len(sel),
+                            status_counts=';'.join(f'{k}={n}' for k, n in sorted(counts.items())),
+                            executable=len(ex), makespan_median=_median(ex, 'makespan'),
+                            completion_delay_sum_median=_median(ex, 'completion_delay_sum'),
+                            replanifications_median=_median(ex, 'replanifications')))
+    return summary
+
+
+def _write_sim_table(path, summary):
+    head = ['instance', 'plan method', 'strategy', 'perturbation', 'runs', 'statuses', 'executable',
+            'makespan median', 'completion delay sum median', 'replanifications median']
+    lines = ['| ' + ' | '.join(head) + ' |', '|' + '---|' * len(head)]
+    for s in summary:
+        lines.append('| ' + ' | '.join(str(s[k]) for k in SIM_SUMMARY_COLUMNS) + ' |')
+    path.write_text('# Simulación con perturbaciones (estrategias D-04)\n\nEstados copiados de `fms simulate`; '
+                    'NO_NOMINAL_PLAN/ERROR/TIMEOUT los añade el runner. Medianas solo sobre ejecuciones ejecutables '
+                    '(verificadas con `fms verify-perturbation`).\n\n' + '\n'.join(lines) + '\n')
+
+
 def run_experiment(config_path, out, root):
     root, config, battery_file, battery_id, battery, instances = prepare(config_path, out, root)
     out = Path(out).resolve()
@@ -218,12 +355,21 @@ def run_experiment(config_path, out, root):
     _write_csv(out / 'summary.csv', SUMMARY_COLUMNS, summary)
     _write_table(out / 'tables' / 'summary.md', summary)
     _write_figure(out / 'figures' / 'makespan_median.png', summary)
+    sim_rows = None
+    if config.simulation is not None:
+        sim_rows = run_simulations(root, out, config, instances, rows)
+        _write_csv(out / 'sim_runs.csv', SIM_COLUMNS, sim_rows)
+        sim_summary = summarize_simulation(sim_rows)
+        _write_csv(out / 'sim_summary.csv', SIM_SUMMARY_COLUMNS, sim_summary)
+        _write_sim_table(out / 'tables' / 'simulation.md', sim_summary)
     import ortools
     lock = root / 'requirements.lock'
     commit = _git(root, 'rev-parse', 'HEAD')
     porcelain = _git(root, 'status', '--porcelain') if commit is not None else None
     artifacts = {name: _sha256(out / name) for name in ('raw_runs.csv', 'summary.csv')}
-    for sub in ('tables', 'figures', 'instances'):
+    if sim_rows is not None:
+        artifacts.update({name: _sha256(out / name) for name in ('sim_runs.csv', 'sim_summary.csv')})
+    for sub in ('tables', 'figures', 'instances') + (('perturbations',) if sim_rows is not None else ()):
         for file in sorted((out / sub).rglob('*')):
             if file.is_file():
                 artifacts[file.relative_to(out).as_posix()] = _sha256(file)
@@ -236,5 +382,7 @@ def run_experiment(config_path, out, root):
         methods=[m.model_dump() for m in config.methods], timeout_seconds=config.timeout_seconds,
         instances=[dict(path=path, content_hash=battery[path]) for path, _ in instances], runs=len(rows),
         status_counts={s: n for s in STATUSES if (n := sum(r['status'] == s for r in rows))}, artifacts=artifacts)
+    if sim_rows is not None:
+        manifest.update(simulation=config.simulation.model_dump(), sim_runs=len(sim_rows))
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=1, sort_keys=True) + '\n')
     return manifest
