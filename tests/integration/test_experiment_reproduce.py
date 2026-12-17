@@ -32,11 +32,11 @@ def test_reproduce_matches_runner_byte_for_byte_and_rejects_bad_input(tmp_path, 
     assert main(['--root', str(ROOT), 'experiment', 'reproduce', str(only), '--out', str(out)]) == 0
     report = json.loads((out / 'reproduce.json').read_text())
     assert report['schema'] == 'p14-reproduce-v1' and report['all_match'] is True
-    assert set(report['artifacts']) == {'summary.csv', 'tables/summary.md', 'figures/makespan_median.png'}
+    assert set(report['artifacts']) == {'summary.csv', 'tables/summary.md', 'figures/makespan_median.png', 'comparability.csv', 'tables/comparability.md'}
     for name in report['artifacts']:
         assert (out / name).read_bytes() == (run / name).read_bytes()
         assert report['artifacts'][name]['match'] is True
-    assert sorted(p.name for p in out.iterdir()) == ['figures', 'reproduce.json', 'summary.csv', 'tables']
+    assert sorted(p.name for p in out.iterdir()) == ['comparability.csv', 'figures', 'reproduce.json', 'summary.csv', 'tables']
     # tampered raw_runs.csv -> exit 2, nothing written
     raw = only / 'raw_runs.csv'
     raw.write_text(raw.read_text().replace('FEASIBLE', 'OPTIMAL', 1))

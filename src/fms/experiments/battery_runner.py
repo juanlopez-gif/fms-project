@@ -9,9 +9,15 @@ P14-T01b: with a `simulation` section, the nominal plan of `plan_method` is exec
 seeded perturbation through `fms simulate --strategy`, each run is re-checked with `fms verify-perturbation`, and
 sim_runs.csv, sim_summary.csv, tables/simulation.md and perturbations/ are written (status copied verbatim; the runner
 only adds NO_NOMINAL_PLAN, ERROR and TIMEOUT).
+P14-T03: every raw run records its effective budget (budget_seconds, budget_iterations, resolved from the battery
+instance and the method; empty when unknown) and comparability.csv + tables/comparability.md declare per instance
+the methods, budgets, measured wall time and seeds with an automatic verdict (COMPARABLE / NOT_COMPARABLE with
+reasons / SINGLE_METHOD), derived only from raw_runs.csv. The verdict never changes a status or the exit code.
 """
 import csv
 import hashlib
+import importlib
+import inspect
 import json
 import platform
 import statistics
@@ -27,7 +33,8 @@ STATUSES = ('OPTIMAL', 'FEASIBLE', 'INFEASIBLE', 'UNKNOWN', 'MODEL_INVALID', 'UN
 RAW_COLUMNS = ('run_id', 'instance_path', 'instance_content_hash', 'variant_path', 'variant_content_hash',
                'method_id', 'profile', 'portfolio_strategy', 'seed', 'solve_exit_code', 'status', 'executable',
                'verify_exit_code', 'objective', 'makespan', 'best_bound', 'bound_method', 'gap',
-               'loaded_movement', 'empty_movement', 'wall_seconds', 'plan_sha256')
+               'loaded_movement', 'empty_movement', 'wall_seconds', 'plan_sha256', 'budget_seconds',
+               'budget_iterations')
 SIM_COLUMNS = ('sim_run_id', 'plan_run_id', 'instance_path', 'variant_content_hash', 'plan_method_id', 'seed',
                'plan_sha256', 'strategy', 'perturbation_id', 'realization_seed', 'perturbation_sha256',
                'simulate_exit_code', 'status', 'executable', 'verify_exit_code', 'makespan', 'completion_delay_sum',
@@ -35,6 +42,10 @@ SIM_COLUMNS = ('sim_run_id', 'plan_run_id', 'instance_path', 'variant_content_ha
 SIM_SUMMARY_COLUMNS = ('instance_path', 'plan_method_id', 'strategy', 'perturbation_id', 'runs', 'status_counts',
                        'executable', 'makespan_median', 'completion_delay_sum_median', 'replanifications_median')
 SIM_METRICS = ('makespan', 'completion_delay_sum', 'completion_delay_max', 'reconciliations', 'replanifications')
+COMPARABILITY_COLUMNS = ('instance_path', 'method_id', 'profile', 'budget_seconds', 'budget_iterations', 'runs',
+                         'wall_seconds_median', 'wall_seconds_max', 'over_budget_runs', 'verdict', 'reasons')
+SPATIAL_SOLVERS = {'spatial-decomposed': 'fms.routing.decomposed', 'spatial-parallel': 'fms.routing.parallel',
+                   'spatial-missions': 'fms.routing.parallel_missions', 'spatial-portfolio': 'fms.routing.portfolio'}
 SUMMARY_COLUMNS = (('instance_path', 'method_id', 'runs') + tuple(f'n_{s}' for s in STATUSES)
                    + ('executable', 'makespan_min', 'makespan_median', 'makespan_max', 'best_bound_max',
                       'bound_methods', 'gap_median'))
@@ -87,6 +98,25 @@ def prepare(config_path, out, root):
     return root, config, battery_file, battery_id, battery, instances
 
 
+def effective_budget(instance, method):
+    """(budget_seconds, budget_iterations) the solve call actually gets; ('', '') if the profile has no known budget.
+
+    Time: --routing-seconds, else the default allowance shared by the four spatial profiles. Iterations:
+    --max-iterations, else the default of the profile's `solve` (read from its signature, never duplicated)."""
+    profile = instance.default_solver_profile if method.profile == 'auto' else method.profile
+    if profile not in SPATIAL_SOLVERS:
+        return '', ''
+    seconds = method.routing_seconds
+    if seconds is None:
+        seconds = (instance.spatial_config.max_search_seconds * max(1, len(instance.jobs))
+                   + instance.solver_config.max_time_seconds)
+    iterations = method.max_iterations
+    if iterations is None:
+        solve = importlib.import_module(SPATIAL_SOLVERS[profile]).solve
+        iterations = inspect.signature(solve).parameters['max_iterations'].default
+    return float(seconds), int(iterations)
+
+
 def _variant(instance, seed):
     return instance.model_copy(update=dict(
         solver_config=instance.solver_config.model_copy(update=dict(random_seed=seed)),
@@ -105,7 +135,7 @@ def _solve_command(root, method, variant_path, run_dir):
     return cmd
 
 
-def _execute(root, out, config, method, seed, path, instance_hash, variant_path, variant_hash):
+def _execute(root, out, config, method, seed, path, instance_hash, variant_path, variant_hash, budget):
     stem = Path(path).stem
     run_id = f'{stem}__{method.id}__s{seed}'
     run_dir = out / 'runs' / run_id
@@ -154,7 +184,8 @@ def _execute(root, out, config, method, seed, path, instance_hash, variant_path,
         makespan=_cell(metrics.get('makespan')), best_bound=_cell(result.get('best_bound')),
         bound_method=_cell(result.get('bound_method')), gap=_cell(result.get('gap')),
         loaded_movement=_cell(metrics.get('loaded_movement')), empty_movement=_cell(metrics.get('empty_movement')),
-        wall_seconds=round(wall, 3), plan_sha256=_sha256(plan) if plan.is_file() else '')
+        wall_seconds=round(wall, 3), plan_sha256=_sha256(plan) if plan.is_file() else '',
+        budget_seconds=budget[0], budget_iterations=budget[1])
 
 
 def summarize(rows):
@@ -174,6 +205,58 @@ def summarize(rows):
                    gap_median=statistics.median(gaps) if gaps else '')
         summary.append(row)
     return summary
+
+
+def comparability(rows):
+    """One row per (instance_path, method_id) in first-appearance order, derived only from raw_runs.csv rows
+    (string cells). The verdict uses only the declared budgets, never the measured wall time."""
+    result = []
+    for path in dict.fromkeys(r['instance_path'] for r in rows):
+        per = []
+        for method_id in dict.fromkeys(r['method_id'] for r in rows if r['instance_path'] == path):
+            sel = [r for r in rows if r['instance_path'] == path and r['method_id'] == method_id]
+            walls = [float(r['wall_seconds']) for r in sel]
+            seconds, iterations = sel[0]['budget_seconds'], sel[0]['budget_iterations']
+            per.append(dict(instance_path=path, method_id=method_id, profile=sel[0]['profile'],
+                            budget_seconds=seconds, budget_iterations=iterations, runs=len(sel),
+                            wall_seconds_median=statistics.median(walls), wall_seconds_max=max(walls),
+                            over_budget_runs='' if seconds == '' else sum(w > float(seconds) for w in walls)))
+        reasons = set()
+        if len(per) > 1:
+            if any(p['budget_seconds'] == '' or p['budget_iterations'] == '' for p in per):
+                reasons.add('UNKNOWN_BUDGET')
+            if len({float(p['budget_seconds']) for p in per if p['budget_seconds'] != ''}) > 1:
+                reasons.add('UNEQUAL_TIME_BUDGET')
+            if len({int(p['budget_iterations']) for p in per if p['budget_iterations'] != ''}) > 1:
+                reasons.add('UNEQUAL_ITERATION_BUDGET')
+            verdict = 'NOT_COMPARABLE' if reasons else 'COMPARABLE'
+        else:
+            verdict = 'SINGLE_METHOD'
+        for p in per:
+            p.update(verdict=verdict, reasons=';'.join(sorted(reasons)))
+        result += per
+    return result
+
+
+def _write_comparability_table(path, rows, seeds):
+    head = ['instance', 'method', 'profile', 'budget seconds', 'budget iterations', 'runs', 'wall seconds median',
+            'wall seconds max', 'over budget runs', 'verdict', 'reasons']
+    lines = ['| ' + ' | '.join(head) + ' |', '|' + '---|' * len(head)]
+    for r in rows:
+        lines.append('| ' + ' | '.join(str(r[k]) for k in COMPARABILITY_COLUMNS) + ' |')
+    path.write_text('# Comparabilidad del presupuesto efectivo\n\n'
+                    'Semillas: ' + ', '.join(str(s) for s in sorted({int(s) for s in seeds})) + '\n\n'
+                    'Veredicto por instancia calculado solo con el presupuesto declarado (budget_seconds, '
+                    'budget_iterations): COMPARABLE, NOT_COMPARABLE (UNKNOWN_BUDGET, UNEQUAL_TIME_BUDGET, '
+                    'UNEQUAL_ITERATION_BUDGET) o SINGLE_METHOD. El tiempo de pared es medido e informativo.\n\n'
+                    + '\n'.join(lines) + '\n')
+
+
+def write_comparability(out, rows):
+    """comparability.csv and tables/comparability.md from raw_runs.csv rows (runner and reproduce)."""
+    table = comparability(rows)
+    _write_csv(out / 'comparability.csv', COMPARABILITY_COLUMNS, table)
+    _write_comparability_table(out / 'tables' / 'comparability.md', table, [r['seed'] for r in rows])
 
 
 def _write_csv(path, columns, rows):
@@ -349,8 +432,11 @@ def run_experiment(config_path, out, root):
             variant_path.write_text(json.dumps(variant.model_dump(mode='json'), indent=1, sort_keys=True) + '\n')
             variant_hash = load_instance(variant_path).content_hash()
             for method in config.methods:
-                rows.append(_execute(root, out, config, method, seed, path, battery[path], variant_path, variant_hash))
+                rows.append(_execute(root, out, config, method, seed, path, battery[path], variant_path, variant_hash,
+                                     effective_budget(instance, method)))
     _write_csv(out / 'raw_runs.csv', RAW_COLUMNS, rows)
+    with open(out / 'raw_runs.csv', newline='') as handle:
+        write_comparability(out, list(csv.DictReader(handle)))
     summary = summarize(rows)
     _write_csv(out / 'summary.csv', SUMMARY_COLUMNS, summary)
     _write_table(out / 'tables' / 'summary.md', summary)
@@ -366,7 +452,7 @@ def run_experiment(config_path, out, root):
     lock = root / 'requirements.lock'
     commit = _git(root, 'rev-parse', 'HEAD')
     porcelain = _git(root, 'status', '--porcelain') if commit is not None else None
-    artifacts = {name: _sha256(out / name) for name in ('raw_runs.csv', 'summary.csv')}
+    artifacts = {name: _sha256(out / name) for name in ('raw_runs.csv', 'summary.csv', 'comparability.csv')}
     if sim_rows is not None:
         artifacts.update({name: _sha256(out / name) for name in ('sim_runs.csv', 'sim_summary.csv')})
     for sub in ('tables', 'figures', 'instances') + (('perturbations',) if sim_rows is not None else ()):
