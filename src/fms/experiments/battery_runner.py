@@ -13,6 +13,10 @@ P14-T03: every raw run records its effective budget (budget_seconds, budget_iter
 instance and the method; empty when unknown) and comparability.csv + tables/comparability.md declare per instance
 the methods, budgets, measured wall time and seeds with an automatic verdict (COMPARABLE / NOT_COMPARABLE with
 reasons / SINGLE_METHOD), derived only from raw_runs.csv. The verdict never changes a status or the exit code.
+P14-T04c (D-06 point 6): the `fleet` profile is accepted (budget = CP-SAT limit per pass x passes). Runs of instances
+listed with a reference_makespan in the MANIFEST.json of their directory (external benchmark) also go to
+external_runs.csv, external_summary.csv and tables/external.md: C_proc against the published value, which is
+reported as a difference, never as a bound or gap. Campaigns without external instances write none of them.
 """
 import csv
 import hashlib
@@ -46,6 +50,17 @@ COMPARABILITY_COLUMNS = ('instance_path', 'method_id', 'profile', 'budget_second
                          'wall_seconds_median', 'wall_seconds_max', 'over_budget_runs', 'verdict', 'reasons')
 SPATIAL_SOLVERS = {'spatial-decomposed': 'fms.routing.decomposed', 'spatial-parallel': 'fms.routing.parallel',
                    'spatial-missions': 'fms.routing.parallel_missions', 'spatial-portfolio': 'fms.routing.portfolio'}
+EXTERNAL_COLUMNS = ('run_id', 'instance_path', 'instance_id', 'method_id', 'seed', 'status', 'valid', 'cmax_seconds',
+                    'best_bound_seconds', 'gap', 'c_proc_seconds', 'reference_makespan', 'reference_status',
+                    'diff_vs_published', 'below_published_optimal')
+EXTERNAL_SUMMARY_COLUMNS = ('instance_path', 'instance_id', 'method_id', 'runs', 'n_OPTIMAL', 'n_FEASIBLE',
+                            'n_UNKNOWN', 'n_other', 'valid_runs', 'c_proc_min', 'c_proc_median', 'reference_makespan',
+                            'reference_status', 'diff_vs_published_median', 'gap_median',
+                            'below_published_optimal_runs')
+# `fms solve --profile fleet` runs one CP-SAT pass per lexicographic objective (makespan, then movement), each with
+# max_time_in_seconds = solver_config.max_time_seconds (fms/scheduling/fleet_model.py:127,137-140); FleetSolution
+# admits at most these passes (fms/domain/fleet_solution.py:112).
+FLEET_OBJECTIVES = ('makespan', 'movement')
 SUMMARY_COLUMNS = (('instance_path', 'method_id', 'runs') + tuple(f'n_{s}' for s in STATUSES)
                    + ('executable', 'makespan_min', 'makespan_median', 'makespan_max', 'best_bound_max',
                       'bound_methods', 'gap_median'))
@@ -104,6 +119,8 @@ def effective_budget(instance, method):
     Time: --routing-seconds, else the default allowance shared by the four spatial profiles. Iterations:
     --max-iterations, else the default of the profile's `solve` (read from its signature, never duplicated)."""
     profile = instance.default_solver_profile if method.profile == 'auto' else method.profile
+    if profile == 'fleet':  # no iteration budget in CP-SAT; the limit per pass is read from the instance
+        return float(instance.solver_config.max_time_seconds * len(FLEET_OBJECTIVES)), ''
     if profile not in SPATIAL_SOLVERS:
         return '', ''
     seconds = method.routing_seconds
@@ -162,20 +179,25 @@ def _execute(root, out, config, method, seed, path, instance_hash, variant_path,
         log = _text(exc.stdout) + _text(exc.stderr) + f'\nTIMEOUT after {config.timeout_seconds} s\n'
     (out / 'logs' / f'{run_id}.solve.log').write_text(log)
     plan = run_dir / 'plan.json'
-    verify_code = ''
+    verify_code, valid = '', False
     if plan.is_file():
         verify = subprocess.run([sys.executable, '-m', 'fms.cli', '--root', str(root), 'verify',
                                  '--instance', str(variant_path), '--plan', str(plan)],
                                 cwd=out, capture_output=True, text=True)
         (out / 'logs' / f'{run_id}.verify.log').write_text(verify.stdout + verify.stderr)
         verify_code = verify.returncode
+        try:
+            report = json.loads(verify.stdout)
+        except ValueError:
+            report = None
+        valid = type(report) is dict and report.get('valid') is True
     result = result or {}
     metrics_file = run_dir / 'metrics.json'
     metrics = json.loads(metrics_file.read_text()) if metrics_file.is_file() else {}
     if type(metrics) is not dict:
         metrics = {}
     executable = result.get('executable') is True and verify_code == 0
-    return dict(
+    return valid, dict(
         run_id=run_id, instance_path=path, instance_content_hash=instance_hash,
         variant_path=variant_path.relative_to(out).as_posix(), variant_content_hash=variant_hash,
         method_id=method.id, profile=method.profile, portfolio_strategy=_cell(method.portfolio_strategy),
@@ -419,12 +441,103 @@ def _write_sim_table(path, summary):
                     '(verificadas con `fms verify-perturbation`).\n\n' + '\n'.join(lines) + '\n')
 
 
+def external_references(root, paths):
+    """{path: MANIFEST.json entry} for the paths listed with a reference_makespan in the MANIFEST.json of their
+    directory (D-06 external benchmark); other paths are absent."""
+    manifests, refs = {}, {}
+    for path in paths:
+        directory = (Path(root) / path).parent
+        if directory not in manifests:
+            file = directory / 'MANIFEST.json'
+            try:
+                data = json.loads(file.read_text()) if file.is_file() else {}
+            except ValueError:
+                data = {}
+            entries = data.get('instances') if type(data) is dict else None
+            manifests[directory] = {e['path']: e for e in entries or () if type(e) is dict and 'path' in e}
+        entry = manifests[directory].get(path)
+        if entry is not None and entry.get('reference_makespan') is not None:
+            refs[path] = entry
+    return refs
+
+
+def _external_row(out, row, valid, instance, ref):
+    """One external_runs.csv row: C_proc and Cmax in seconds from the run's plan, published value from MANIFEST.json.
+    The published value is compared as a difference only; best_bound and gap are CP-SAT's (INV-011)."""
+    plan_file = out / 'runs' / row['run_id'] / 'plan.json'
+    try:
+        plan = json.loads(plan_file.read_text()) if plan_file.is_file() else {}
+    except ValueError:
+        plan = {}
+    plan = plan if type(plan) is dict else {}
+    unit = plan.get('time_unit') if type(plan.get('time_unit')) is dict else {}
+    spt = float(unit.get('seconds_per_tick', instance.time_unit.seconds_per_tick))
+    ends = [a['end'] for a in plan.get('actions') or () if type(a) is dict and a.get('type') == 'PROCESS'
+            and a.get('presence', True) is not False]
+    c_proc = max(ends) * spt if ends else None
+    reference = float(ref['reference_makespan'])
+    objective, bound = plan.get('objective'), plan.get('best_bound')
+    below = c_proc is not None and c_proc < reference and ref.get('reference_status') == 'OPTIMAL'
+    return dict(run_id=row['run_id'], instance_path=row['instance_path'], instance_id=ref.get('instance_id', ''),
+                method_id=row['method_id'], seed=row['seed'], status=row['status'],
+                valid='true' if valid else 'false',
+                cmax_seconds=_cell(None if objective is None else objective * spt),
+                best_bound_seconds=_cell(None if bound is None else bound * spt), gap=_cell(plan.get('gap')),
+                c_proc_seconds=_cell(c_proc), reference_makespan=reference,
+                reference_status=_cell(ref.get('reference_status')),
+                diff_vs_published=_cell(None if c_proc is None else (c_proc - reference) / reference),
+                below_published_optimal='true' if below else 'false')
+
+
+def summarize_external(rows):
+    """One row per (instance_path, method_id), sorted; derived only from external_runs.csv rows (string cells)."""
+    summary = []
+    for path, method_id in sorted({(r['instance_path'], r['method_id']) for r in rows}):
+        sel = [r for r in rows if r['instance_path'] == path and r['method_id'] == method_id]
+        counts = {s: sum(r['status'] == s for r in sel) for s in ('OPTIMAL', 'FEASIBLE', 'UNKNOWN')}
+        procs = [float(r['c_proc_seconds']) for r in sel if r['c_proc_seconds'] != '']
+        summary.append(dict(instance_path=path, instance_id=sel[0]['instance_id'], method_id=method_id, runs=len(sel),
+                            **{f'n_{s}': n for s, n in counts.items()}, n_other=len(sel) - sum(counts.values()),
+                            valid_runs=sum(r['valid'] == 'true' for r in sel),
+                            c_proc_min=min(procs) if procs else '', c_proc_median=_median(sel, 'c_proc_seconds'),
+                            reference_makespan=sel[0]['reference_makespan'],
+                            reference_status=sel[0]['reference_status'],
+                            diff_vs_published_median=_median(sel, 'diff_vs_published'),
+                            gap_median=_median(sel, 'gap'),
+                            below_published_optimal_runs=sum(r['below_published_optimal'] == 'true' for r in sel)))
+    return summary
+
+
+def _write_external_table(path, summary):
+    head = ['instance', 'id', 'method', 'runs', 'OPTIMAL', 'FEASIBLE', 'UNKNOWN', 'other', 'valid',
+            'C_proc min (s)', 'C_proc median (s)', 'published (s)', 'published status',
+            'diferencia con el valor publicado (mediana)', 'gap median (best_bound)', 'below published OPTIMAL']
+    lines = ['| ' + ' | '.join(head) + ' |', '|' + '---|' * len(head)]
+    for s in summary:
+        lines.append('| ' + ' | '.join(str(s[k]) for k in EXTERNAL_SUMMARY_COLUMNS) + ' |')
+    path.write_text('# Benchmark externo (D-06): comparación con el valor publicado\n\n'
+                    'Conjunto separado de la batería propia. Estados OPTIMAL / FEASIBLE / UNKNOWN copiados de '
+                    '`fms solve`; los demás van en `other`. El gap es (Cmax - best_bound) / Cmax con la cota '
+                    '`best_bound` de CP-SAT del perfil fleet. C_proc es el fin de la última operación de proceso; '
+                    'la «diferencia con el valor publicado» es (C_proc - publicado) / publicado y no es un gap ni una '
+                    'cota: el valor publicado procede de otro modelo (D-06). `below published OPTIMAL` > 0 es un '
+                    'hallazgo que revisar (posible error de conversión), no un resultado.\n\n' + '\n'.join(lines) + '\n')
+
+
+def write_external(out, rows):
+    """external_summary.csv and tables/external.md from external_runs.csv rows (runner and reproduce)."""
+    summary = summarize_external(rows)
+    _write_csv(out / 'external_summary.csv', EXTERNAL_SUMMARY_COLUMNS, summary)
+    _write_external_table(out / 'tables' / 'external.md', summary)
+
+
 def run_experiment(config_path, out, root):
     root, config, battery_file, battery_id, battery, instances = prepare(config_path, out, root)
     out = Path(out).resolve()
     for sub in ('instances', 'runs', 'logs', 'tables', 'figures'):
         (out / sub).mkdir(parents=True, exist_ok=True)
-    rows = []
+    refs = external_references(root, [path for path, _ in instances])
+    rows, external = [], []
     for path, instance in instances:
         for seed in config.seeds:
             variant = _variant(instance, seed)
@@ -432,9 +545,16 @@ def run_experiment(config_path, out, root):
             variant_path.write_text(json.dumps(variant.model_dump(mode='json'), indent=1, sort_keys=True) + '\n')
             variant_hash = load_instance(variant_path).content_hash()
             for method in config.methods:
-                rows.append(_execute(root, out, config, method, seed, path, battery[path], variant_path, variant_hash,
-                                     effective_budget(instance, method)))
+                valid, row = _execute(root, out, config, method, seed, path, battery[path], variant_path,
+                                      variant_hash, effective_budget(instance, method))
+                rows.append(row)
+                if path in refs:
+                    external.append(_external_row(out, row, valid, instance, refs[path]))
     _write_csv(out / 'raw_runs.csv', RAW_COLUMNS, rows)
+    if external:
+        _write_csv(out / 'external_runs.csv', EXTERNAL_COLUMNS, external)
+        with open(out / 'external_runs.csv', newline='') as handle:
+            write_external(out, list(csv.DictReader(handle)))
     with open(out / 'raw_runs.csv', newline='') as handle:
         write_comparability(out, list(csv.DictReader(handle)))
     summary = summarize(rows)
@@ -455,6 +575,8 @@ def run_experiment(config_path, out, root):
     artifacts = {name: _sha256(out / name) for name in ('raw_runs.csv', 'summary.csv', 'comparability.csv')}
     if sim_rows is not None:
         artifacts.update({name: _sha256(out / name) for name in ('sim_runs.csv', 'sim_summary.csv')})
+    if external:
+        artifacts.update({name: _sha256(out / name) for name in ('external_runs.csv', 'external_summary.csv')})
     for sub in ('tables', 'figures', 'instances') + (('perturbations',) if sim_rows is not None else ()):
         for file in sorted((out / sub).rglob('*')):
             if file.is_file():
@@ -470,5 +592,7 @@ def run_experiment(config_path, out, root):
         status_counts={s: n for s in STATUSES if (n := sum(r['status'] == s for r in rows))}, artifacts=artifacts)
     if sim_rows is not None:
         manifest.update(simulation=config.simulation.model_dump(), sim_runs=len(sim_rows))
+    if external:
+        manifest.update(external_runs=len(external))
     (out / 'manifest.json').write_text(json.dumps(manifest, indent=1, sort_keys=True) + '\n')
     return manifest

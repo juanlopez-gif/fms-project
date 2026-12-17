@@ -11,7 +11,7 @@ from fms.domain.structured_input import read_document
 SafeId = Annotated[str, Field(pattern=r'^[A-Za-z0-9][A-Za-z0-9_.-]*$', max_length=80)]
 RelPath = Annotated[str, Field(min_length=1)]
 Seed = Annotated[int, Field(ge=0, le=2147483647)]
-PROFILES = ('auto', 'spatial-decomposed', 'spatial-parallel', 'spatial-missions', 'spatial-portfolio')
+PROFILES = ('auto', 'spatial-decomposed', 'spatial-parallel', 'spatial-missions', 'spatial-portfolio', 'fleet')
 
 
 def _relative(path, label):
@@ -22,7 +22,7 @@ def _relative(path, label):
 
 class MethodSpec(StrictModel):
     id: SafeId
-    profile: Literal['auto', 'spatial-decomposed', 'spatial-parallel', 'spatial-missions', 'spatial-portfolio']
+    profile: Literal['auto', 'spatial-decomposed', 'spatial-parallel', 'spatial-missions', 'spatial-portfolio', 'fleet']
     portfolio_strategy: Optional[Literal['portfolio', 'arm_repair', 'missions_first']] = None
     routing_seconds: Optional[Annotated[float, Field(gt=0, allow_inf_nan=False)]] = None
     max_iterations: Optional[Annotated[int, Field(ge=1)]] = None
@@ -31,6 +31,10 @@ class MethodSpec(StrictModel):
     def strategy_needs_portfolio(self):
         if self.portfolio_strategy is not None and self.profile != 'spatial-portfolio':
             raise ValueError(f'method {self.id}: portfolio_strategy applies only to spatial-portfolio')
+        if self.profile == 'fleet':  # P14-T04c: CP-SAT time limit comes from the instance, no routing search
+            for name in ('routing_seconds', 'max_iterations'):
+                if getattr(self, name) is not None:
+                    raise ValueError(f'method {self.id}: {name} does not apply to the fleet profile')
         return self
 
 

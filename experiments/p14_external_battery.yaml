@@ -1,0 +1,130 @@
+# Batería congelada del benchmark externo Bilge-Ulusoy (D-06, P14-T04c): las 40 instancias convertidas de
+# instances/external/bilge_ulusoy/MANIFEST.json, ligadas a su content_hash (INV-012). Es un conjunto SEPARADO de la
+# batería propia (experiments/p14_battery.yaml): no se mezcla con ella en ninguna tabla. El valor publicado de cada
+# instancia (MANIFEST.json) se compara como diferencia, nunca como cota ni gap. Cambiarla exige tarea propia.
+schema_version: '1'
+battery_id: p14_external_bilge_ulusoy
+adr: D-06
+frozen_on: '2026-12-17'
+reference_manifest: instances/external/bilge_ulusoy/MANIFEST.json
+instances:
+  - path: instances/external/bilge_ulusoy/EX11.json
+    instance_id: EX11
+    content_hash: dd65853f2aee3c8c14190123c45cbb45e1d3809acef4db16532ad475f8e80a8d
+  - path: instances/external/bilge_ulusoy/EX12.json
+    instance_id: EX12
+    content_hash: 73ba384477614bcb36fbf6ea440c9ad488bd85882cbdf05d47f5d23020ed6a32
+  - path: instances/external/bilge_ulusoy/EX13.json
+    instance_id: EX13
+    content_hash: 4a5ca6ea814e66d4e4fa0f3a6f985cf09d6c0d1d271593e906842d8cda010f1e
+  - path: instances/external/bilge_ulusoy/EX14.json
+    instance_id: EX14
+    content_hash: 19636943b3069d57e2939210fbcc0ad8d926f917376b3954d00048e561f6f34a
+  - path: instances/external/bilge_ulusoy/EX21.json
+    instance_id: EX21
+    content_hash: bdd56c257d452e805b308bc8a9dbe30b502ffecf6a77425c435becc4e9d3f7c4
+  - path: instances/external/bilge_ulusoy/EX22.json
+    instance_id: EX22
+    content_hash: ef8b2179e8261b566db9f11427edf3c0e9b9123647169bf2ec9fd688c772dcb5
+  - path: instances/external/bilge_ulusoy/EX23.json
+    instance_id: EX23
+    content_hash: f3bfdf049b70e39fa71dc5fe8365003f97433322af02f2d2dd89e470800579ef
+  - path: instances/external/bilge_ulusoy/EX24.json
+    instance_id: EX24
+    content_hash: 5d8a9a7ea2ec268ee03727b9a503371ba0d193a2523306953ee3801e2a978ca6
+  - path: instances/external/bilge_ulusoy/EX31.json
+    instance_id: EX31
+    content_hash: e2a0dc5d9b14b3100c7ea82e73f6912a0b2a87f38eacd9bada077c0177b8f472
+  - path: instances/external/bilge_ulusoy/EX32.json
+    instance_id: EX32
+    content_hash: 13ff6f5fc773fa543a5676c718ed5ab9cd7358acc6cb8f602de3fee826849723
+  - path: instances/external/bilge_ulusoy/EX33.json
+    instance_id: EX33
+    content_hash: 9b713425c4df7e3aa609ff0d4088173ca578cc19be3ba0c23e57325ace96b54f
+  - path: instances/external/bilge_ulusoy/EX34.json
+    instance_id: EX34
+    content_hash: 39ab6c880c9e49cbbcd73f44af6b6992103276af086497c28b6db93ac5985ab6
+  - path: instances/external/bilge_ulusoy/EX41.json
+    instance_id: EX41
+    content_hash: 29c96cd921ccce14e08e99e477343db351657e0c823eb3a5425437019bf42f18
+  - path: instances/external/bilge_ulusoy/EX42.json
+    instance_id: EX42
+    content_hash: 0da828a21a2bad2e5d6ecc249f62b6032f21c07a5acfea4ab19115ee7dd9eb81
+  - path: instances/external/bilge_ulusoy/EX43.json
+    instance_id: EX43
+    content_hash: da41bcb8c0bbbdc488c9fa5ceb2f6e19e8efe0c538c2d95ab7eba8dc6b728e0b
+  - path: instances/external/bilge_ulusoy/EX44.json
+    instance_id: EX44
+    content_hash: 0cbc993dc75d1f3aac7cadd699831c766d8fca9a67d9c861491ddac19342a755
+  - path: instances/external/bilge_ulusoy/EX51.json
+    instance_id: EX51
+    content_hash: d67d8ae9c4ddf028b22c0b536782e20a7e04f9982619dea26e1e8abaf5f05a3f
+  - path: instances/external/bilge_ulusoy/EX52.json
+    instance_id: EX52
+    content_hash: 5795879c777c57732332b1f1de9eaf209ac6f714b7746d5eb267765f0b73c387
+  - path: instances/external/bilge_ulusoy/EX53.json
+    instance_id: EX53
+    content_hash: b8d167a71e6d7a13e5b9683fdc5245c8610a0e609a4df99558d4f5969409895b
+  - path: instances/external/bilge_ulusoy/EX54.json
+    instance_id: EX54
+    content_hash: 880d78716283d68822933a0a013c13806724291a471a58dd68102d1326130299
+  - path: instances/external/bilge_ulusoy/EX61.json
+    instance_id: EX61
+    content_hash: 3abacd24a21a97b3b47c6779bb7a8bea2288e0b0edd25efbd42da7214cbfa835
+  - path: instances/external/bilge_ulusoy/EX62.json
+    instance_id: EX62
+    content_hash: de73c15d61740dc0838849d06513abd87c517320b994a4de13490064d7a68486
+  - path: instances/external/bilge_ulusoy/EX63.json
+    instance_id: EX63
+    content_hash: 490d118397fcde26bf0761a039b5893fc60f6984ffb68c859e582c39659ae26e
+  - path: instances/external/bilge_ulusoy/EX64.json
+    instance_id: EX64
+    content_hash: 42b6f5b2d7120508b54cf5a7e5999e2d72ead3d56a3c0dbb1b4a38c7a9477350
+  - path: instances/external/bilge_ulusoy/EX71.json
+    instance_id: EX71
+    content_hash: 1f196b6a1fa182a6ff0c2b262703e89f0a30b558a49b99c1ac50ce78dffe121f
+  - path: instances/external/bilge_ulusoy/EX72.json
+    instance_id: EX72
+    content_hash: 865ad054d45ca258a4c83881769f100d47cd99606933ea3b79ff24615e4390dc
+  - path: instances/external/bilge_ulusoy/EX73.json
+    instance_id: EX73
+    content_hash: b04f6e9da600fa872fb8f7d9f45b035d4e46b4913c4ecd754fe8bf038cc9f09e
+  - path: instances/external/bilge_ulusoy/EX74.json
+    instance_id: EX74
+    content_hash: 79c07c179372622a1a9252ceedd7006baf43e12089a6a88f4cc3f901db19af1f
+  - path: instances/external/bilge_ulusoy/EX81.json
+    instance_id: EX81
+    content_hash: 71c052475444721ac6828d81c213cf4e8437136c11b812798b24e58ca5480e3c
+  - path: instances/external/bilge_ulusoy/EX82.json
+    instance_id: EX82
+    content_hash: db4b348be1696aef87cc3dd5575bc4d713ab3b92be95d03f058b98adefbc7f87
+  - path: instances/external/bilge_ulusoy/EX83.json
+    instance_id: EX83
+    content_hash: a04fd9dcc9a3555517d1d74d1e8fce20393085db25ea635ef6d812a1c639bc69
+  - path: instances/external/bilge_ulusoy/EX84.json
+    instance_id: EX84
+    content_hash: b832f18c6e8162881d5344a36eea37a03b5b680f47043b2e1bf1e5eace4ec757
+  - path: instances/external/bilge_ulusoy/EX91.json
+    instance_id: EX91
+    content_hash: 5391ae81315960335df2a7711b3d1c9cc28427f6a72ea8dd5f17906b355e5b96
+  - path: instances/external/bilge_ulusoy/EX92.json
+    instance_id: EX92
+    content_hash: d511013729572aa7dd76e7a574ab46b45820c5d5ec9db6aaa56472745024c81b
+  - path: instances/external/bilge_ulusoy/EX93.json
+    instance_id: EX93
+    content_hash: 547701401bfe0ee96b947670ffa28dede457b879b7b49846822a8a2e16f06013
+  - path: instances/external/bilge_ulusoy/EX94.json
+    instance_id: EX94
+    content_hash: fe78e7026eaf5e2ae76275e41bf4753fff3c43afaf12d4968c72b4eb0671e27d
+  - path: instances/external/bilge_ulusoy/EX101.json
+    instance_id: EX101
+    content_hash: 2be3c6cf0a8849b3ddbcf31eb940fe07b1ff41fde172ba63033ec5f00664efc2
+  - path: instances/external/bilge_ulusoy/EX102.json
+    instance_id: EX102
+    content_hash: 399beb8d7e4ebb4561d9a2181a4cd129bf73cc66185ab4574bda134ecdf91352
+  - path: instances/external/bilge_ulusoy/EX103.json
+    instance_id: EX103
+    content_hash: a5fc09af31dbbec22fb8e9b86c587c89c9626843bfa2c76813c1917baf87864b
+  - path: instances/external/bilge_ulusoy/EX104.json
+    instance_id: EX104
+    content_hash: f3543178d78d37ab0a8b105c5cfc0e0eb3cdff86ffdc3ccae996280585c99ead
