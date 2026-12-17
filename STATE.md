@@ -175,6 +175,8 @@ P14-T03 (comparabilidad del presupuesto efectivo, P-17: columnas `budget_seconds
 
 P14-T04a (ADR D-06, benchmark externo Bilge-Ulusoy con perfil fleet, 40 instancias de referencia): verificada PASS en el ciclo 1 (commit verificado `2284bca`; pendiente de merge). Solo documentos (`docs/decisions/D-06-benchmark-externo.md`, `docs/tasks/P14-T04a_adr.md`); `check_adr.py` ORACLE PASS y hashes reproducidos por el Verificador. Siguiente: P14-T04b (conversor y validación). Resultado científico NOT_APPLICABLE.
 
+P14-T04b (conversor Bilge-Ulusoy, 40 instancias fleet en `instances/external/bilge_ulusoy/`): verificada PASS en el ciclo 1 (commit verificado `085d98e`; pendiente de merge). `check_t04b.py` ORACLE PASS, oráculo independiente del Verificador con 0 discrepancias en las 40 instancias, suite completa 1995 passed y 1 skipped; 46 ficheros, 0 desvío de alcance. Siguiente: P14-T04c (comparación con valores publicados). Resultado científico NOT_APPLICABLE.
+
 ## Regla de seguridad
 
 No ejecutar `fms`, `python -m fms.cli` ni `pytest` en un directorio que contenga
