@@ -53,9 +53,9 @@ H1 usa estas 16 instancias (las que tienen filas ejecutables en ambos métodos):
 |---|---|---|---|---|
 | H1 | mediana de rel_diff (portfolio−decomposed)/decomposed, n=16 | −0.2188 | [−0.4878, 0.0] | 0.9787 |
 | H1 | victorias de portfolio, 10/16 | 0.625 | Wilson [0.3864, 0.8152] | — |
-| H2 | δ emparejado S1−S0, delay_high (2 instancias) | −2 | [−3, −2] | n=100 por par |
-| H2 | δ emparejado S1−S0, delay_low | 0 | [−1, 0] | n=100 por par |
-| H2 | δ emparejado S2−S0 y S3−S0 (4 pares) | 0 | [0, 0] | n=100 por par |
+| H2 | δ emparejado S1−S0, delay_high (2 instancias) | −2 | [−3, −2] | 0.9648 (n=100 por par) |
+| H2 | δ emparejado S1−S0, delay_low | 0 | [−1, 0] | 0.9648 (n=100 por par) |
+| H2 | δ emparejado S2−S0 y S3−S0 (4 pares) | 0 | [0, 0] | 0.9648 (n=100 por par) |
 | H3 | mediana de medianas de diff_vs_published, n=40 | 0.0907 | [0.0494, 0.1688] | 0.9615 |
 
 Detalle por instancia, par y estrategia en `results/p14_campaign/analysis/effects.md`.
