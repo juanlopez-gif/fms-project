@@ -1,0 +1,4 @@
+instance_path,method_id,profile,budget_seconds,budget_iterations,runs,wall_seconds_median,wall_seconds_max,over_budget_runs,verdict,reasons
+instances/perturbations/portable_cell_d05.json,portfolio,spatial-portfolio,40.0,8,10,1.2160000000000002,1.276,0,SINGLE_METHOD,
+instances/perturbations/narrow_access_d05.json,portfolio,spatial-portfolio,40.0,8,10,1.2200000000000002,1.245,0,SINGLE_METHOD,
+instances/perturbations/blocked_access_d05.json,portfolio,spatial-portfolio,40.0,8,10,0.99,1.01,0,SINGLE_METHOD,

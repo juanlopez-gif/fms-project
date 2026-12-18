@@ -1,0 +1,183 @@
+{
+ "artifacts": {
+  "comparability.csv": "a0089c1b18f937e1753bb7c3bc1d04518726280a92d8198f99a9e3c345986fbf",
+  "figures/makespan_median.png": "952e659107da7d1c493b0c7324b983d38951214ea1f4c712f206620f936e61d4",
+  "instances/blocked_access_d05__s0.json": "9ebc7e234ce65be0f2239529b3728c5c0431c21c721503f8c27e0c9096630b36",
+  "instances/blocked_access_d05__s1.json": "b55f8621ba5002890e3d0ebb20fa1c325a5cb6a2186ade9e40cfd50578db1826",
+  "instances/blocked_access_d05__s2.json": "1f884f3231881463f2ae73892bdd8ffc06e723f21b9bb6cd8e917b74a612724a",
+  "instances/blocked_access_d05__s3.json": "3230ea808fa3b7b7cd4eaa3ea3060ec9ee0a2d034a813fae59c1895250880891",
+  "instances/blocked_access_d05__s4.json": "89a67a752fb68967569ea1f45810e62b6b90c4af5494d93ec716413333314198",
+  "instances/blocked_access_d05__s5.json": "4b63ef8a972a671722cb65071e9127f0ae26c004d9e220edf44f3f27862ea0a9",
+  "instances/blocked_access_d05__s6.json": "3784b1a3797e14d51ccfeabaaa37a325846d51865d2300272a89b222dd2d3732",
+  "instances/blocked_access_d05__s7.json": "048b3e133fe33c791e45f3c340d9f36c1c0640c31019773fd1cad3f200f4302f",
+  "instances/blocked_access_d05__s8.json": "56eb0729fa293f3c7fe4bf5668bfd7fdee67d2b369e30ab149b16f71632daf2f",
+  "instances/blocked_access_d05__s9.json": "1fb53d5261e37ec5ab281afd1aad32070f8026b47f5372b40232d2be29147679",
+  "instances/narrow_access_d05__s0.json": "55b1e37dff306f67b237c750ad321c0494b7313b8a5ee04ed3cfb2a39fdccc08",
+  "instances/narrow_access_d05__s1.json": "187d07abfc85b8cb890b7b0bd78ef2bfd7bbabfdb8e15311c408b4fc3f0abcca",
+  "instances/narrow_access_d05__s2.json": "461890c34be4188b19190fbc43eefe4bb1cab3312b3df8e4f0a2bc679f425eb5",
+  "instances/narrow_access_d05__s3.json": "c7ceb052e4f7dbdc7b3b992b5b8ddfc0ce21e625974f1bcb6879c8a363b3d0ed",
+  "instances/narrow_access_d05__s4.json": "b984341a47f8d53b0aedccbdad5d50f8be4c2802221f719ccfddff06a13a9228",
+  "instances/narrow_access_d05__s5.json": "dedd75427ecff05b498c454b54a78d6d8111fe77f606f256b84a8ffb990ccdb3",
+  "instances/narrow_access_d05__s6.json": "2184609d75031aaf68228cac6d01346575b6b90f617bcd6f2bde5360c5c26d10",
+  "instances/narrow_access_d05__s7.json": "079784e57cce4c3f8e28937cb31d63b868e89f791f2d3560d53a6fa9f867aa9b",
+  "instances/narrow_access_d05__s8.json": "8bd4cfb36f2918ecffbce4e67cc36ab2ac3e8b1bd71bf859b30db587e5e00d89",
+  "instances/narrow_access_d05__s9.json": "e250eb8863d8021391449efae3550901a92ebd7f7fad2c7cd02dd3550fc3f4a9",
+  "instances/portable_cell_d05__s0.json": "38b0b99ac3ac2633487aa8df562a432f853582888669f18671e885981c8fb769",
+  "instances/portable_cell_d05__s1.json": "a5abff028a7c58784be8dc579be2bd2ff09f4f81a88ced9cba94f0f3f37bc7a8",
+  "instances/portable_cell_d05__s2.json": "072410f1501ec4c565345c9df197fae89d3b25317b9d91cab6fc2317fc0e40f0",
+  "instances/portable_cell_d05__s3.json": "aea4aff94d5973ad0b68691fe912841533f72565f1e56fa3dd316df3284cb346",
+  "instances/portable_cell_d05__s4.json": "dca1f4dc62bd7f45207667127b7dccba4ec917b559c0a49bca80f7c3ab95a9af",
+  "instances/portable_cell_d05__s5.json": "edab3ea8027f6f5efd16b79454d14584cbacc32f22b0fe3414cbd63d4644304b",
+  "instances/portable_cell_d05__s6.json": "d7f4fcbaa0881eb3a4f6d8300e83eccd73fb5b54ea0d7b71d910cb3f7872901d",
+  "instances/portable_cell_d05__s7.json": "4f3e701755ef677e3c5f3c649afdc0d18b8193fbd761a872caf024fdb7409294",
+  "instances/portable_cell_d05__s8.json": "3748ff8a0754361035fc594516619dcf6841ff462952104a4f2e85e69ff6f3ef",
+  "instances/portable_cell_d05__s9.json": "a9785fa2bb0155e478cdb89f2cb094bc9e2fbf579c04d317d38c7f37732dd7a5",
+  "perturbations/delay_high__r0.json": "7b179f1ae90823015546599b8e9ad58e7685193e4fa0a101f4df7ba577d11949",
+  "perturbations/delay_high__r1.json": "2ef0b544f099a2029e3a8386fe2afb61b104ae0308e9295bd59961724e729c2e",
+  "perturbations/delay_high__r2.json": "5786965e2cb36ba1b3381d6daf054bf3f174a6ae2864d63f68dbe070b0fefd46",
+  "perturbations/delay_high__r3.json": "a0b91acdaeb6ae2cdcfdd1304c06893fc7f541486d53bc2159de5bad0547d7f3",
+  "perturbations/delay_high__r4.json": "c63763b3918b5a932f8435206a424429841b5493550f514df8975d2aa02b69ef",
+  "perturbations/delay_high__r5.json": "f9ce7b0825335f3b200966bce8c1452bc472d10e2a41a8db7a226d773423a749",
+  "perturbations/delay_high__r6.json": "5400ec07839a8b8b1527a0c3da1471eeaf5c08049563ef92ba2c5bd9b44b2f5c",
+  "perturbations/delay_high__r7.json": "6e5950159a1fae9076743b95e4dc3fd87216f204b104fc952ba2af867de2c0e7",
+  "perturbations/delay_high__r8.json": "f477bc9fd869e05b55063cb122eb43071a18301aa0d1e4fc9f3aee23219bbe40",
+  "perturbations/delay_high__r9.json": "dd3f819225a29f4824c9d12f61ad3daf3f2722c332f303dca5c24eae41b09da6",
+  "perturbations/delay_low__r0.json": "040fc14ed6b3517a4b857b0dd8a6ab0c91df11eaf16bbe5ece671bddaed3d99e",
+  "perturbations/delay_low__r1.json": "58eaf273263112e15720c8196c872590bc359b0745fc77a1d8f201ad3ab04f57",
+  "perturbations/delay_low__r2.json": "c015f0e536b58a1a0a256d419f19a90e236f45647aa89145d18dac515a7c5cb9",
+  "perturbations/delay_low__r3.json": "25c69a905417d406622acc3f62e70017f172e5119e0ad7a1bd831d758d33057e",
+  "perturbations/delay_low__r4.json": "170fa128fa8dce714f97505b5e442b75119d70f007dcbdc8882fe6b525f2d2ab",
+  "perturbations/delay_low__r5.json": "ebdbfe4eefe415d25198bea331093bdffa1950f7741001184d9e4a9fb7c8507a",
+  "perturbations/delay_low__r6.json": "c001e1d06d4f3536315d12c1ec5b5734219a4218678f7fb7e9376b105c5e6b34",
+  "perturbations/delay_low__r7.json": "33d96ede98a088c45fa3d54a9ed955c5c46c8b02be4c5582d2dec9449cbbd621",
+  "perturbations/delay_low__r8.json": "d7a796eefbbf60174c5437d5d1b142c895216e0abe3548d813824711ce3b4661",
+  "perturbations/delay_low__r9.json": "5ec1a5aa327cc60b69cbc949e6edfdf9e5c82a3b67c22e8dc057c204e25a587b",
+  "raw_runs.csv": "875fa20476e2e0e7977baccc2fef18518a5f66620ec0bb7f33aa6534f12ce1ba",
+  "sim_runs.csv": "aaece78af8a6e5e74b911c018f280153c0e761744d0181f372fdaf8a750888e4",
+  "sim_summary.csv": "1cd5d37e9cc3a31639393aa6423bae0684f5f685404bc90e1b8a72fbd9623c02",
+  "summary.csv": "fde5cb5ef86645a97a96fc35d3b5d9a4d126d8312a0571f68cf234dcf7a2c62d",
+  "tables/comparability.md": "ef1fd403744ad1e2fceb6c52039925cca25dccb29e1400a024eed8e4ba89fb18",
+  "tables/simulation.md": "6161796873dc15aa78a0657a66db0599052be59a486489e398a443f4305b1c9d",
+  "tables/summary.md": "ed63015cd412367f82d399ae969ba138872189a507f1abc1fc97daacc755065d"
+ },
+ "battery_id": "p14_battery",
+ "battery_path": "experiments/p14_battery.yaml",
+ "battery_sha256": "fb5263cd24be16fe964d80eacbf6d939a6928184a6772d8ac26f386346168297",
+ "commit": "c099b380c9f11e723fe2d4e8f79173a91ab7b1d3",
+ "config_path": "experiments/p14_campaign_simulation.yaml",
+ "config_sha256": "127e5bad9887fb34eca355e12ba6c485ad5ccc5c3533af4f4fcb5dcb2b4bbff4",
+ "dirty": false,
+ "experiment_id": "p14_campaign_simulation",
+ "instances": [
+  {
+   "content_hash": "fb8fce3535397664e66c29cf99a41c475b0d436eb186f928117a020535352421",
+   "path": "instances/perturbations/portable_cell_d05.json"
+  },
+  {
+   "content_hash": "f8d863d3d09b3b7b5f3db01c486e2db505c525a7ebfdc5b428d7030e826d1207",
+   "path": "instances/perturbations/narrow_access_d05.json"
+  },
+  {
+   "content_hash": "2affbb227252e63b89ef8ecdebf749a79cdc209f49f7ca638c42d292fe2a22cd",
+   "path": "instances/perturbations/blocked_access_d05.json"
+  }
+ ],
+ "methods": [
+  {
+   "id": "portfolio",
+   "max_iterations": 8,
+   "portfolio_strategy": "portfolio",
+   "profile": "spatial-portfolio",
+   "routing_seconds": null
+  }
+ ],
+ "ortools_version": "9.15.6755",
+ "python_version": "3.12.3",
+ "requirements_lock_sha256": "52d1a2ba4fd7dd590623a3055dd1b6f0c2e285fdf38f455cdc789efc4d5e4efb",
+ "runs": 30,
+ "schema": "p14-experiment-v1",
+ "seeds": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "sim_runs": 2400,
+ "simulation": {
+  "perturbations": [
+   {
+    "config": {
+     "handling": {
+      "distribution": "uniform",
+      "maximum": 1,
+      "minimum": 0
+     },
+     "process": {
+      "distribution": "uniform",
+      "maximum": 2,
+      "minimum": 0
+     },
+     "realization_key": "job_sequence",
+     "transport": {
+      "distribution": "uniform",
+      "maximum": 1,
+      "minimum": 0
+     }
+    },
+    "id": "delay_low"
+   },
+   {
+    "config": {
+     "handling": {
+      "distribution": "uniform",
+      "maximum": 3,
+      "minimum": 0
+     },
+     "process": {
+      "distribution": "uniform",
+      "maximum": 6,
+      "minimum": 0
+     },
+     "realization_key": "job_sequence",
+     "transport": {
+      "distribution": "uniform",
+      "maximum": 3,
+      "minimum": 0
+     }
+    },
+    "id": "delay_high"
+   }
+  ],
+  "plan_method": "portfolio",
+  "realization_seeds": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9
+  ],
+  "strategies": [
+   "S0",
+   "S1",
+   "S2",
+   "S3"
+  ],
+  "timeout_seconds": 600.0
+ },
+ "status_counts": {
+  "ERROR": 10,
+  "FEASIBLE": 20
+ },
+ "timeout_seconds": 600.0
+}
