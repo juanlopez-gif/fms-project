@@ -5,6 +5,8 @@ Resumen corto del estado del proyecto. La fuente de verdad del avance de tareas 
 
 ## Fase activa
 
+Estado P14-T05c (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado 5680e49 sobre main 33f5cc1; oráculo PASS, `experiment reproduce` all_match en 4 tramos; 59 ficheros, 0 desvío de alcance; resultado POSITIVE: H1 POSITIVE, H2 NEGATIVE, H3 POSITIVE; pendiente de merge). Resultados en `results/p14_campaign/`; informe `docs/tasks/P14-T05c_resultados.md`. Sin hallazgos nuevos.
+
 **P13 — Ejecución simulada y replanificación** (`docs/phases/P13_REPLANIFICACION.md`): todas sus tareas
 están DONE e integradas en `main` (último merge `cca595c`, Merge P13-T08e); la puerta **P13-GATE** está
 verificada PASS en el ciclo 1 (commit verificado `0d6ee09`; informe `docs/tasks/P13-GATE_verificacion.md`; salud

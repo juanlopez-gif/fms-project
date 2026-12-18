@@ -1,0 +1,13 @@
+start 2026-12-17T15:01:34-05:00 pid 394677
+commit c099b380c9f11e723fe2d4e8f79173a91ab7b1d3
+porcelain []
+fms_module /home/isecapstone/fms_project_p14_campaign/src/fms/__init__.py
+segment static start 2026-12-17T15:01:34-05:00
+segment static exit 0 2026-12-17T16:10:58-05:00
+segment simulation start 2026-12-17T16:10:58-05:00
+segment simulation exit 0 2026-12-17T16:51:26-05:00
+segment external_a start 2026-12-17T16:51:26-05:00
+segment external_a exit 0 2026-12-17T22:14:36-05:00
+segment external_b start 2026-12-17T22:14:36-05:00
+segment external_b exit 0 2026-12-18T04:27:25-05:00
+end 2026-12-18T04:27:25-05:00

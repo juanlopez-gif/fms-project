@@ -1,0 +1,4 @@
+instance_path,method_id,runs,n_OPTIMAL,n_FEASIBLE,n_INFEASIBLE,n_UNKNOWN,n_MODEL_INVALID,n_UNSUPPORTED,n_ERROR,n_TIMEOUT,executable,makespan_min,makespan_median,makespan_max,best_bound_max,bound_methods,gap_median
+instances/perturbations/blocked_access_d05.json,portfolio,10,0,0,0,0,0,0,10,0,0,,,,,,
+instances/perturbations/narrow_access_d05.json,portfolio,10,0,10,0,0,0,0,0,0,10,13.0,13.0,13.0,10.0,analytic_route_mode_dp,0.23076923076923078
+instances/perturbations/portable_cell_d05.json,portfolio,10,0,10,0,0,0,0,0,0,10,12.0,12.0,12.0,10.0,analytic_route_mode_dp,0.16666666666666666

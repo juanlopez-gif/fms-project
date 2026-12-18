@@ -1,0 +1,19 @@
+{
+ "handling": {
+  "distribution": "uniform",
+  "maximum": 3,
+  "minimum": 0
+ },
+ "process": {
+  "distribution": "uniform",
+  "maximum": 6,
+  "minimum": 0
+ },
+ "realization_key": "job_sequence",
+ "seed": 1,
+ "transport": {
+  "distribution": "uniform",
+  "maximum": 3,
+  "minimum": 0
+ }
+}
