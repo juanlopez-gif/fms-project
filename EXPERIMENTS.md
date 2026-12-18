@@ -1,6 +1,8 @@
 # EXPERIMENTS
 
-Política de experimentos del proyecto (`AGENTS.md` §6–§7). Este documento no contiene cifras.
+Política de experimentos del proyecto (`AGENTS.md` §6–§7). Este documento publica las cifras por fase (P13, P14)
+con su procedencia; las secciones de política no llevan cifras.
+
 
 ## Ámbitos del solver
 
@@ -24,12 +26,14 @@ Quedan fuera del hash lógico: tiempo de pared, marcas de tiempo y rutas absolut
 
 ## Estado actual
 
-- `results/` está vacío por ahora: solo contiene su `README.md` (límite < 50 MB; `AGENTS.md` §10).
+- `results/` contiene las campañas publicadas (`results/p13_evaluation/`, `results/p14_campaign/`; límite < 50 MB;
+  `AGENTS.md` §10). Las cifras de cada campaña están en la sección de su fase de este documento.
 - Las cifras post-P10 (≈150 / ≈270; OR-Tools 9.14; scripts sin versionar, hoy en
   `tools/campaigns/legacy/`) **no se citan** hasta remedirlas en P12 con este registro.
 - La evidencia histórica (campañas y artefactos anteriores a P11) irá a `~/fms_archive/` en P11-S5,
   con manifiesto y copia verificada en el NAS; no se versiona en este repo.
-- Las campañas científicas reproducibles se definen en P14 (`docs/phases/P14_CAMPANA_CIENTIFICA.md`).
+- La campaña científica P14 está publicada en la sección «P14 — Campaña científica» (`docs/phases/P14_CAMPANA_CIENTIFICA.md`).
+
 
 ## P13-T08 — Evaluación emparejada S0–S3 (H1)
 
@@ -244,3 +248,119 @@ ejecuciones). S0/S2/S3 se toman tal cual de P13-T08b (el oráculo comprueba que 
 
 **H1: INCONCLUSIVE.** Un DEADLOCK no es ejecutable, así que en `cell` y `expanded` no hay makespan de S1 ni de S3:
 0 de 36 realizaciones comparables (regla congelada: < 18 → INCONCLUSIVE). No se reinterpreta la regla.
+
+## P14 — Campaña científica
+
+Informes de tarea: `docs/tasks/P14-T05c_resultados.md` (resultados y veredictos), `docs/tasks/P14-T06_analisis.md`
+(tamaños de efecto). Datos: `results/p14_campaign/`. Todas las cifras de esta sección salen de esos ficheros;
+nada se ha recalculado al escribirla.
+
+### Procedencia
+
+- Etiqueta `p14-campaign` → commit `c099b380c9f11e723fe2d4e8f79173a91ab7b1d3`, clon limpio (`dirty=false` en los 4
+  `manifest.json`).
+- OR-Tools 9.15.6755, Python 3.12.3, hash de `requirements.lock`
+  `52d1a2ba4fd7dd590623a3055dd1b6f0c2e285fdf38f455cdc789efc4d5e4efb`.
+- Ejecución del 2026-12-17 15:01 al 2026-12-18 04:27 (≈13,4 h reales frente a ≈19,4 h declaradas).
+
+### Declaración de las comparaciones
+
+- Semillas: 0..9 (plan y `realization_seed`).
+- Presupuesto efectivo: igual entre métodos por instancia (`COMPARABLE` en `comparability.csv`; 8 iteraciones y un
+  presupuesto en segundos por instancia, ver `analysis/effects.md`); en el tramo externo, 120 s por ejecución; la
+  simulación no usa solver.
+- H1: decomposed frente a portfolio sobre 16 instancias (tabla más abajo), 10 semillas.
+- H2: 4 pares (instancia, perturbación): (narrow_access_d05, delay_low), (narrow_access_d05, delay_high),
+  (portable_cell_d05, delay_low), (portable_cell_d05, delay_high); 100 realizaciones por estrategia y par.
+- H3: las 40 instancias externas de Bilge–Ulusoy, 10 semillas cada una: EX101, EX102, EX103, EX104, EX11, EX12, EX13, EX14, EX21, EX22, EX23, EX24, EX31, EX32, EX33, EX34, EX41, EX42, EX43, EX44, EX51, EX52, EX53, EX54, EX61, EX62, EX63, EX64, EX71, EX72, EX73, EX74, EX81, EX82, EX83, EX84, EX91, EX92, EX93, EX94.
+
+### Estados tal cual
+
+- static: 1120 filas = 670 FEASIBLE + 450 ERROR; 0 OPTIMAL y 0 UNKNOWN.
+- simulación: 2400 simulaciones = 1600 FEASIBLE + 800 NO_NOMINAL_PLAN.
+- externo: 400 filas = 111 OPTIMAL + 289 FEASIBLE.
+- Ningún FEASIBLE se llama óptimo; ERROR y NO_NOMINAL_PLAN son «no medido», no resultados.
+- Gap = (Cmax − LB) / Cmax, siempre con el nombre de su cota: `analytic_route_mode_dp` y `trivial_nonnegative`
+  (static, columna `bound_methods` de `summary.csv`) y `best_bound_seconds` (externo).
+
+### H1 — decomposed frente a portfolio (static)
+
+Mediana de makespan sobre 10 semillas; gap_median del portfolio con su cota (`summary.csv`).
+
+| Instancia | Mediana decomposed | Mediana portfolio | gap_median portfolio | Cota |
+|---|---|---|---|---|
+| route_templates_d05 | 34.0 | 24.0 | 0.3333 | `analytic_route_mode_dp` |
+| alvik_bottleneck | 230.0 | 197.0 | 0.8477 | `analytic_route_mode_dp` |
+| cell_d05 | 483.0 | 150.0 | 0.7200 | `analytic_route_mode_dp` |
+| expanded_d05 | 1163.0 | 281.0 | 0.8221 | `analytic_route_mode_dp` |
+| narrow_access_d05 | 13.0 | 13.0 | 0.2308 | `analytic_route_mode_dp` |
+| portable_cell_d05 | 12.0 | 12.0 | 0.1667 | `analytic_route_mode_dp` |
+| mission_bounded_buffer_d05 | 76.0 | 52.0 | 0.1538 | `analytic_route_mode_dp` |
+| mission_handoff_d05 | 34.0 | 31.0 | 0.0968 | `analytic_route_mode_dp` |
+| mission_interleaving_d05 | 82.0 | 42.0 | 0.3333 | `analytic_route_mode_dp` |
+| mission_interleaving_detour_d05 | 84.0 | 44.0 | 0.3636 | `analytic_route_mode_dp` |
+| mission_wait_d05 | 10.0 | 10.0 | 0 | `analytic_route_mode_dp` |
+| p2_competing | 37.0 | 22.0 | 0.3182 | `analytic_route_mode_dp` |
+| p2_single | 11.0 | 11.0 | 0 | `analytic_route_mode_dp` |
+| p6_joint_d05 | 12.0 | 12.0 | 0.1667 | `analytic_route_mode_dp` |
+| parallel_static_blocker_d05 | 14.0 | 14.0 | 0.2857 | `analytic_route_mode_dp` |
+| parallel_two_jobs_d05 | 80.0 | 38.0 | 0.2632 | `analytic_route_mode_dp` |
+
+### Tamaños de efecto (descriptivos, con intervalos)
+
+- H1: mediana de la diferencia relativa (portfolio−decomposed)/decomposed = -0.2188, IC 95 % por
+  estadísticos de orden [-0.4878, 0.0], cobertura exacta 0.9787.
+  Victorias de portfolio: 10/16 = 0.625, Wilson [0.3864, 0.8152].
+- H2: δ emparejado (n=100 por par), cobertura exacta 0.9648: S1−S0 −2 [−3, −2] en delay_high y 0 [−1, 0] en
+  delay_low; S2−S0 y S3−S0 = 0 [0, 0] en los 4 pares.
+- H3: mediana de las 40 medianas de `diff_vs_published` = 0.0907, IC [0.0494, 0.1688],
+  cobertura exacta 0.9615.
+
+Estos intervalos son descriptivos y no cambian los veredictos.
+
+### Veredictos preregistrados
+
+VERDICT H1: POSITIVE
+
+VERDICT H2: NEGATIVE
+
+VERDICT H3: POSITIVE
+
+Lectura honesta: en H1 el IC llega hasta 0 y el intervalo de Wilson de las victorias incluye 0,5, así que con 16
+instancias no se excluye la ausencia de efecto en la mediana. En H3 el margen frente al umbral 0,10 es estrecho
+(0,0907) y el IC cruza el umbral.
+
+### Resultados negativos
+
+- H2 es NEGATIVE: S2 y S3 dan el mismo resultado que S0 en 4/4 pares (100/100 diferencias nulas por par; medianas
+  17,0 en delay_high y 5,5 en delay_low). Solo S1 mejora, en delay_high. Es «sin mejora medible en estos 4 pares».
+- H1: en 6 de 16 instancias portfolio no mejora a decomposed (mediana igual); el efecto está concentrado en 10.
+- H3: 19 de 40 instancias superan 0,10 de `diff_vs_published` y 5 superan 0,25.
+
+### No medido
+
+Doce instancias sin resultado ejecutable (450 filas ERROR en static, ninguna se compara ni se mezcla con las demás):
+
+- salida 2: p0, p1_single, p1_competing, p1_alternatives, p1_calendar;
+- salida 4: p2_shared, p3_single, blocked_access_d05, traffic_blocking_d05;
+- salida 1: p5_differential, p5_spatial, p5_terminal (decomposed sí es ejecutable, los otros métodos no);
+- blocked_access_d05 tampoco tiene plan nominal en simulación (800 NO_NOMINAL_PLAN).
+
+Las cifras de P13 y las anteriores a D-05 (makespan 144/277) no se mezclan con las tablas P14: son historia.
+
+### Amenazas a la validez
+
+- CP-SAT con tiempo límite y varios trabajadores no es determinista; `wall_seconds` incluye el arranque de
+  subprocesos y `fms verify`.
+- Solo 16 de las 28 instancias de static se miden en H1; no se infiere nada sobre las 12 no medidas.
+- H2 se apoya en 4 pares no independientes entre sí (misma instancia); NEGATIVE significa «sin mejora medible».
+- H3: margen estrecho (0,0907 frente a 0,10); EX71 y EX74 tienen publicado FEASIBLE, no óptimo (20 filas), y
+  `diff_vs_published` no es cota ni gap.
+- Solo hay perturbaciones de retardo y no se cubre el despacho voraz ni factores no variados.
+- El runner no es reanudable.
+
+### Cómo regenerar
+
+- `fms experiment reproduce results/p14_campaign/<tramo> --out <dir nuevo>` con `<tramo>` en static, simulation,
+  external_a, external_b (`all_match: true` en los 4).
+- `python tools/p14_analysis/effects.py [OUT_DIR]` regenera `analysis/effects.json` y `effects.md` byte a byte.
