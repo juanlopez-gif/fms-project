@@ -361,6 +361,10 @@ Las cifras de P13 y las anteriores a D-05 (makespan 144/277) no se mezclan con l
 
 ### Cómo regenerar
 
+- **Un solo comando:** `python tools/p14_analysis/regenerate.py <dir nuevo>` (desde un clon con el paquete
+  instalado). Regenera los 4 tramos y el análisis y los compara byte a byte con `results/p14_campaign`; exit 0 y
+  `all_match: true` en la última línea de stdout significan que los 4 tramos y el análisis coinciden con lo publicado.
+  Los dos comandos siguientes son el detalle de lo que ejecuta.
 - `fms experiment reproduce results/p14_campaign/<tramo> --out <dir nuevo>` con `<tramo>` en static, simulation,
   external_a, external_b (`all_match: true` en los 4).
 - `python tools/p14_analysis/effects.py [OUT_DIR]` regenera `analysis/effects.json` y `effects.md` byte a byte.
