@@ -5,6 +5,8 @@ Resumen corto del estado del proyecto. La fuente de verdad del avance de tareas 
 
 ## Fase activa
 
+Estado P14-T07 (DOCUMENTATION, HIGH): verificada PASS (ciclo 1, commit verificado aea2365 sobre main 8342107; oráculo `check_t07.py` PASS; 2 ficheros, 0 desvío de alcance; pendiente de merge). Informe P14 en `EXPERIMENTS.md`; informe `docs/tasks/P14-T07_informe.md`. Hallazgos P14-T07-NF1 y NF2 (DISCOVERED). Siguiente: P14-GATE.
+
 Estado P14-T06 (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado 5ef5da2 sobre main 2ecd3f6; oráculo PASS, regeneración byte a byte; 5 ficheros, 0 desvío de alcance; resultado POSITIVE: tamaños de efecto con intervalos para H1–H3, veredictos H1 POSITIVE, H2 NEGATIVE, H3 POSITIVE sin cambios; pendiente de merge). Salida en `results/p14_campaign/analysis/`; informe `docs/tasks/P14-T06_analisis.md`. Hallazgo menor P14-T06-NF1 corregido.
 
 Estado P14-T05c (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado 5680e49 sobre main 33f5cc1; oráculo PASS, `experiment reproduce` all_match en 4 tramos; 59 ficheros, 0 desvío de alcance; resultado POSITIVE: H1 POSITIVE, H2 NEGATIVE, H3 POSITIVE; pendiente de merge). Resultados en `results/p14_campaign/`; informe `docs/tasks/P14-T05c_resultados.md`. Sin hallazgos nuevos.
