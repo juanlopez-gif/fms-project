@@ -1,9 +1,9 @@
-"""P15-T03a: runner reanudable de la línea base de P15 (protocolo experiments/p15_baseline.yaml).
+"""P15-T03a/P15-T03a2: runner reanudable de la línea base de P15 (protocolo experiments/p15_baseline.yaml).
 
 Uso (desde la raíz del árbol):
 
     python tools/p15_baseline/run.py --protocol experiments/p15_baseline.yaml --out DIR \
-        [--budgets 30,300] [--seeds 0] [--instances PATH,...] [--processes N] [--root TREE]
+        [--budgets 30,300] [--seeds 0] [--instances PATH,...] [--processes N] [--root TREE] [--pid-file F]
 
 Por cada (instancia, semilla, presupuesto) seleccionados ejecuta, en subproceso y con el fms DEL ÁRBOL
 (PYTHONPATH=<árbol>/src), `fms solve --profile <método> --routing-seconds R --max-iterations I
@@ -17,6 +17,13 @@ no se repite y una incompleta (ausente o ilegible) sí. Al final escribe <out>/r
 <out>/runs, ordenadas por run_id) y <out>/manifest.json. Planes y logs quedan en <out>/work y <out>/logs.
 El estado lo dice `fms solve`; el runner solo añade ERROR (sin salida JSON con estado) y TIMEOUT. Solo es
 executable un plan que `fms solve` declara executable Y `fms verify` acepta (exit 0) (INV-007, INV-011).
+
+Relojes (P15-T03a2). La curva de mejora [{wall_seconds, makespan}] y first_valid_wall_seconds son PARED:
+salen de incumbent_history[].elapsed_seconds / first_validated_seconds del plan, que fms mide con
+perf_counter (routing/parallel.py elapsed(), work_budget.wall()); son telemetría NO reproducible y dependen
+de la carga (procesos simultáneos). Lo determinista y reproducible es el límite y el consumo del reloj de
+trabajo: budget_limit_units, budget_used_units y budget_units_per_nominal_second, copiados tal cual de la
+metadata del plan (el runner nunca los calcula ni los convierte en tiempos de curva).
 """
 import argparse
 import datetime
@@ -37,8 +44,9 @@ from pathlib import Path
 DEFAULT_ROOT = Path(__file__).resolve().parents[2]
 ROW_FIELDS = ('run_id', 'instance_path', 'instance_content_hash', 'seed', 'budget_wall_seconds', 'routing_seconds',
               'max_iterations', 'bound_seconds', 'wall_cap_seconds', 'solve_exit_code', 'status', 'executable',
-              'verify_exit_code', 'first_valid_nominal_seconds', 'makespan', 'best_bound', 'bound_method', 'gap',
-              'peak_rss_kib', 'wall_seconds', 'curve', 'plan_sha256')
+              'verify_exit_code', 'first_valid_wall_seconds', 'makespan', 'best_bound', 'bound_method', 'gap',
+              'peak_rss_kib', 'wall_seconds', 'curve', 'plan_sha256', 'budget_used_units', 'budget_limit_units',
+              'budget_units_per_nominal_second')
 POLL_SECONDS = 0.05
 _LOCK = threading.Lock()
 
@@ -116,18 +124,21 @@ def _run_measured(cmd, cwd, env, log_path, cap):
     return (None if timed_out else proc.returncode), wall, peak, stdout
 
 
-def _curve(plan, makespan):
-    """incumbent_history as [{nominal_seconds, makespan}]; a single point when the planner gives none."""
+def _curve(plan, makespan, solve_wall):
+    """incumbent_history as [{wall_seconds, makespan}] (WALL clock, perf_counter inside fms; not reproducible).
+
+    Without incumbent_history: a single point at the plan's first_validated_seconds (also wall) or, if absent,
+    at the wall time of `fms solve` measured by the runner (an honest upper bound). Deterministic work units
+    are never turned into a curve time."""
     metadata = plan.get('metadata') or {}
     history = metadata.get('incumbent_history')
     if isinstance(history, list) and history:
-        return [dict(nominal_seconds=float(e['elapsed_seconds']), makespan=int(e['objective'])) for e in history], \
+        return [dict(wall_seconds=float(e['elapsed_seconds']), makespan=int(e['objective'])) for e in history], \
             'incumbent_history'
     first = metadata.get('first_validated_seconds')
-    if first is None:
-        used, ups = metadata.get('budget_used_units'), metadata.get('budget_units_per_nominal_second')
-        first = used / ups if used is not None and ups else 0.0
-    return [dict(nominal_seconds=float(first), makespan=makespan)], 'single_point'
+    if first is not None:
+        return [dict(wall_seconds=float(first), makespan=makespan)], 'single_point_first_validated'
+    return [dict(wall_seconds=float(solve_wall), makespan=makespan)], 'single_point_solve_wall'
 
 
 def execute(root, out, protocol, case):
@@ -191,8 +202,8 @@ def execute(root, out, protocol, case):
     curve, curve_source, first = [], None, None
     if executable:
         makespan = int(metrics['makespan']) if metrics.get('makespan') is not None else int(plan['objective'])
-        curve, curve_source = _curve(plan, makespan)
-        first = curve[0]['nominal_seconds']
+        curve, curve_source = _curve(plan, makespan, round(wall, 3))
+        first = curve[0]['wall_seconds']
         plan_sha = sha256_file(plan_file)
         if best_bound is not None and makespan > 0:
             gap = (makespan - best_bound) / makespan
@@ -206,7 +217,7 @@ def execute(root, out, protocol, case):
         budget_wall_seconds=budget['wall_seconds'], routing_seconds=budget['routing_seconds'],
         max_iterations=budget['max_iterations'], bound_seconds=bound_seconds, wall_cap_seconds=budget['wall_cap_seconds'],
         solve_exit_code=code, status=status, executable=executable, verify_exit_code=verify_code,
-        first_valid_nominal_seconds=first, makespan=makespan, best_bound=best_bound, bound_method=bound_method,
+        first_valid_wall_seconds=first, makespan=makespan, best_bound=best_bound, bound_method=bound_method,
         gap=gap, peak_rss_kib=peak, wall_seconds=round(wall, 3), curve=curve, plan_sha256=plan_sha,
         solve_status=solve_status, profile=method['profile'], resolved_profile=result.get('profile') if result else None,
         curve_source=curve_source, verify_wall_seconds=round(verify_wall, 3),
@@ -238,7 +249,11 @@ def main(argv=None):
     parser.add_argument('--instances', help='comma-separated instance paths to run (default: all)')
     parser.add_argument('--processes', type=int, help='simultaneous runs (default: protocol processes)')
     parser.add_argument('--root', type=Path, default=DEFAULT_ROOT, help='tree whose src/ and instances/ are used')
+    parser.add_argument('--pid-file', type=Path,
+                        help='write the PID of this run.py process (os.getpid()) to this file before running')
     args = parser.parse_args(argv)
+    if args.pid_file is not None:
+        atomic_write(args.pid_file, f'{os.getpid()}\n')
     root = args.root.resolve()
     if str(root / 'src') not in sys.path:
         sys.path.insert(0, str(root / 'src'))

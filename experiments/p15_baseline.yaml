@@ -1,6 +1,11 @@
 # P15-T03a: protocolo CONGELADO de la línea base de P15 (AGENTS.md §13.1). Batería, semillas y presupuestos no
 # se cambian después de P15-T03. Lo ejecuta tools/p15_baseline/run.py; lo lanza P15-T03b y lo recoge P15-T03c.
 # Informe: docs/tasks/P15-T03a_protocolo.md. Piloto: docs/tasks/P15-T03a_piloto/.
+# P15-T03a2: la curva de mejora y el primer plan válido se miden en reloj de PARED (curve_clock: wall), no en
+# segundos nominales: vienen de incumbent_history[].elapsed_seconds / first_validated_seconds de fms, que es
+# perf_counter (routing/parallel.py elapsed(), work_budget.wall()). Son telemetría NO reproducible y dependen de
+# los procesos simultáneos. Lo determinista y reproducible es el límite (routing_seconds -> budget_limit_units) y
+# el consumo (budget_used_units) del reloj de trabajo, que el runner copia de la metadata del plan.
 schema_version: '1'
 protocol_id: p15_baseline
 frozen_on: '2026-12-23'
@@ -36,9 +41,12 @@ instances:
     content_hash: fb8fce3535397664e66c29cf99a41c475b0d436eb186f928117a020535352421
   - path: instances/benchmarks/route_templates_d05.json
     content_hash: 23ae531ece6ea6b30128dfda50c59638068b71c3504d43457d4cd24b899e8fc6
+# Reloj de la curva [{wall_seconds, makespan}] y de first_valid_wall_seconds: pared (no reproducible).
+curve_clock: wall
 seeds: [0, 1, 2]
 # Regla de traducción (sin constantes por instancia), con W = presupuesto de usuario de reloj en segundos:
-#   routing_seconds   = 0.7 W  (segundos NOMINALES del reloj de trabajo determinista de P12-T03, 5500 u/s)
+#   routing_seconds   = 0.7 W  (segundos NOMINALES del reloj de trabajo determinista de P12-T03, 5500 u/s;
+#                               budget_limit_units = routing_seconds x 5500; es un LÍMITE, no un tiempo de curva)
 #   max_iterations    = W      (tope de iteraciones del portfolio; en la práctica para antes, por plazo o por
 #                               una iteración sin mejora)
 #   bound_seconds_max = 0.1 W  (CP de la relajación de makespan); por instancia
@@ -62,16 +70,18 @@ budgets:
     wall_cap_seconds: 3660
 translation_rule: >-
   El presupuesto de usuario W es de reloj; el planificador solo recibe límites deterministas. routing_seconds = 0.7 W
-  segundos nominales del reloj de trabajo (P12-T03: 5500 unidades de trabajo por segundo nominal), max_iterations = W,
-  bound_seconds = min(0.1 W, solver_config.max_time_seconds de la instancia) para la relajación CP de la cota (el
-  recorte evita que fms solve rechace la ejecución), y el 20 % restante de W queda para cargar, validar, publicar y
-  verificar. El tope de pared wall_cap_seconds = 2 W + 60 corta la ejecución (TIMEOUT). Por ejecución se registran
-  los límites deterministas (routing_seconds, max_iterations, bound_seconds, budget_limit_units, budget_used_units)
-  y los de reloj (budget_wall_seconds, wall_cap_seconds, wall_seconds, verify_wall_seconds) y la relación
-  nominal/pared (nominal_per_wall). La reproducibilidad se exige sobre los límites deterministas, no sobre la pared.
-  Relación pared/nominal medida en el piloto (pared de fms solve / segundos nominales usados): de 0.72 a 2.63 en las
-  instancias que consumen trabajo apreciable a 30 s con 4 procesos (14.75 en portable_cell_d05, que usa 0.13 s
-  nominales y cuya pared es casi toda carga y publicación) y 0.41 en la instancia de estrés a 300 s.
+  segundos nominales del reloj de trabajo (P12-T03: 5500 unidades de trabajo por segundo nominal; budget_limit_units =
+  routing_seconds x 5500), max_iterations = W, bound_seconds = min(0.1 W, solver_config.max_time_seconds de la
+  instancia) para la relajación CP de la cota (el recorte evita que fms solve rechace la ejecución), y el 20 % restante
+  de W queda para cargar, validar, publicar y verificar. El tope de pared wall_cap_seconds = 2 W + 60 corta la
+  ejecución (TIMEOUT). Por ejecución se registran (i) lo determinista y reproducible: los límites (routing_seconds,
+  max_iterations, bound_seconds, budget_limit_units) y el consumo (budget_used_units, budget_units_per_nominal_second),
+  copiados de la metadata del plan; y (ii) la telemetría de PARED, no reproducible y dependiente de los procesos
+  simultáneos: la curva de mejora [{wall_seconds, makespan}] y el primer plan válido (first_valid_wall_seconds), ambos
+  de incumbent_history.elapsed_seconds de fms (perf_counter), además de budget_wall_seconds, wall_cap_seconds,
+  wall_seconds, verify_wall_seconds y la relación segundos nominales usados / pared (nominal_per_wall). La
+  reproducibilidad se exige sobre budget_limit_units y budget_used_units (y los makespans de la curva), nunca sobre la
+  pared. La relación pared/nominal medida en el piloto está en docs/tasks/P15-T03a_protocolo.md.
 processes: 4
 workers_per_process: 1
 # Coste (AGENTS.md §13.3), derivado del piloto docs/tasks/P15-T03a_piloto/ con

@@ -6,7 +6,8 @@ coste: `docs/tasks/P15-T03a_protocolo.md`.
 ```sh
 # desde la raíz del árbol (el fms usado es el de <árbol>/src)
 python tools/p15_baseline/run.py --protocol experiments/p15_baseline.yaml --out DIR \
-    [--budgets 30,300,1800] [--seeds 0,1,2] [--instances PATH,...] [--processes N] [--root ÁRBOL]
+    [--budgets 30,300,1800] [--seeds 0,1,2] [--instances PATH,...] [--processes N] [--root ÁRBOL] \
+    [--pid-file FICHERO]
 ```
 
 - Por (instancia, semilla, presupuesto): `fms solve --profile spatial-portfolio --routing-seconds R
@@ -22,3 +23,11 @@ python tools/p15_baseline/run.py --protocol experiments/p15_baseline.yaml --out 
   `TIMEOUT`. `status` = `solve_status` salvo `OPTIMAL` sin `best_bound == makespan`, que queda `FEASIBLE`.
   `executable` = `fms solve` executable **y** `fms verify` con salida 0; si no, `makespan`, `gap` y
   `plan_sha256` son `null`.
+- Relojes (P15-T03a2, `curve_clock: wall`): la curva `[{wall_seconds, makespan}]` y `first_valid_wall_seconds`
+  son de **pared** (`incumbent_history[].elapsed_seconds` / `first_validated_seconds` de fms, `perf_counter`):
+  telemetría no reproducible que depende de los procesos simultáneos. Sin `incumbent_history`, la curva es un
+  punto en `first_validated_seconds` o, si falta, en la pared de `fms solve` medida por el runner (cota superior).
+  Lo reproducible es `budget_limit_units` (= `routing_seconds` × `budget_units_per_nominal_second`) y
+  `budget_used_units`, copiados de la metadata del plan; nunca se convierten en tiempos de curva.
+- `--pid-file F` escribe en `F` el PID del propio proceso `run.py` (`os.getpid()`) antes de empezar. Para detener
+  la campaña: matar ese PID y el grupo de procesos de cada `fms solve` en curso (cada uno tiene sesión propia).
