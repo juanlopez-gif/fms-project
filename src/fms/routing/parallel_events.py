@@ -22,7 +22,7 @@ from fms.routing.parallel_timing import (
     _same_pose,
     shifted,
 )
-from fms.routing import work_budget
+from fms.routing import stage_profile, work_budget
 from fms.routing.reservations import stationary
 
 _TOL = 1e-8
@@ -378,13 +378,16 @@ def _repair(instance, raw, deadline, root, ceiling, jobs, *, mission_pattern, co
     if max_shift is not None:
         telemetry.update(max_shift_ticks=max_shift, bound_scope=telemetry['bound_scope'] +
                          '; all event displacements are capped')
-    model = _Model(instance, raw, jobs, ceiling, deadline, mission_pattern=mission_pattern,
-                   collision_cache=collision_cache, max_shift=max_shift)
     try:
-        model.build_actions()
-        model.build_fleet()
-        model.build_collisions()
-        _deadline(deadline)
+        with stage_profile.stage('model_build'):
+            model = _Model(instance, raw, jobs, ceiling, deadline, mission_pattern=mission_pattern,
+                           collision_cache=collision_cache, max_shift=max_shift)
+            model.build_actions()
+            model.build_fleet()
+            model.build_collisions()
+            _deadline(deadline)
+            stage_profile.count('model_build', models=1, variables=len(model.model.proto.variables),
+                                constraints=len(model.model.proto.constraints))
     except (UnsupportedTemplate, BuildTimeExceeded) as exc:
         telemetry.update(status='BUDGET_EXHAUSTED' if isinstance(exc, BuildTimeExceeded) else 'UNSUPPORTED_TEMPLATE',
                          reason=str(exc), build_seconds=work_budget.wall()-started, solver_seconds=0.0)

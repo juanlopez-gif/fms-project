@@ -14,7 +14,7 @@ from ortools.sat.python import cp_model
 from fms.domain.units import ticks
 from fms.orchestration.solver_budget import budgeted_solve
 from fms.routing.pathfinding import angle_delta
-from fms.routing import work_budget
+from fms.routing import stage_profile, work_budget
 from fms.routing.reservations import stationary, swept_distance
 
 _TOL = 1e-8
@@ -390,11 +390,14 @@ def repair(instance, plan, deadline, *, root=None, max_objective=None):
         max_objective = plan.objective
     telemetry = {'stage': _METHOD, 'bound_scope': 'fixed vehicle, route and complete-job template'}
     try:
-        blocks, layovers = _extract(instance, raw)
-        model, offsets, objective, conflicts = _build_model(
-            instance, raw, blocks, layovers, max_objective, deadline,
-        )
-        _deadline(deadline)
+        with stage_profile.stage('model_build'):
+            blocks, layovers = _extract(instance, raw)
+            model, offsets, objective, conflicts = _build_model(
+                instance, raw, blocks, layovers, max_objective, deadline,
+            )
+            _deadline(deadline)
+            stage_profile.count('model_build', models=1, variables=len(model.proto.variables),
+                                constraints=len(model.proto.constraints))
     except (UnsupportedTemplate, BuildTimeExceeded) as exc:
         telemetry.update(status='BUDGET_EXHAUSTED' if isinstance(exc, BuildTimeExceeded) else 'UNSUPPORTED_TEMPLATE',
                          reason=str(exc), build_seconds=work_budget.wall()-started, solver_seconds=0.0)

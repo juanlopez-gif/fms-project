@@ -7,7 +7,7 @@ import ortools
 from fms.domain.schemas import Instance
 from fms.domain.spatial_solution import SpatialSolution
 from fms.orchestration.snapshot import build_snapshot
-from fms.routing import decomposed, parallel_events, parallel_routes, parallel_timing, work_budget
+from fms.routing import decomposed, parallel_events, parallel_routes, parallel_timing, stage_profile, work_budget
 from fms.routing.spatial_export import assemble
 from fms.routing.work_budget import now, wall
 from fms.simulation.spacetime_replay import verify_bundle
@@ -63,7 +63,9 @@ class _Search:
         # A complete replay is counted work proportional to the plan size.
         work_budget.charge(len(plan.actions) + len(plan.trajectories))
         try:
-            checked = verify_bundle(self.instance, plan, code_snapshot=self.code)['report']
+            with stage_profile.stage('validation'):
+                stage_profile.count('validation', replays=1)
+                checked = verify_bundle(self.instance, plan, code_snapshot=self.code)['report']
         except (TypeError, ValueError) as exc:
             observation.setdefault('status', 'INVALID')
             self.attempts.append({
