@@ -1,21 +1,22 @@
 {
- "command": "tools/p15_baseline/run.py --protocol experiments/p15_baseline.yaml --out artifacts/p15_t03a_pilot --budgets 300 --seeds 0 --instances instances/stress/two_alviks_high_load.yaml",
+ "command": "tools/p15_baseline/run.py --protocol experiments/p15_baseline.yaml --out artifacts/p15_t03a2_pilot --budgets 300 --seeds 0 --instances instances/stress/two_alviks_high_load.yaml",
  "commands": [
-  "tools/p15_baseline/run.py --protocol experiments/p15_baseline.yaml --out artifacts/p15_t03a_pilot --budgets 30 --seeds 0",
-  "tools/p15_baseline/run.py --protocol experiments/p15_baseline.yaml --out artifacts/p15_t03a_pilot --budgets 300 --seeds 0 --instances instances/stress/two_alviks_high_load.yaml"
+  "tools/p15_baseline/run.py --protocol experiments/p15_baseline.yaml --out artifacts/p15_t03a2_pilot --budgets 30 --seeds 0",
+  "tools/p15_baseline/run.py --protocol experiments/p15_baseline.yaml --out artifacts/p15_t03a2_pilot --budgets 300 --seeds 0 --instances instances/stress/two_alviks_high_load.yaml"
  ],
- "commit": "7bb61b537630644bc80575fd2f91157b127ced52",
+ "commit": "54a89fb648e78315385e3cb287dcc0e46ce83554",
+ "curve_clock": "wall",
  "executed_runs": 1,
- "finished": "2026-12-23T17:14:37+00:00",
+ "finished": "2026-12-23T18:34:21+00:00",
  "ortools_version": "9.15.6755",
- "out_dir": "artifacts/p15_t03a_pilot (planes y logs, no versionados)",
- "pilot_protocol_sha256": "f6ca96431fa1be713a85316ac0c37410bb2dade7bc04236e87f033a6ec8e8d3f",
+ "out_dir": "artifacts/p15_t03a2_pilot (planes y logs, no versionados)",
+ "pilot_protocol_sha256": "76e3ef97eecd97693413b9e9fcd70bccccf53a5d4872af0069c8fce05b862864",
  "processes": 4,
- "protocol_sha256": "73ebe5d3e0f248bc39b7e9db5a5deb0744a73d25cfd6cdda242a108c7077d668",
- "protocol_sha256_note": "protocol_sha256 se actualiz\u00f3 tras el piloto: entre pilot_protocol_sha256 y el protocolo congelado solo cambian el bloque cost y los comentarios/texto de translation_rule; m\u00e9todos, instancias, semillas y l\u00edmites (routing_seconds, max_iterations, bound_seconds_max, wall_cap_seconds) son los mismos",
+ "protocol_sha256": "974ed3e78bf508b4c9d977e5885c6ea6081a2651ddb33ff9eb0970e0320a6d67",
+ "protocol_sha256_note": "protocol_sha256 se actualiz\u00f3 tras el piloto repetido (P15-T03a2): entre pilot_protocol_sha256 y el protocolo congelado solo cambian el bloque cost y sus comentarios; m\u00e9todo, instancias, semillas, curve_clock y l\u00edmites (routing_seconds, max_iterations, bound_seconds_max, wall_cap_seconds) son los mismos",
  "python_version": "3.12.3",
  "rows": 9,
- "runs_sha256": "8e3ad38a89e3f9770ae0958c17390aba33e4897b9cdbd48020eef856da3c7db0",
+ "runs_sha256": "212778fc06dda87f3cd07d952ccbefd8e61b44f5083f1aefa0051c358d12f8f5",
  "selected_runs": 1,
- "started": "2026-12-23T17:13:08+00:00"
+ "started": "2026-12-23T18:32:53+00:00"
 }
