@@ -31,3 +31,12 @@ python tools/p15_baseline/run.py --protocol experiments/p15_baseline.yaml --out 
   `budget_used_units`, copiados de la metadata del plan; nunca se convierten en tiempos de curva.
 - `--pid-file F` escribe en `F` el PID del propio proceso `run.py` (`os.getpid()`) antes de empezar. Para detener
   la campaña: matar ese PID y el grupo de procesos de cada `fms solve` en curso (cada uno tiene sesión propia).
+
+## summarize.py (P15-T03c)
+
+```sh
+python tools/p15_baseline/summarize.py --runs results/p15_baseline/runs.jsonl --out results/p15_baseline
+```
+
+Solo biblioteca estándar. Escribe `summary.csv` (una fila por instancia × presupuesto), `curves.csv` (un punto
+de curva por fila, tiempos de pared) y `summary.md`. Salida determinista: la misma entrada da los mismos bytes.
