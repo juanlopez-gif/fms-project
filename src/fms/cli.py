@@ -88,6 +88,9 @@ def _main(argv=None):
     solve_parser.add_argument("--warm-start", type=Path, help="validated spatial plan to retain and improve in spatial-missions or spatial-portfolio")
     solve_parser.add_argument("--portfolio-strategy", choices=("portfolio", "arm_repair", "missions_first"),
                               help="choose the spatial-portfolio search strategy")
+    solve_parser.add_argument("--stage-profile", action="store_true",
+                              help="add per-stage wall time, peak memory and model sizes to metrics.json "
+                                   "(stage_profile; telemetry outside plan_hash); spatial profiles only")
     verify_parser = commands.add_parser("verify")
     verify_parser.add_argument("--instance", type=Path, required=True)
     verify_parser.add_argument("--plan", type=Path, required=True)
@@ -391,6 +394,8 @@ def _main(argv=None):
             if args.max_iterations is not None and args.profile not in ITERATIVE_SPATIAL_PROFILES:
                 raise ValueError(f'max-iterations applies to {", ".join(sorted(ITERATIVE_SPATIAL_PROFILES))}, '
                                  f'not to {args.profile}')
+            if args.stage_profile and not args.profile.startswith('spatial-'):
+                raise ValueError(f'stage-profile applies to spatial profiles (spatial-*), not to {args.profile}')
             iterations = {} if args.max_iterations is None else dict(max_iterations=args.max_iterations)
             if args.profile.startswith('spatial-'):
                 from fms.routing.spacetime_model import solve as solve_reference
@@ -405,87 +410,99 @@ def _main(argv=None):
                 graphs = _read_object(args.graphs, 'graphs') if args.graphs else None
                 warm_start = _read_object(args.warm_start, 'warm-start plan') if args.warm_start else None
                 output = claim_output(args.out)
-                if args.profile == 'spatial-reference':
-                    plan=solve_reference(instance,root=args.root,graphs=graphs,max_build_seconds=args.routing_seconds)
-                elif args.profile == 'spatial-parallel':
-                    from fms.routing.parallel import solve as solve_parallel
-                    plan = solve_parallel(
-                        instance, root=args.root, max_seconds=args.routing_seconds,
-                        **iterations, neighborhoods=not args.retiming_only,
-                    )
-                elif args.profile == 'spatial-missions':
-                    from fms.routing.parallel_missions import solve as solve_missions
-                    plan = solve_missions(
-                        instance, root=args.root, max_seconds=args.routing_seconds,
-                        **iterations, warm_start=warm_start,
-                        on_incumbent=lambda plan: atomic_json(args.out / 'incumbent.json', plan.model_dump(mode='json')),
-                        on_mission_incumbent=lambda plan: atomic_json(
-                            args.out / 'mission_incumbent.json', plan.model_dump(mode='json')),
-                    )
-                elif args.profile == 'spatial-portfolio':
-                    from fms.routing.portfolio import solve as solve_portfolio
-                    plan = solve_portfolio(
-                        instance, root=args.root, max_seconds=args.routing_seconds,
-                        **iterations, warm_start=warm_start,
-                        policy=args.portfolio_strategy or 'portfolio',
-                        on_incumbent=lambda plan: atomic_json(args.out / 'incumbent.json', plan.model_dump(mode='json')),
-                    )
-                else:
-                    plan=solve_decomposed(instance,root=args.root,max_seconds=args.routing_seconds,**iterations)
-                executable=False
-                plan_path = args.out / 'unvalidated_plan.json'
-                published = plan.model_dump()
-                if plan.status in {'OPTIMAL','FEASIBLE'}:
-                    bundle=verify_bundle(instance,plan)
-                    executable=bundle['report']['executable']
-                    if executable:
-                        # plan.json is only the validated plan, carrying the validator's
-                        # attestation; the attestation lies outside plan_hash.
-                        from fms.validation.spacetime import plan_digest
-                        published = SpatialSolution.model_validate({
-                            **published, 'execution_profile': bundle['report']['execution_profile'],
-                            'validation_report': dict(valid=True, executable=True, scope='FLEET_SPATIAL', violations=[],
-                                                      piece_states=published['validation_report']['piece_states']),
-                        }).model_dump()
-                        if plan_digest(published) != bundle['report']['plan_hash']:
-                            raise RuntimeError('promoted plan identity differs from the validated plan')
-                        plan_path = args.out / 'plan.json'
-                    atomic_json(plan_path, published)
-                    publish_spatial(instance, published, bundle, output)
-                else:
-                    atomic_json(plan_path, published)
-                portfolio_profile = args.profile == 'spatial-portfolio'
-                solver_failures = [row for row in plan.metadata.get('search_attempts', [])
-                                   if row.get('status') == 'SOLVER_FAILURE'] if portfolio_profile else []
-                if args.profile in BUDGETED_SPATIAL_PROFILES:
-                    from fms.routing.parallel_bounds import analytic_bound, gap_against_validated_makespan, relaxation_bound
-                    from fms.orchestration.solver_budget import RecoverableSolverError, recoverable_solver_errors
-                    bound_failure = None
-                    try:
-                        with recoverable_solver_errors(enabled=portfolio_profile) as scope:
-                            bound = (relaxation_bound(instance, root=args.root, max_seconds=args.bound_seconds,
-                                                      code_snapshot=plan.code_snapshot) if args.bound_seconds
-                                     else analytic_bound(instance, code_snapshot=plan.code_snapshot))
-                    except RecoverableSolverError as exc:
-                        if exc.scope is not scope:
-                            raise
-                        bound = None
-                        bound_failure = {**exc.diagnostic(), 'stage': 'makespan_relaxation'}
-                        solver_failures.append(bound_failure)
-                    gap = (gap_against_validated_makespan(instance, bound, plan.objective)
-                           if executable and bound is not None else None)
-                    certificate = {
-                        'lower_bound': bound, 'gap': gap,
-                        'plan_hash': bundle['report']['plan_hash'] if executable else None,
-                    }
-                    if bound_failure is not None:
-                        certificate['solver_failure'] = bound_failure
-                    atomic_json(args.out / 'makespan_certificate.json', certificate)
-                    bound_info = dict(best_bound=(bound or {}).get('lower_bound_ticks'), gap=(gap or {}).get('gap'),
-                                      bound_method=(bound or {}).get('method'), bound_source='makespan_certificate.json')
-                else:
-                    bound_info = dict(best_bound=plan.best_bound, gap=plan.gap,
-                                      bound_method=plan.metadata.get('bound_kind') or plan.method, bound_source='plan')
+                from fms.routing import stage_profile
+                with stage_profile.session(args.stage_profile) as profiler:
+                    with stage_profile.stage('search'):
+                        if args.profile == 'spatial-reference':
+                            plan=solve_reference(instance,root=args.root,graphs=graphs,max_build_seconds=args.routing_seconds)
+                        elif args.profile == 'spatial-parallel':
+                            from fms.routing.parallel import solve as solve_parallel
+                            plan = solve_parallel(
+                                instance, root=args.root, max_seconds=args.routing_seconds,
+                                **iterations, neighborhoods=not args.retiming_only,
+                            )
+                        elif args.profile == 'spatial-missions':
+                            from fms.routing.parallel_missions import solve as solve_missions
+                            plan = solve_missions(
+                                instance, root=args.root, max_seconds=args.routing_seconds,
+                                **iterations, warm_start=warm_start,
+                                on_incumbent=lambda plan: atomic_json(args.out / 'incumbent.json', plan.model_dump(mode='json')),
+                                on_mission_incumbent=lambda plan: atomic_json(
+                                    args.out / 'mission_incumbent.json', plan.model_dump(mode='json')),
+                            )
+                        elif args.profile == 'spatial-portfolio':
+                            from fms.routing.portfolio import solve as solve_portfolio
+                            plan = solve_portfolio(
+                                instance, root=args.root, max_seconds=args.routing_seconds,
+                                **iterations, warm_start=warm_start,
+                                policy=args.portfolio_strategy or 'portfolio',
+                                on_incumbent=lambda plan: atomic_json(args.out / 'incumbent.json', plan.model_dump(mode='json')),
+                            )
+                        else:
+                            plan=solve_decomposed(instance,root=args.root,max_seconds=args.routing_seconds,**iterations)
+                    with stage_profile.stage('publication'):
+                        executable=False
+                        plan_path = args.out / 'unvalidated_plan.json'
+                        published = plan.model_dump()
+                        if plan.status in {'OPTIMAL','FEASIBLE'}:
+                            with stage_profile.stage('validation'):
+                                bundle=verify_bundle(instance,plan)
+                            executable=bundle['report']['executable']
+                            if executable:
+                                # plan.json is only the validated plan, carrying the validator's
+                                # attestation; the attestation lies outside plan_hash.
+                                from fms.validation.spacetime import plan_digest
+                                published = SpatialSolution.model_validate({
+                                    **published, 'execution_profile': bundle['report']['execution_profile'],
+                                    'validation_report': dict(valid=True, executable=True, scope='FLEET_SPATIAL', violations=[],
+                                                              piece_states=published['validation_report']['piece_states']),
+                                }).model_dump()
+                                if plan_digest(published) != bundle['report']['plan_hash']:
+                                    raise RuntimeError('promoted plan identity differs from the validated plan')
+                                plan_path = args.out / 'plan.json'
+                            atomic_json(plan_path, published)
+                            publish_spatial(instance, published, bundle, output)
+                        else:
+                            atomic_json(plan_path, published)
+                    portfolio_profile = args.profile == 'spatial-portfolio'
+                    solver_failures = [row for row in plan.metadata.get('search_attempts', [])
+                                       if row.get('status') == 'SOLVER_FAILURE'] if portfolio_profile else []
+                    if args.profile in BUDGETED_SPATIAL_PROFILES:
+                        with stage_profile.stage('bound'):
+                            from fms.routing.parallel_bounds import analytic_bound, gap_against_validated_makespan, relaxation_bound
+                            from fms.orchestration.solver_budget import RecoverableSolverError, recoverable_solver_errors
+                            bound_failure = None
+                            try:
+                                with recoverable_solver_errors(enabled=portfolio_profile) as scope:
+                                    bound = (relaxation_bound(instance, root=args.root, max_seconds=args.bound_seconds,
+                                                              code_snapshot=plan.code_snapshot) if args.bound_seconds
+                                             else analytic_bound(instance, code_snapshot=plan.code_snapshot))
+                            except RecoverableSolverError as exc:
+                                if exc.scope is not scope:
+                                    raise
+                                bound = None
+                                bound_failure = {**exc.diagnostic(), 'stage': 'makespan_relaxation'}
+                                solver_failures.append(bound_failure)
+                            gap = (gap_against_validated_makespan(instance, bound, plan.objective)
+                                   if executable and bound is not None else None)
+                            certificate = {
+                                'lower_bound': bound, 'gap': gap,
+                                'plan_hash': bundle['report']['plan_hash'] if executable else None,
+                            }
+                            if bound_failure is not None:
+                                certificate['solver_failure'] = bound_failure
+                            atomic_json(args.out / 'makespan_certificate.json', certificate)
+                            bound_info = dict(best_bound=(bound or {}).get('lower_bound_ticks'), gap=(gap or {}).get('gap'),
+                                              bound_method=(bound or {}).get('method'), bound_source='makespan_certificate.json')
+                    else:
+                        bound_info = dict(best_bound=plan.best_bound, gap=plan.gap,
+                                          bound_method=plan.metadata.get('bound_kind') or plan.method, bound_source='plan')
+                if profiler is not None:
+                    # Telemetry outside plan_hash; written only with --stage-profile.
+                    metrics_path = args.out / 'metrics.json'
+                    published_metrics = (json.loads(metrics_path.read_text()) if metrics_path.exists()
+                                         else dict(schema_version='1'))
+                    atomic_json(metrics_path, {**published_metrics, 'stage_profile': profiler.result()})
                 result = dict(status=plan.status, objective=plan.objective, **bound_info,
                               movement_objective=plan.movement_objective, profile=plan.model_profile,
                               method=plan.method, winning_stage=plan.metadata.get('winning_stage'),

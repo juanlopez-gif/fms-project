@@ -3,7 +3,7 @@ import copy
 import hashlib
 import json
 import math
-from fms.routing import work_budget
+from fms.routing import stage_profile, work_budget
 from fms.routing.geometry import segment_free, geometry_issues
 from fms.routing.work_budget import now
 
@@ -45,6 +45,7 @@ def endpoint_positions(instance,vehicle):
     points.update({'parking:'+p.id:list(p.position) for p in instance.parking_slots})
     return points
 
+@stage_profile.profiled('graph_build')
 def build_graph(instance,vehicle,*,use_cache=True,deadline=None):
     """No-path is relative to this finite graph, never continuous infeasibility.
 
@@ -107,6 +108,8 @@ def build_graph(instance,vehicle,*,use_cache=True,deadline=None):
             if now()>=deadline:
                 result.update(status='BUDGET_EXHAUSTED',diagnostics=['connector deadline exhausted']);return result
             edge(a,b)
+    stage_profile.count('graph_build',graphs=1,nodes=len(result['nodes']),
+                        edges=sum(map(len,result['edges'].values()))//2)
     if use_cache:
         if len(_CACHE)>=32:_CACHE.pop(next(iter(_CACHE)))
         _CACHE[key]=copy.deepcopy(result)
