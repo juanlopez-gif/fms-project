@@ -205,8 +205,8 @@ arm collision geometry and hardware certification are outside this disk model.
 
 ```bash
 env -u PYTHONPATH .venv/bin/python -m fms.cli solve --profile spatial-reference --instance instances/tiny/p6_joint.json --out artifacts/p6/reference
-env -u PYTHONPATH .venv/bin/python -m fms.cli solve --profile spatial-decomposed --instance instances/demo/cell.yaml --routing-seconds 30 --max-iterations 3 --out artifacts/p6/cell
-env -u PYTHONPATH .venv/bin/python -m fms.cli solve --profile spatial-decomposed --instance instances/demo/expanded.yaml --routing-seconds 30 --max-iterations 3 --out artifacts/p6/expanded
+env -u PYTHONPATH .venv/bin/python -m fms.cli solve --profile auto --instance instances/demo/cell.yaml --routing-seconds 30 --max-iterations 3 --out artifacts/p6/cell
+env -u PYTHONPATH .venv/bin/python -m fms.cli solve --profile auto --instance instances/demo/expanded.yaml --routing-seconds 30 --max-iterations 3 --out artifacts/p6/expanded
 env -u PYTHONPATH .venv/bin/python -m fms.cli verify --instance instances/demo/cell.yaml --plan artifacts/p6/cell/plan.json
 env -u PYTHONPATH .venv/bin/python -m fms.cli visualize --trace artifacts/p6/cell/trace.json --out artifacts/p6/cell/view.html
 ```
@@ -245,9 +245,10 @@ spatial-portfolio, the production research method frozen in
 (`instances/demo/alvik_bottleneck.yaml` declares spatial-missions). D-02 guardrails:
 makespan <= 165 (cell) and <= 285 (expanded); measured in P12-T08 with the default
 path: 144 (lower bound 42) and 277 (lower bound 50); see `docs/tasks/P12-T08_perfil_por_defecto.md`.
-The serial baseline remains selectable with `--profile spatial-decomposed`.
+The serial `spatial-decomposed` profile is LEGACY (historical baseline, still selectable
+with `--profile spatial-decomposed`); the current method is `--profile auto` (spatial-portfolio).
 An explicit `--profile` overrides the instance field; no filename or example size
-controls profile selection. Besides spatial-reference and spatial-decomposed, the
+controls profile selection. Besides spatial-reference and the LEGACY spatial-decomposed, the
 CLI offers the post-P10 profiles spatial-parallel, spatial-missions and
 spatial-portfolio (options `--retiming-only`, `--warm-start`, `--portfolio-strategy`,
 `--bound-seconds`; see `fms solve --help` and `docs/parallel-planner.md`). Their
@@ -333,7 +334,8 @@ only between labeled scenario strata. Scientific PNG/SVG plots are headless and
 regenerate from raw data without solver work. C need not win for a valid campaign.
 
 The larger `experiments/comparison_demo.yaml` preserves all resources and jobs of
-both demos and uses bounded decomposition; it is separate from CI smoke. See
+both demos and uses bounded decomposition (the LEGACY spatial-decomposed profile, a historical baseline;
+the current method is `--profile auto`, spatial-portfolio); it is separate from CI smoke. See
 [experiment formulation](docs/math/p8-experiments.md),
 [statistical interpretation](docs/math/p8-analysis.md) and ADR0012 for model scope,
 finite budgets, scenario generation, failure coverage and uncertainty limits.

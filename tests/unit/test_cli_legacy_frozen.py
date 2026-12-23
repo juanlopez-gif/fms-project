@@ -27,4 +27,15 @@ def test_top_level_help_lists_legacy_commands(capsys):
 
 @pytest.mark.parametrize("command", ["solve", "validate-instance"])
 def test_other_commands_not_legacy(capsys, command):
-    assert "LEGACY" not in _help(capsys, [command, "--help"])
+    out = _help(capsys, [command, "--help"])
+    assert "LEGACY-FROZEN" not in out
+    if command != "solve":
+        assert "LEGACY" not in out
+    else:
+        # En solve, LEGACY solo aparece en la entrada de --profile.
+        assert "LEGACY" in out
+        lines = out.splitlines()
+        start = next(i for i, l in enumerate(lines) if l.lstrip().startswith("--profile"))
+        end = next((i for i in range(start + 1, len(lines)) if lines[i].lstrip().startswith("--")), len(lines))
+        outside = lines[:start] + lines[end:]
+        assert not any("LEGACY" in l for l in outside)

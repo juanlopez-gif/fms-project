@@ -6,7 +6,7 @@ Driver de la medición de selección de P12-T01 (`run_selection.py`). Solo stdli
 # desde la raíz de un árbol SIN state/, con el driver commiteado
 ~/fms_venv/bin/python tools/p12_selection/run_selection.py --python ~/fms_venv/bin/python --out DIR
 # una sola ejecución (repetible): INSTANCIA:PERFIL:SEMILLA
-... --out DIR --only cell:spatial-decomposed:0
+... --out DIR --only cell:spatial-decomposed:0   # spatial-decomposed es LEGACY (línea base histórica)
 ```
 
 Escribe `DIR/manifest.json` (esquema `p12-selection-v1`). Se niega a correr si existe `./state/` o si

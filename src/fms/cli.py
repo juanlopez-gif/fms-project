@@ -36,6 +36,12 @@ def _config_file(path, label):
     return read_document(path, label=label, fmt=fmt)
 
 
+def _warn_legacy_profile(profile):
+    if profile == 'spatial-decomposed':
+        print('WARNING: profile spatial-decomposed is LEGACY (historical serial baseline); '
+              'the current method is spatial-portfolio (--profile auto)', file=sys.stderr)
+
+
 ITERATIVE_SPATIAL_PROFILES = frozenset({'spatial-decomposed', 'spatial-parallel', 'spatial-missions',
                                         'spatial-portfolio'})
 
@@ -65,7 +71,9 @@ def _main(argv=None):
     validate = commands.add_parser("validate-instance")
     validate.add_argument("--instance", type=Path, required=True)
     solve_parser = commands.add_parser("solve")
-    solve_parser.add_argument("--profile", choices=["auto", "processing", "handling", "fleet", "spatial-reference", "spatial-decomposed", "spatial-parallel", "spatial-missions", "spatial-portfolio"], default="auto")
+    solve_parser.add_argument("--profile", choices=["auto", "processing", "handling", "fleet", "spatial-reference", "spatial-decomposed", "spatial-parallel", "spatial-missions", "spatial-portfolio"], default="auto",
+        help="LEGACY: spatial-decomposed (historical serial baseline). Current method: "
+             "auto (spatial-portfolio).")
     solve_parser.add_argument("--instance", type=Path, required=True)
     solve_parser.add_argument("--out", type=Path, required=True)
     solve_parser.add_argument("--graphs", type=Path, help="JSON mapping vehicle ID to explicit P5 finite graph")
@@ -197,7 +205,9 @@ def _main(argv=None):
         elif args.command == "optimize-layout":
             from fms.layout.config import load_config
             from fms.layout.search import optimize
-            result = optimize(load_config(args.config), args.out, args.root)
+            layout_config = load_config(args.config)
+            _warn_legacy_profile(layout_config.evaluator.profile)
+            result = optimize(layout_config, args.out, args.root)
             print(json.dumps(dict(selected_candidate_id=result["selected_candidate_id"], selection_status=result["selection_status"], certificate=result["certificate"], artifacts=str(args.out)), indent=2))
             return 0 if result["selected_candidate_id"] is not None else 4
         elif args.command == "validate-instance":
@@ -364,6 +374,7 @@ def _main(argv=None):
             data_identity = data_project_snapshot(args.root.resolve())
             instance = load_instance(args.instance)
             if args.profile == 'auto':args.profile=instance.default_solver_profile
+            _warn_legacy_profile(args.profile)
             from math import isfinite
             if not isfinite(args.bound_seconds) or args.bound_seconds < 0:
                 raise ValueError('bound-seconds must be finite and nonnegative')

@@ -63,7 +63,7 @@ de planificación. Dependencias de ejecución: pydantic, PyYAML, ortools, matplo
 
 - Las demos `instances/demo/cell.yaml` y `expanded.yaml` declaran `spatial-portfolio` (método de
   producción de D-02, estrategia `portfolio`); `alvik_bottleneck.yaml` declara `spatial-missions`.
-  La línea base serial `spatial-decomposed` sigue disponible con `--profile`. Clasificación
+  La línea base histórica LEGACY `spatial-decomposed` (serial) sigue disponible con `--profile`. Clasificación
   completa en «Clasificación de planificadores».
 - `simulate --replan` es un despachador voraz serial; la replanificación real es objetivo de P13.
 - `src/fms/orchestration/` y los subcomandos `fms status|orchestrate|acceptance` son **LEGACY-FROZEN**
@@ -81,7 +81,7 @@ Clases de `AGENTS.md` §9; la elección del método de producción está registr
 | Planificador | Clase | Nota |
 |---|---|---|
 | `spatial-reference` | REFERENCE | Referencia espacio-temporal (según D-02). |
-| `spatial-decomposed` | BASELINE | Línea base serial (según D-02). |
+| `spatial-decomposed` | LEGACY | Línea base histórica serial (según D-02). |
 | `spatial-portfolio` | PRODUCTION RESEARCH METHOD | Con `portfolio_strategy=portfolio` (D-02). |
 | `spatial-parallel` | ABLATION | Ablación según D-02. |
 | `spatial-missions` | ABLATION | Ablación según D-02; es el `default_solver_profile` de `alvik_bottleneck`. |
