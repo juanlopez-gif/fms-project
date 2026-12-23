@@ -443,3 +443,10 @@ Estado P15-CI6 (BUGFIX, LOW): verificada PASS (ciclo 1, commit verificado 2bca78
 | ID | Estado | Severidad | Descripción | Acción |
 |---|---|---|---|---|
 | P15-CI6-NF0 | DISCOVERED | LOW | CI_LINT: P15-T03a2 se integró con un F401 (`import math` sin uso en `tools/p15_baseline/run.py`, CI run 51435991067) porque los checks de su contrato no ejecutaban el paso ruff de la CI; `main` quedó en rojo. P15-CI6 lo repara (verificada PASS, pendiente de merge) (fuente: contrato, verify_c1.md). | Pasa a CLOSED cuando se integre P15-CI6 y la CI de `main` quede verde; los contratos que tocan src/tests/tools deben incluir el comando ruff de la CI como mechanical_check. |
+
+Estado P15-T03b (OPERATIONS, HIGH): verificada PASS (ciclo 1, commit verificado f938cb5 sobre main 2f1ebb8; 1 fichero, 0 desvío de alcance; NOT_APPLICABLE). Hallazgos nuevos (DISCOVERED): P15-T03b-NF1, P15-T03b-NF2.
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P15-T03b-NF1 | DISCOVERED | LOW | El informe de implementación declara «NET LOC: 72»; el diff real es +50 netas (fuente: verify_c1.md). Sin efecto sobre el entregable. | Informativo. |
+| P15-T03b-NF2 | DISCOVERED | LOW | El padre de `run.py` (PPID 246535) es la shell del Implementador, cuyo cmdline contiene «p15_baseline/run.py»: `pgrep -af '[p]15_baseline/run.py'` la cuenta mientras viva (fuente: verify_c1.md). | P15-T03c debe basarse en `campaign.pid` (246538), no en un recuento de pgrep. |
