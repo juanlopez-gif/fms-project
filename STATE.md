@@ -12,6 +12,7 @@ cuya tarea de cierre (`PXX-GATE`) no está DONE.
 
 P15-T01 (instancia simulada de carga alta en `instances/stress/`) verificada PASS, pendiente de merge.
 P15-T02 (perfilado por etapas opcional `--stage-profile` de `fms solve` espacial en `metrics.json`) verificada PASS, pendiente de merge.
+P15-T03a2 (protocolo de la línea base P15: curva y primer plan rotulados como PARED, unidades deterministas `budget_*_units` obligatorias por fila, `--pid-file`; piloto repetido, estimación 11 747 s ≈ 3,3 h con 4 procesos) verificada PASS en el ciclo 1 (commit verificado `246b537`), pendiente de merge. Resultado científico: POSITIVE (de diseño).
 
 Siguiente fase: **P15 — Motor: mejores planes y mejores cotas** (`docs/phases/P15_MOTOR_Y_COTAS.md`). Reglas
 comunes de P15–P20 en `AGENTS.md` §13: medir contra la batería, las semillas y los presupuestos congelados en

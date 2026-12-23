@@ -1,0 +1,328 @@
+"""P15-T03a/P15-T03a2: runner reanudable de la línea base de P15 (protocolo experiments/p15_baseline.yaml).
+
+Uso (desde la raíz del árbol):
+
+    python tools/p15_baseline/run.py --protocol experiments/p15_baseline.yaml --out DIR \
+        [--budgets 30,300] [--seeds 0] [--instances PATH,...] [--processes N] [--root TREE] [--pid-file F]
+
+Por cada (instancia, semilla, presupuesto) seleccionados ejecuta, en subproceso y con el fms DEL ÁRBOL
+(PYTHONPATH=<árbol>/src), `fms solve --profile <método> --routing-seconds R --max-iterations I
+--bound-seconds B --stage-profile` sobre una variante de la instancia con la semilla fijada, y después
+`fms verify` del plan publicado. Un tope de pared (wall_cap_seconds) por ejecución mata el subproceso y
+deja la fila en TIMEOUT (executable false, sin makespan). La memoria máxima es ru_maxrss del subproceso de
+`fms solve` (os.wait4).
+
+Cada ejecución terminada escribe <out>/runs/<run_id>.json de forma atómica; al reanudar, una fila completa
+no se repite y una incompleta (ausente o ilegible) sí. Al final escribe <out>/runs.jsonl (todas las filas de
+<out>/runs, ordenadas por run_id) y <out>/manifest.json. Planes y logs quedan en <out>/work y <out>/logs.
+El estado lo dice `fms solve`; el runner solo añade ERROR (sin salida JSON con estado) y TIMEOUT. Solo es
+executable un plan que `fms solve` declara executable Y `fms verify` acepta (exit 0) (INV-007, INV-011).
+
+Relojes (P15-T03a2). La curva de mejora [{wall_seconds, makespan}] y first_valid_wall_seconds son PARED:
+salen de incumbent_history[].elapsed_seconds / first_validated_seconds del plan, que fms mide con
+perf_counter (routing/parallel.py elapsed(), work_budget.wall()); son telemetría NO reproducible y dependen
+de la carga (procesos simultáneos). Lo determinista y reproducible es el límite y el consumo del reloj de
+trabajo: budget_limit_units, budget_used_units y budget_units_per_nominal_second, copiados tal cual de la
+metadata del plan (el runner nunca los calcula ni los convierte en tiempos de curva).
+"""
+import argparse
+import datetime
+import hashlib
+import json
+import math
+import os
+import shlex
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+DEFAULT_ROOT = Path(__file__).resolve().parents[2]
+ROW_FIELDS = ('run_id', 'instance_path', 'instance_content_hash', 'seed', 'budget_wall_seconds', 'routing_seconds',
+              'max_iterations', 'bound_seconds', 'wall_cap_seconds', 'solve_exit_code', 'status', 'executable',
+              'verify_exit_code', 'first_valid_wall_seconds', 'makespan', 'best_bound', 'bound_method', 'gap',
+              'peak_rss_kib', 'wall_seconds', 'curve', 'plan_sha256', 'budget_used_units', 'budget_limit_units',
+              'budget_units_per_nominal_second')
+POLL_SECONDS = 0.05
+_LOCK = threading.Lock()
+
+
+def sha256_file(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def atomic_write(path, text):
+    path = Path(path)
+    tmp = path.with_name(f'.{path.name}.{os.getpid()}.{threading.get_ident()}.tmp')
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+def load_protocol(path):
+    import yaml
+    protocol = yaml.safe_load(Path(path).read_text())
+    if not isinstance(protocol, dict):
+        raise ValueError('protocol is not a mapping')
+    for key in ('method', 'instances', 'seeds', 'budgets', 'processes'):
+        if key not in protocol:
+            raise ValueError(f'protocol lacks {key}')
+    if not isinstance(protocol['method'], dict) or not str(protocol['method'].get('profile', '')).startswith(
+            ('auto', 'spatial-')):
+        raise ValueError('method.profile must be auto or a spatial profile')
+    for budget in protocol['budgets']:
+        for key in ('wall_seconds', 'routing_seconds', 'max_iterations', 'bound_seconds_max', 'wall_cap_seconds'):
+            if key not in budget:
+                raise ValueError(f'budget lacks {key}')
+        if not budget['wall_cap_seconds'] > 0:
+            raise ValueError('wall_cap_seconds must be positive')
+    return protocol
+
+
+def run_id_of(path, seed, wall_seconds):
+    return f'{Path(path).stem}__s{seed}__b{wall_seconds:g}'
+
+
+def row_complete(file):
+    """A row is complete if its file parses and carries every field; anything else is re-run."""
+    try:
+        row = json.loads(Path(file).read_text())
+    except (OSError, ValueError):
+        return False
+    return isinstance(row, dict) and all(field in row for field in ROW_FIELDS)
+
+
+def _run_measured(cmd, cwd, env, log_path, cap):
+    """Run cmd with its output to log_path; kill its process group past cap seconds.
+
+    Returns (exit_code or None on timeout, wall_seconds, ru_maxrss_kib or None, stdout_text)."""
+    out_path = Path(str(log_path) + '.stdout')
+    with open(out_path, 'w') as out, open(log_path, 'w') as err:
+        started = time.monotonic()
+        proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=out, stderr=err, start_new_session=True)
+        timed_out, status, usage = False, None, None
+        while True:
+            pid, status, usage = os.wait4(proc.pid, os.WNOHANG)
+            if pid:
+                break
+            if time.monotonic() - started > cap:
+                timed_out = True
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                _, status, usage = os.wait4(proc.pid, 0)
+                break
+            time.sleep(POLL_SECONDS)
+        wall = time.monotonic() - started
+        proc.returncode = os.waitstatus_to_exitcode(status)
+    stdout = out_path.read_text(errors='replace')
+    peak = int(usage.ru_maxrss) if usage is not None and usage.ru_maxrss > 0 else None
+    return (None if timed_out else proc.returncode), wall, peak, stdout
+
+
+def _curve(plan, makespan, solve_wall):
+    """incumbent_history as [{wall_seconds, makespan}] (WALL clock, perf_counter inside fms; not reproducible).
+
+    Without incumbent_history: a single point at the plan's first_validated_seconds (also wall) or, if absent,
+    at the wall time of `fms solve` measured by the runner (an honest upper bound). Deterministic work units
+    are never turned into a curve time."""
+    metadata = plan.get('metadata') or {}
+    history = metadata.get('incumbent_history')
+    if isinstance(history, list) and history:
+        return [dict(wall_seconds=float(e['elapsed_seconds']), makespan=int(e['objective'])) for e in history], \
+            'incumbent_history'
+    first = metadata.get('first_validated_seconds')
+    if first is not None:
+        return [dict(wall_seconds=float(first), makespan=makespan)], 'single_point_first_validated'
+    return [dict(wall_seconds=float(solve_wall), makespan=makespan)], 'single_point_solve_wall'
+
+
+def execute(root, out, protocol, case):
+    """One (instance, seed, budget) run; returns its row (never raises for a solver outcome)."""
+    from fms.domain.schemas import load_instance
+    path, content_hash, seed, budget = case
+    run_id = run_id_of(path, seed, budget['wall_seconds'])
+    instance = load_instance(root / path)
+    variant = instance.model_copy(update=dict(
+        solver_config=instance.solver_config.model_copy(update=dict(random_seed=seed)),
+        seeds=instance.seeds.model_copy(update=dict(solver=seed))))
+    variant_path = out / 'instances' / f'{Path(path).stem}__s{seed}.json'
+    with _LOCK:
+        if not variant_path.is_file():
+            atomic_write(variant_path, json.dumps(variant.model_dump(mode='json'), indent=1, sort_keys=True) + '\n')
+    work = out / 'work' / run_id
+    if work.exists():
+        shutil.rmtree(work)
+    work.parent.mkdir(parents=True, exist_ok=True)
+    method = protocol['method']
+    bound_seconds = float(min(budget['bound_seconds_max'], instance.solver_config.max_time_seconds))
+    cap = float(budget['wall_cap_seconds'])
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(
+        [str(root / 'src')] + ([os.environ['PYTHONPATH']] if os.environ.get('PYTHONPATH') else [])))
+    fms = [sys.executable, '-m', 'fms.cli', '--root', str(root)]
+    cmd = fms + ['solve', '--profile', method['profile'], '--instance', str(variant_path), '--out', str(work),
+                 '--routing-seconds', repr(float(budget['routing_seconds'])),
+                 '--max-iterations', str(int(budget['max_iterations'])), '--bound-seconds', repr(bound_seconds)]
+    if method.get('portfolio_strategy') and method['profile'] == 'spatial-portfolio':
+        cmd += ['--portfolio-strategy', method['portfolio_strategy']]
+    if method.get('stage_profile', True):
+        cmd += ['--stage-profile']
+    logs = out / 'logs'
+    code, wall, peak, stdout = _run_measured(cmd, out, env, logs / f'{run_id}.solve.log', cap)
+    result = None
+    if code is not None:
+        try:
+            result = json.loads(stdout)
+        except ValueError:
+            result = None
+        if not (isinstance(result, dict) and isinstance(result.get('status'), str)):
+            result = None
+    solve_status = 'TIMEOUT' if code is None else result['status'] if result else 'ERROR'
+    plan_file = work / 'plan.json'
+    verify_code, verify_wall = None, 0.0
+    if code is not None and plan_file.is_file():
+        left = max(cap - wall, 1.0)
+        verify_code, verify_wall, _, _ = _run_measured(
+            fms + ['verify', '--instance', str(variant_path), '--plan', str(plan_file)], out, env,
+            logs / f'{run_id}.verify.log', left)
+        if verify_code is None:
+            solve_status = 'TIMEOUT'
+    executable = bool(result and result.get('executable') is True and code == 0 and verify_code == 0
+                      and solve_status != 'TIMEOUT')
+    plan = json.loads(plan_file.read_text()) if plan_file.is_file() else {}
+    metrics_file = work / 'metrics.json'
+    metrics = json.loads(metrics_file.read_text()) if metrics_file.is_file() else {}
+    best_bound = result.get('best_bound') if result else None
+    bound_method = result.get('bound_method') if result else None
+    makespan = gap = plan_sha = None
+    curve, curve_source, first = [], None, None
+    if executable:
+        makespan = int(metrics['makespan']) if metrics.get('makespan') is not None else int(plan['objective'])
+        curve, curve_source = _curve(plan, makespan, round(wall, 3))
+        first = curve[0]['wall_seconds']
+        plan_sha = sha256_file(plan_file)
+        if best_bound is not None and makespan > 0:
+            gap = (makespan - best_bound) / makespan
+    status = solve_status
+    if status == 'OPTIMAL' and not (executable and best_bound == makespan):
+        status = 'FEASIBLE'  # OPTIMAL only with best_bound == validated makespan (INV-011); verbatim in solve_status
+    meta = plan.get('metadata') or {}
+    stage = metrics.get('stage_profile') if isinstance(metrics, dict) else None
+    return dict(
+        run_id=run_id, instance_path=path, instance_content_hash=content_hash, seed=seed,
+        budget_wall_seconds=budget['wall_seconds'], routing_seconds=budget['routing_seconds'],
+        max_iterations=budget['max_iterations'], bound_seconds=bound_seconds, wall_cap_seconds=budget['wall_cap_seconds'],
+        solve_exit_code=code, status=status, executable=executable, verify_exit_code=verify_code,
+        first_valid_wall_seconds=first, makespan=makespan, best_bound=best_bound, bound_method=bound_method,
+        gap=gap, peak_rss_kib=peak, wall_seconds=round(wall, 3), curve=curve, plan_sha256=plan_sha,
+        solve_status=solve_status, profile=method['profile'], resolved_profile=result.get('profile') if result else None,
+        curve_source=curve_source, verify_wall_seconds=round(verify_wall, 3),
+        stop_reason=meta.get('stop_reason'), winning_stage=meta.get('winning_stage'),
+        budget_limit_units=meta.get('budget_limit_units'), budget_used_units=meta.get('budget_used_units'),
+        budget_units_per_nominal_second=meta.get('budget_units_per_nominal_second'),
+        wall_safety_cap_hit=meta.get('wall_safety_cap_hit'), planner_peak_rss_kib=meta.get('process_peak_rss_kib'),
+        nominal_per_wall=(round(meta['budget_used_units'] / meta['budget_units_per_nominal_second'] / wall, 4)
+                          if meta.get('budget_used_units') is not None and meta.get('budget_units_per_nominal_second')
+                          and wall > 0 else None),
+        stage_profile=stage)
+
+
+def _split(text, cast=str):
+    return None if text is None else [cast(x) for x in text.split(',') if x.strip()]
+
+
+def _git_commit(root):
+    done = subprocess.run(['git', '-C', str(root), 'rev-parse', 'HEAD'], capture_output=True, text=True)
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog='tools/p15_baseline/run.py', description=__doc__.split('\n\n')[0])
+    parser.add_argument('--protocol', type=Path, required=True, help='frozen protocol YAML')
+    parser.add_argument('--out', type=Path, required=True, help='output directory (resumable)')
+    parser.add_argument('--budgets', help='comma-separated wall budgets to run (default: all)')
+    parser.add_argument('--seeds', help='comma-separated seeds to run (default: all)')
+    parser.add_argument('--instances', help='comma-separated instance paths to run (default: all)')
+    parser.add_argument('--processes', type=int, help='simultaneous runs (default: protocol processes)')
+    parser.add_argument('--root', type=Path, default=DEFAULT_ROOT, help='tree whose src/ and instances/ are used')
+    parser.add_argument('--pid-file', type=Path,
+                        help='write the PID of this run.py process (os.getpid()) to this file before running')
+    args = parser.parse_args(argv)
+    if args.pid_file is not None:
+        atomic_write(args.pid_file, f'{os.getpid()}\n')
+    root = args.root.resolve()
+    if str(root / 'src') not in sys.path:
+        sys.path.insert(0, str(root / 'src'))
+    from fms.domain.schemas import load_instance
+    protocol = load_protocol(args.protocol)
+    budgets = _split(args.budgets, float)
+    seeds = _split(args.seeds, int)
+    paths = _split(args.instances)
+    known = [e['path'] for e in protocol['instances']]
+    for p in paths or []:
+        if p not in known:
+            parser.error(f'instance {p} is not in the protocol')
+    for s in seeds or []:
+        if s not in protocol['seeds']:
+            parser.error(f'seed {s} is not in the protocol')
+    for b in budgets or []:
+        if b not in [float(x['wall_seconds']) for x in protocol['budgets']]:
+            parser.error(f'budget {b:g} is not in the protocol')
+    processes = args.processes or int(protocol['processes'])
+    if processes < 1:
+        parser.error('--processes must be positive')
+    for entry in protocol['instances']:
+        actual = load_instance(root / entry['path']).content_hash()
+        if actual != entry['content_hash']:
+            raise SystemExit(f'{entry["path"]}: content_hash {actual} differs from the protocol')
+    cases = [(e['path'], e['content_hash'], seed, budget)
+             for budget in protocol['budgets'] if budgets is None or float(budget['wall_seconds']) in budgets
+             for e in protocol['instances'] if paths is None or e['path'] in paths
+             for seed in protocol['seeds'] if seeds is None or seed in seeds]
+    out = args.out.resolve()
+    for sub in ('runs', 'logs', 'instances', 'work'):
+        (out / sub).mkdir(parents=True, exist_ok=True)
+    started = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
+    pending = [c for c in cases if not row_complete(out / 'runs' / f'{run_id_of(c[0], c[2], c[3]["wall_seconds"])}.json')]
+    print(f'{len(cases)} selected runs, {len(cases) - len(pending)} already complete, {len(pending)} to run '
+          f'with {processes} processes', flush=True)
+
+    def task(case):
+        row = execute(root, out, protocol, case)
+        atomic_write(out / 'runs' / f'{row["run_id"]}.json', json.dumps(row, indent=1, sort_keys=True) + '\n')
+        print(f'{row["run_id"]}: {row["status"]} executable={row["executable"]} makespan={row["makespan"]} '
+              f'wall={row["wall_seconds"]}', flush=True)
+        return row
+
+    with ThreadPoolExecutor(max_workers=processes) as pool:
+        for _ in pool.map(task, pending):
+            pass
+    rows = []
+    for file in sorted((out / 'runs').glob('*.json')):
+        if row_complete(file):
+            rows.append(json.loads(file.read_text()))
+    rows.sort(key=lambda r: r['run_id'])
+    runs = out / 'runs.jsonl'
+    atomic_write(runs, ''.join(json.dumps(r, sort_keys=True) + '\n' for r in rows))
+    try:
+        from ortools import __version__ as ortools_version
+    except ImportError:
+        ortools_version = None
+    manifest = dict(
+        commit=_git_commit(root), protocol_sha256=sha256_file(args.protocol), runs_sha256=sha256_file(runs),
+        command=shlex.join([sys.argv[0] if argv is None else 'tools/p15_baseline/run.py']
+                           + (sys.argv[1:] if argv is None else list(argv))),
+        ortools_version=ortools_version, python_version='.'.join(map(str, sys.version_info[:3])),
+        processes=processes, rows=len(rows), selected_runs=len(cases), executed_runs=len(pending),
+        started=started, finished=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'))
+    atomic_write(out / 'manifest.json', json.dumps(manifest, indent=1, sort_keys=True) + '\n')
+    print(f'{len(rows)} rows in {runs}', flush=True)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
