@@ -1,0 +1,21 @@
+{
+ "command": "tools/p15_baseline/run.py --protocol experiments/p15_baseline.yaml --out artifacts/p15_t03a_pilot --budgets 300 --seeds 0 --instances instances/stress/two_alviks_high_load.yaml",
+ "commands": [
+  "tools/p15_baseline/run.py --protocol experiments/p15_baseline.yaml --out artifacts/p15_t03a_pilot --budgets 30 --seeds 0",
+  "tools/p15_baseline/run.py --protocol experiments/p15_baseline.yaml --out artifacts/p15_t03a_pilot --budgets 300 --seeds 0 --instances instances/stress/two_alviks_high_load.yaml"
+ ],
+ "commit": "7bb61b537630644bc80575fd2f91157b127ced52",
+ "executed_runs": 1,
+ "finished": "2026-12-23T17:14:37+00:00",
+ "ortools_version": "9.15.6755",
+ "out_dir": "artifacts/p15_t03a_pilot (planes y logs, no versionados)",
+ "pilot_protocol_sha256": "f6ca96431fa1be713a85316ac0c37410bb2dade7bc04236e87f033a6ec8e8d3f",
+ "processes": 4,
+ "protocol_sha256": "73ebe5d3e0f248bc39b7e9db5a5deb0744a73d25cfd6cdda242a108c7077d668",
+ "protocol_sha256_note": "protocol_sha256 se actualiz\u00f3 tras el piloto: entre pilot_protocol_sha256 y el protocolo congelado solo cambian el bloque cost y los comentarios/texto de translation_rule; m\u00e9todos, instancias, semillas y l\u00edmites (routing_seconds, max_iterations, bound_seconds_max, wall_cap_seconds) son los mismos",
+ "python_version": "3.12.3",
+ "rows": 9,
+ "runs_sha256": "8e3ad38a89e3f9770ae0958c17390aba33e4897b9cdbd48020eef856da3c7db0",
+ "selected_runs": 1,
+ "started": "2026-12-23T17:13:08+00:00"
+}

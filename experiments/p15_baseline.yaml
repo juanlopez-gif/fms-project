@@ -7,7 +7,7 @@ frozen_on: '2026-12-23'
 base_commit: caab0a0
 method:
   # `auto` resuelve al default_solver_profile de cada instancia, que es `processing` (CP-SAT sin rutas, sin
-  # --routing-seconds ni --max-iterations) en 21 de las 28 instancias de P14: los tres presupuestos no le
+  # --routing-seconds ni --max-iterations) en 25 de las 28 instancias de P14: los tres presupuestos no le
   # llegarían. Se fija el método canónico explícito (el que `auto` elige en la instancia de estrés y en las
   # demos d05), como en la campaña static de P14.
   profile: spatial-portfolio
@@ -69,13 +69,26 @@ translation_rule: >-
   los límites deterministas (routing_seconds, max_iterations, bound_seconds, budget_limit_units, budget_used_units)
   y los de reloj (budget_wall_seconds, wall_cap_seconds, wall_seconds, verify_wall_seconds) y la relación
   nominal/pared (nominal_per_wall). La reproducibilidad se exige sobre los límites deterministas, no sobre la pared.
-  Relación pared/nominal medida en el piloto: ver pilot_wall_per_nominal y el informe.
+  Relación pared/nominal medida en el piloto (pared de fms solve / segundos nominales usados): de 0.72 a 2.63 en las
+  instancias que consumen trabajo apreciable a 30 s con 4 procesos (14.75 en portable_cell_d05, que usa 0.13 s
+  nominales y cuya pared es casi toda carga y publicación) y 0.41 en la instancia de estrés a 300 s.
 processes: 4
 workers_per_process: 1
+# Coste (AGENTS.md §13.3), derivado del piloto docs/tasks/P15-T03a_piloto/ con
+#   python tools/p15_baseline/estimate.py experiments/p15_baseline.yaml docs/tasks/P15-T03a_piloto/runs.jsonl
+# Pared por ejecución a W = min(wall_cap(W), pared_piloto_30 · W / 30); cada tramo dura max(trabajo / processes,
+# su ejecución más larga); los tramos van uno tras otro. Peor caso: todas las ejecuciones agotan su tope.
+# Memoria: pico del piloto 236 MB (estrés a 300 s) × 4 de margen para 1800 s = 944 MB por proceso; × 4 procesos
+# = 3776 MB (< 10240 MB).
 cost:
   runs: 72
-  estimated_total_seconds: 1
-  worst_case_seconds: 1
-  peak_memory_mb_per_process: 1
-  memory_margin: pendiente
-  segments: []
+  estimated_total_seconds: 11426
+  worst_case_seconds: 26640
+  peak_memory_mb_per_process: 944
+  memory_margin: pico del piloto (236 MB) x 4 para 1800 s
+  segments:
+    - {id: b30, runs: 24, estimated_seconds: 118}
+    - {id: b300, runs: 24, estimated_seconds: 1180}
+    - {id: b1800_s0, runs: 8, estimated_seconds: 3376}
+    - {id: b1800_s1, runs: 8, estimated_seconds: 3376}
+    - {id: b1800_s2, runs: 8, estimated_seconds: 3376}
