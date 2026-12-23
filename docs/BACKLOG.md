@@ -437,3 +437,9 @@ Estado P15-T03a2 (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado
 | P15-T03a2-VF1 | DISCOVERED | LOW | `--pid-file` de `tools/p15_baseline/run.py` se escribe antes de validar los argumentos; si la invocación falla (p. ej. instancia fuera del protocolo) queda el PID de un proceso muerto y parecería una campaña terminada (fuente: verify_c1.md). | En P15-T03b comprobar además que existe `runs.jsonl` con 72 filas; o escribir el PID tras validar. |
 | P15-T03a2-NF1 | DISCOVERED | LOW | En `expanded_d05` a 30 s, `budget_used_units` (115 916) supera `budget_limit_units` (115 500) en 416 unidades (fuente: impl_c1.md, confirmado por verify_c1.md). | Tenerlo en cuenta al interpretar el consumo; no bloquea. |
 | P15-T03a2-NF2 | DISCOVERED | LOW | A W=30 s con 4 procesos la pared llega a ≈ 56–59 s por la carga (fuente: impl_c1.md, confirmado por verify_c1.md). | Curva y primer plan son pared dependiente de carga; la estimación de coste ya lo recoge. |
+
+Estado P15-CI6 (BUGFIX, LOW): verificada PASS (ciclo 1, commit verificado 2bca78f sobre main d9fad12; 2 ficheros, 0 desvío de alcance; NOT_APPLICABLE). Hallazgo nuevo (DISCOVERED): P15-CI6-NF0. Sin movimientos de ciclo de vida.
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P15-CI6-NF0 | DISCOVERED | LOW | CI_LINT: P15-T03a2 se integró con un F401 (`import math` sin uso en `tools/p15_baseline/run.py`, CI run 51435991067) porque los checks de su contrato no ejecutaban el paso ruff de la CI; `main` quedó en rojo. P15-CI6 lo repara (verificada PASS, pendiente de merge) (fuente: contrato, verify_c1.md). | Pasa a CLOSED cuando se integre P15-CI6 y la CI de `main` quede verde; los contratos que tocan src/tests/tools deben incluir el comando ruff de la CI como mechanical_check. |
