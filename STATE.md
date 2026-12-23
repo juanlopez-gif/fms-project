@@ -10,6 +10,8 @@ integradas en `main` (último merge `7c00e9a`, Merge P14-T08). La puerta **P14-G
 (informe `docs/tasks/P14-GATE_verificacion.md`). La fase activa la determina el controlador: es la primera
 cuya tarea de cierre (`PXX-GATE`) no está DONE.
 
+P15-T01 (instancia simulada de carga alta en `instances/stress/`) verificada PASS, pendiente de merge.
+
 Siguiente fase: **P15 — Motor: mejores planes y mejores cotas** (`docs/phases/P15_MOTOR_Y_COTAS.md`). Reglas
 comunes de P15–P20 en `AGENTS.md` §13: medir contra la batería, las semillas y los presupuestos congelados en
 P14; las hipótesis no bloquean las puertas.

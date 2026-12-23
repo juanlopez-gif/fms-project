@@ -1,0 +1,865 @@
+schema_version: '1'
+instance_id: two_alviks_high_load
+default_solver_profile: spatial-portfolio
+time_unit:
+  seconds_per_tick: 1.0
+  rounding: ceil
+horizon: 4000
+layout:
+  width: 28.0
+  height: 16.0
+  source:
+  - 2.0
+  - 8.0
+  sink:
+  - 26.0
+  - 8.0
+  source_dock_id: source_dock
+  sink_dock_id: sink_dock
+obstacles: []
+machines:
+- id: M1
+  position:
+  - 5.0
+  - 13.0
+  radius: 0.35
+  capacity: 1
+  in_buffer: IN_M1
+  out_buffer: OUT_M1
+  dock: dock_M1
+- id: M2
+  position:
+  - 11.0
+  - 13.0
+  radius: 0.35
+  capacity: 1
+  in_buffer: IN_M2
+  out_buffer: OUT_M2
+  dock: dock_M2
+- id: M3
+  position:
+  - 17.0
+  - 13.0
+  radius: 0.35
+  capacity: 1
+  in_buffer: IN_M3
+  out_buffer: OUT_M3
+  dock: dock_M3
+- id: M4
+  position:
+  - 23.0
+  - 13.0
+  radius: 0.35
+  capacity: 1
+  in_buffer: IN_M4
+  out_buffer: OUT_M4
+  dock: dock_M4
+- id: M5
+  position:
+  - 5.0
+  - 3.0
+  radius: 0.35
+  capacity: 1
+  in_buffer: IN_M5
+  out_buffer: OUT_M5
+  dock: dock_M5
+- id: M6
+  position:
+  - 11.0
+  - 3.0
+  radius: 0.35
+  capacity: 1
+  in_buffer: IN_M6
+  out_buffer: OUT_M6
+  dock: dock_M6
+- id: M7
+  position:
+  - 17.0
+  - 3.0
+  radius: 0.35
+  capacity: 1
+  in_buffer: IN_M7
+  out_buffer: OUT_M7
+  dock: dock_M7
+- id: M8
+  position:
+  - 23.0
+  - 3.0
+  radius: 0.35
+  capacity: 1
+  in_buffer: IN_M8
+  out_buffer: OUT_M8
+  dock: dock_M8
+arms:
+- id: R_source
+  position:
+  - 2.0
+  - 9.0
+  radius: 0.12
+  capacity: 1
+  reach: 1.5
+  initial_pose: home
+  profile: home
+  service_duration: 1.0
+  compatible_machines: []
+  serves_source: true
+- id: R_sink
+  position:
+  - 26.0
+  - 9.0
+  radius: 0.12
+  capacity: 1
+  reach: 1.5
+  initial_pose: home
+  profile: home
+  service_duration: 1.0
+  compatible_machines: []
+  serves_sink: true
+- id: R_M1
+  position:
+  - 5.0
+  - 12.2
+  radius: 0.12
+  capacity: 1
+  reach: 2.3
+  initial_pose: home
+  profile: home
+  service_duration: 1.0
+  compatible_machines:
+  - M1
+- id: R_M2
+  position:
+  - 11.0
+  - 12.2
+  radius: 0.12
+  capacity: 1
+  reach: 2.3
+  initial_pose: home
+  profile: home
+  service_duration: 1.0
+  compatible_machines:
+  - M2
+- id: R_M3
+  position:
+  - 17.0
+  - 12.2
+  radius: 0.12
+  capacity: 1
+  reach: 2.3
+  initial_pose: home
+  profile: home
+  service_duration: 1.0
+  compatible_machines:
+  - M3
+- id: R_M4
+  position:
+  - 23.0
+  - 12.2
+  radius: 0.12
+  capacity: 1
+  reach: 2.3
+  initial_pose: home
+  profile: home
+  service_duration: 1.0
+  compatible_machines:
+  - M4
+- id: R_M5
+  position:
+  - 5.0
+  - 3.8
+  radius: 0.12
+  capacity: 1
+  reach: 2.3
+  initial_pose: home
+  profile: home
+  service_duration: 1.0
+  compatible_machines:
+  - M5
+- id: R_M6
+  position:
+  - 11.0
+  - 3.8
+  radius: 0.12
+  capacity: 1
+  reach: 2.3
+  initial_pose: home
+  profile: home
+  service_duration: 1.0
+  compatible_machines:
+  - M6
+- id: R_M7
+  position:
+  - 17.0
+  - 3.8
+  radius: 0.12
+  capacity: 1
+  reach: 2.3
+  initial_pose: home
+  profile: home
+  service_duration: 1.0
+  compatible_machines:
+  - M7
+- id: R_M8
+  position:
+  - 23.0
+  - 3.8
+  radius: 0.12
+  capacity: 1
+  reach: 2.3
+  initial_pose: home
+  profile: home
+  service_duration: 1.0
+  compatible_machines:
+  - M8
+vehicles:
+- id: Alvik1
+  initial_position: &id001
+  - 2.0
+  - 5.0
+  initial_yaw: 0.0
+  availability: 0.0
+  capacity: 1
+  profile:
+    radius: 0.22
+    margin: 0.06
+    speed: 1.0
+    turn_seconds: 0.5
+    motion: differential
+  initial_location_ref:
+    kind: parking
+    id: park0
+  terminal_parking_id: park0
+  compatible_load_classes:
+  - general
+- id: Alvik2
+  initial_position: &id002
+  - 2.0
+  - 11.0
+  initial_yaw: 0.0
+  availability: 0.0
+  capacity: 1
+  profile:
+    radius: 0.22
+    margin: 0.06
+    speed: 1.0
+    turn_seconds: 0.5
+    motion: differential
+  initial_location_ref:
+    kind: parking
+    id: park1
+  terminal_parking_id: park1
+  compatible_load_classes:
+  - general
+buffers:
+- id: IN_M1
+  position:
+  - 4.45
+  - 12.75
+  radius: 0.12
+  capacity: 2
+  machine_id: M1
+  kind: IN
+- id: OUT_M1
+  position:
+  - 5.55
+  - 12.75
+  radius: 0.12
+  capacity: 2
+  machine_id: M1
+  kind: OUT
+- id: IN_M2
+  position:
+  - 10.45
+  - 12.75
+  radius: 0.12
+  capacity: 2
+  machine_id: M2
+  kind: IN
+- id: OUT_M2
+  position:
+  - 11.55
+  - 12.75
+  radius: 0.12
+  capacity: 2
+  machine_id: M2
+  kind: OUT
+- id: IN_M3
+  position:
+  - 16.45
+  - 12.75
+  radius: 0.12
+  capacity: 2
+  machine_id: M3
+  kind: IN
+- id: OUT_M3
+  position:
+  - 17.55
+  - 12.75
+  radius: 0.12
+  capacity: 2
+  machine_id: M3
+  kind: OUT
+- id: IN_M4
+  position:
+  - 22.45
+  - 12.75
+  radius: 0.12
+  capacity: 2
+  machine_id: M4
+  kind: IN
+- id: OUT_M4
+  position:
+  - 23.55
+  - 12.75
+  radius: 0.12
+  capacity: 2
+  machine_id: M4
+  kind: OUT
+- id: IN_M5
+  position:
+  - 4.45
+  - 3.25
+  radius: 0.12
+  capacity: 2
+  machine_id: M5
+  kind: IN
+- id: OUT_M5
+  position:
+  - 5.55
+  - 3.25
+  radius: 0.12
+  capacity: 2
+  machine_id: M5
+  kind: OUT
+- id: IN_M6
+  position:
+  - 10.45
+  - 3.25
+  radius: 0.12
+  capacity: 2
+  machine_id: M6
+  kind: IN
+- id: OUT_M6
+  position:
+  - 11.55
+  - 3.25
+  radius: 0.12
+  capacity: 2
+  machine_id: M6
+  kind: OUT
+- id: IN_M7
+  position:
+  - 16.45
+  - 3.25
+  radius: 0.12
+  capacity: 2
+  machine_id: M7
+  kind: IN
+- id: OUT_M7
+  position:
+  - 17.55
+  - 3.25
+  radius: 0.12
+  capacity: 2
+  machine_id: M7
+  kind: OUT
+- id: IN_M8
+  position:
+  - 22.45
+  - 3.25
+  radius: 0.12
+  capacity: 2
+  machine_id: M8
+  kind: IN
+- id: OUT_M8
+  position:
+  - 23.55
+  - 3.25
+  radius: 0.12
+  capacity: 2
+  machine_id: M8
+  kind: OUT
+docks:
+- id: source_dock
+  position:
+  - 2.0
+  - 8.0
+  radius: 0.32
+  capacity: 1
+- id: sink_dock
+  position:
+  - 26.0
+  - 8.0
+  radius: 0.32
+  capacity: 1
+- id: dock_M1
+  position:
+  - 5.0
+  - 11.0
+  radius: 0.32
+  capacity: 1
+- id: dock_M2
+  position:
+  - 11.0
+  - 11.0
+  radius: 0.32
+  capacity: 1
+- id: dock_M3
+  position:
+  - 17.0
+  - 11.0
+  radius: 0.32
+  capacity: 1
+- id: dock_M4
+  position:
+  - 23.0
+  - 11.0
+  radius: 0.32
+  capacity: 1
+- id: dock_M5
+  position:
+  - 5.0
+  - 5.0
+  radius: 0.32
+  capacity: 1
+- id: dock_M6
+  position:
+  - 11.0
+  - 5.0
+  radius: 0.32
+  capacity: 1
+- id: dock_M7
+  position:
+  - 17.0
+  - 5.0
+  radius: 0.32
+  capacity: 1
+- id: dock_M8
+  position:
+  - 23.0
+  - 5.0
+  radius: 0.32
+  capacity: 1
+parking_slots:
+- id: park0
+  position: *id001
+  radius: 0.4
+  capacity: 1
+- id: park1
+  position: *id002
+  radius: 0.4
+  capacity: 1
+jobs:
+- id: A01
+  release: 0.0
+  operations:
+  - id: A01_O1
+    alternatives:
+    - machine_id: M1
+      duration: 5
+  - id: A01_O2
+    alternatives:
+    - machine_id: M3
+      duration: 8
+  - id: A01_O3
+    alternatives:
+    - machine_id: M4
+      duration: 5
+- id: B01
+  release: 0.0
+  operations:
+  - id: B01_O1
+    alternatives:
+    - machine_id: M5
+      duration: 6
+  - id: B01_O2
+    alternatives:
+    - machine_id: M3
+      duration: 8
+  - id: B01_O3
+    alternatives:
+    - machine_id: M7
+      duration: 6
+  - id: B01_O4
+    alternatives:
+    - machine_id: M8
+      duration: 5
+- id: C01
+  release: 0.0
+  operations:
+  - id: C01_O1
+    alternatives:
+    - machine_id: M2
+      duration: 6
+  - id: C01_O2
+    alternatives:
+    - machine_id: M6
+      duration: 7
+  - id: C01_O3
+    alternatives:
+    - machine_id: M4
+      duration: 5
+- id: A02
+  release: 0.0
+  operations:
+  - id: A02_O1
+    alternatives:
+    - machine_id: M1
+      duration: 5
+  - id: A02_O2
+    alternatives:
+    - machine_id: M3
+      duration: 8
+  - id: A02_O3
+    alternatives:
+    - machine_id: M4
+      duration: 5
+- id: B02
+  release: 0.0
+  operations:
+  - id: B02_O1
+    alternatives:
+    - machine_id: M5
+      duration: 6
+  - id: B02_O2
+    alternatives:
+    - machine_id: M3
+      duration: 8
+  - id: B02_O3
+    alternatives:
+    - machine_id: M7
+      duration: 6
+  - id: B02_O4
+    alternatives:
+    - machine_id: M8
+      duration: 5
+- id: C02
+  release: 0.0
+  operations:
+  - id: C02_O1
+    alternatives:
+    - machine_id: M2
+      duration: 6
+  - id: C02_O2
+    alternatives:
+    - machine_id: M6
+      duration: 7
+  - id: C02_O3
+    alternatives:
+    - machine_id: M4
+      duration: 5
+- id: A03
+  release: 0.0
+  operations:
+  - id: A03_O1
+    alternatives:
+    - machine_id: M1
+      duration: 5
+  - id: A03_O2
+    alternatives:
+    - machine_id: M3
+      duration: 8
+  - id: A03_O3
+    alternatives:
+    - machine_id: M4
+      duration: 5
+- id: B03
+  release: 0.0
+  operations:
+  - id: B03_O1
+    alternatives:
+    - machine_id: M5
+      duration: 6
+  - id: B03_O2
+    alternatives:
+    - machine_id: M3
+      duration: 8
+  - id: B03_O3
+    alternatives:
+    - machine_id: M7
+      duration: 6
+  - id: B03_O4
+    alternatives:
+    - machine_id: M8
+      duration: 5
+- id: C03
+  release: 0.0
+  operations:
+  - id: C03_O1
+    alternatives:
+    - machine_id: M2
+      duration: 6
+  - id: C03_O2
+    alternatives:
+    - machine_id: M6
+      duration: 7
+  - id: C03_O3
+    alternatives:
+    - machine_id: M4
+      duration: 5
+- id: A04
+  release: 0.0
+  operations:
+  - id: A04_O1
+    alternatives:
+    - machine_id: M1
+      duration: 5
+  - id: A04_O2
+    alternatives:
+    - machine_id: M3
+      duration: 8
+  - id: A04_O3
+    alternatives:
+    - machine_id: M4
+      duration: 5
+- id: B04
+  release: 0.0
+  operations:
+  - id: B04_O1
+    alternatives:
+    - machine_id: M5
+      duration: 6
+  - id: B04_O2
+    alternatives:
+    - machine_id: M3
+      duration: 8
+  - id: B04_O3
+    alternatives:
+    - machine_id: M7
+      duration: 6
+  - id: B04_O4
+    alternatives:
+    - machine_id: M8
+      duration: 5
+- id: C04
+  release: 0.0
+  operations:
+  - id: C04_O1
+    alternatives:
+    - machine_id: M2
+      duration: 6
+  - id: C04_O2
+    alternatives:
+    - machine_id: M6
+      duration: 7
+  - id: C04_O3
+    alternatives:
+    - machine_id: M4
+      duration: 5
+- id: A05
+  release: 0.0
+  operations:
+  - id: A05_O1
+    alternatives:
+    - machine_id: M1
+      duration: 5
+  - id: A05_O2
+    alternatives:
+    - machine_id: M3
+      duration: 8
+  - id: A05_O3
+    alternatives:
+    - machine_id: M4
+      duration: 5
+- id: B05
+  release: 0.0
+  operations:
+  - id: B05_O1
+    alternatives:
+    - machine_id: M5
+      duration: 6
+  - id: B05_O2
+    alternatives:
+    - machine_id: M3
+      duration: 8
+  - id: B05_O3
+    alternatives:
+    - machine_id: M7
+      duration: 6
+  - id: B05_O4
+    alternatives:
+    - machine_id: M8
+      duration: 5
+- id: C05
+  release: 0.0
+  operations:
+  - id: C05_O1
+    alternatives:
+    - machine_id: M2
+      duration: 6
+  - id: C05_O2
+    alternatives:
+    - machine_id: M6
+      duration: 7
+  - id: C05_O3
+    alternatives:
+    - machine_id: M4
+      duration: 5
+- id: A06
+  release: 0.0
+  operations:
+  - id: A06_O1
+    alternatives:
+    - machine_id: M1
+      duration: 5
+  - id: A06_O2
+    alternatives:
+    - machine_id: M3
+      duration: 8
+  - id: A06_O3
+    alternatives:
+    - machine_id: M4
+      duration: 5
+- id: B06
+  release: 0.0
+  operations:
+  - id: B06_O1
+    alternatives:
+    - machine_id: M5
+      duration: 6
+  - id: B06_O2
+    alternatives:
+    - machine_id: M3
+      duration: 8
+  - id: B06_O3
+    alternatives:
+    - machine_id: M7
+      duration: 6
+  - id: B06_O4
+    alternatives:
+    - machine_id: M8
+      duration: 5
+- id: C06
+  release: 0.0
+  operations:
+  - id: C06_O1
+    alternatives:
+    - machine_id: M2
+      duration: 6
+  - id: C06_O2
+    alternatives:
+    - machine_id: M6
+      duration: 7
+  - id: C06_O3
+    alternatives:
+    - machine_id: M4
+      duration: 5
+- id: A07
+  release: 0.0
+  operations:
+  - id: A07_O1
+    alternatives:
+    - machine_id: M1
+      duration: 5
+  - id: A07_O2
+    alternatives:
+    - machine_id: M3
+      duration: 8
+  - id: A07_O3
+    alternatives:
+    - machine_id: M4
+      duration: 5
+- id: B07
+  release: 0.0
+  operations:
+  - id: B07_O1
+    alternatives:
+    - machine_id: M5
+      duration: 6
+  - id: B07_O2
+    alternatives:
+    - machine_id: M3
+      duration: 8
+  - id: B07_O3
+    alternatives:
+    - machine_id: M7
+      duration: 6
+  - id: B07_O4
+    alternatives:
+    - machine_id: M8
+      duration: 5
+- id: C07
+  release: 0.0
+  operations:
+  - id: C07_O1
+    alternatives:
+    - machine_id: M2
+      duration: 6
+  - id: C07_O2
+    alternatives:
+    - machine_id: M6
+      duration: 7
+  - id: C07_O3
+    alternatives:
+    - machine_id: M4
+      duration: 5
+- id: A08
+  release: 0.0
+  operations:
+  - id: A08_O1
+    alternatives:
+    - machine_id: M1
+      duration: 5
+  - id: A08_O2
+    alternatives:
+    - machine_id: M3
+      duration: 8
+  - id: A08_O3
+    alternatives:
+    - machine_id: M4
+      duration: 5
+- id: B08
+  release: 0.0
+  operations:
+  - id: B08_O1
+    alternatives:
+    - machine_id: M5
+      duration: 6
+  - id: B08_O2
+    alternatives:
+    - machine_id: M3
+      duration: 8
+  - id: B08_O3
+    alternatives:
+    - machine_id: M7
+      duration: 6
+  - id: B08_O4
+    alternatives:
+    - machine_id: M8
+      duration: 5
+- id: C08
+  release: 0.0
+  operations:
+  - id: C08_O1
+    alternatives:
+    - machine_id: M2
+      duration: 6
+  - id: C08_O2
+    alternatives:
+    - machine_id: M6
+      duration: 7
+  - id: C08_O3
+    alternatives:
+    - machine_id: M4
+      duration: 5
+policies:
+  buffer_reservation: deposit_start_to_withdrawal_end
+  delivery: final_sink_unload
+  arm_pose: home_return_included
+  initial_state: all_jobs_at_source
+  buffer_layout: attached_to_machine
+solver_config:
+  max_time_seconds: 16.0
+  workers: 1
+  random_seed: 0
+seeds:
+  scenario: 0
+  solver: 0
+spatial_config:
+  schema_version: '1'
+  resolution: 2.0
+  connectivity: 8
+  tolerance: 1.0e-08
+  max_nodes: 35000
+  max_search_seconds: 5.0
+  allow_wait: true
