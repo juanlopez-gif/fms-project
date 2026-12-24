@@ -54,6 +54,52 @@ def _within_cap(flag, seconds, instance):
                          f'request at most {cap}')
 
 
+def _bound_certificate(args):
+    """Write the certificate only after the independent checker accepts it."""
+    import os
+    from fms.routing.certified_bounds import BoundUnavailable, certificate
+    from fms.validation import bound_certificate as checker
+    instance = load_instance(args.instance)
+    try:
+        produced = certificate(instance)
+    except BoundUnavailable as exc:
+        print(json.dumps({"status": exc.status, "detail": exc.reason, "certificate": None}))
+        print(f"no certificate written: {exc}", file=sys.stderr)
+        return 3
+    report = checker.verify_certificate(instance, json.loads(json.dumps(produced)))
+    if not report["valid"]:
+        print(json.dumps({"status": "VERIFICATION_FAILED", "errors": report["errors"], "certificate": None}))
+        print("no certificate written: the independent checker rejected it", file=sys.stderr)
+        return 5
+    text = json.dumps(produced, indent=2, sort_keys=True) + "\n"
+    temporary = args.out.with_name(args.out.name + ".tmp")
+    temporary.write_text(text)
+    os.replace(temporary, args.out)
+    print(json.dumps({"status": "BOUND", "valid": True, "lower_bound_ticks": produced["lower_bound_ticks"],
+                      "bound_name": produced["bound_name"], "certificate": str(args.out)}))
+    return 0
+
+
+def _verify_bound(args):
+    from fms.validation.bound_certificate import gap, verify_certificate
+    if args.makespan is not None and args.makespan <= 0:
+        raise ValueError("--makespan must be a positive integer number of ticks")
+    instance = load_instance(args.instance)
+    try:
+        supplied = read_document(args.certificate, label="certificate", fmt="json")
+    except ValueError as exc:
+        supplied, report = None, {"valid": False, "errors": [f"unreadable certificate: {exc}"]}
+    else:
+        report = verify_certificate(instance, supplied)
+    result = dict(valid=report["valid"], errors=report["errors"],
+                  lower_bound_ticks=supplied.get("lower_bound_ticks") if report["valid"] else None,
+                  bound_name=supplied.get("bound_name") if report["valid"] else None)
+    if report["valid"] and args.makespan is not None:
+        result["gap"] = gap(args.makespan, result["lower_bound_ticks"], result["bound_name"])
+    print(json.dumps(result))
+    return 0 if report["valid"] else 1
+
+
 def main(argv=None):
     from fms.orchestration.solver_budget import denial_tracker
     with denial_tracker() as denied:
@@ -103,6 +149,16 @@ def _main(argv=None):
     certificate.add_argument("--bound-profile", choices=["ordered", "closed-docks"], default="ordered",
                              help="closed-docks requires exact service poses and continuous disk separation")
     certificate.add_argument("--out", type=Path, required=True)
+    bound_certificate = commands.add_parser(
+        "bound-certificate", help="integer lower-bound certificate of the validated spatial makespan (P15-T07)")
+    bound_certificate.add_argument("--instance", type=Path, required=True)
+    bound_certificate.add_argument("--out", type=Path, required=True)
+    verify_bound = commands.add_parser(
+        "verify-bound", help="recompute a lower-bound certificate from the instance with exact integer arithmetic")
+    verify_bound.add_argument("--instance", type=Path, required=True)
+    verify_bound.add_argument("--certificate", type=Path, required=True)
+    verify_bound.add_argument("--makespan", type=int, default=None,
+                              help="validated makespan in ticks (> 0); adds the gap naming the bound")
     simulation = commands.add_parser("simulate")
     simulation.add_argument("--instance", type=Path, required=True)
     simulation.add_argument("--plan", type=Path)
@@ -541,6 +597,10 @@ def _main(argv=None):
             report = selected_verify(load_instance(args.instance), raw)
             print(json.dumps(report, indent=2))
             return 0 if report["valid"] else 4
+        elif args.command == "bound-certificate":
+            return _bound_certificate(args)
+        elif args.command == "verify-bound":
+            return _verify_bound(args)
         elif args.command == "certify-missions":
             from fms.routing.mission_bounds import gap_against_exact_mission_plan, ordered_mission_bound
             instance = load_instance(args.instance)
