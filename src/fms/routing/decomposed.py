@@ -18,10 +18,16 @@ from fms.routing.graph import build_graph, endpoint_positions
 from fms.routing.work_budget import now, wall
 from fms.routing.reservations import ReservationTable, route, stationary
 from fms.scheduling.handling_model import build_model
+from fms.validation.spacetime import logical_plan
 
 
 def _hash(value):
     return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+
+
+def seed_hash(seed):
+    """Identity of the logical seed: wall-clock telemetry (runtime, build_runtime) is excluded."""
+    return _hash(logical_plan(seed))
 
 
 # P12-T07: search mode of the production seed. 'first_solution' stops at the
@@ -238,7 +244,7 @@ def solve(instance,code_snapshot=None,*,root=None,max_seconds=None,max_iteration
     if allowance<=0 or max_iterations<=0:return failure('BUDGET_EXHAUSTED')
     seed=production_seed(instance,root=root,max_seconds=max(1e-6,deadline-now()))
     metadata['production_seed']=seed['metadata']
-    metadata['production_seed_hash']=_hash(seed)
+    metadata['production_seed_hash']=seed_hash(seed)
     if not seed['actions']:return failure('BUDGET_EXHAUSTED' if seed['metadata']['status']=='UNKNOWN' else 'PRODUCTION_SEED_NOT_FOUND')
     # Try the exact seed movement window before relaxing production times. This
     # seed has zero-cost transportation, so this usually exhibits the duration
