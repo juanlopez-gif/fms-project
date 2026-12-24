@@ -25,6 +25,8 @@ P15-T05a (tabla de colisiones entre vehículos compartida entre ticks en el mode
 
 P15-T05b (replay de `verify_bundle` más rápido con salida idéntica: copias directas en lugar de `deepcopy` en el motor y digests reutilizados) verificada PASS en el ciclo 1 (commit verificado `0d1a8b3`), pendiente de merge. Razón de medianas 0,595 (two_alviks_high_load) y 0,616 (expanded_d05) frente al umbral 0,75, con salida idéntica. Resultado científico: POSITIVE.
 
+P15-T08 (segundo solver para la relajación de asignación de P15-T07: CP-SAT, SCIP y HiGHS; 648 filas en `results/p15_relaxation_solvers/`) verificada PASS en el ciclo 1 (commit verificado `9f3f49e`), pendiente de merge. Resultado científico: NEGATIVE (la forma exacta de asignación no mejora ninguna cota de T07; los tres solvers coinciden con T07 en las 21 combinaciones soportadas; los OPTIMAL son de la relajación). Hallazgo para P15-T10/T06: P15-T08-V-NF1 (HiGHS devuelve OPTIMAL falso con pesos ≳ 5·10⁷; falta una guarda antes de integrar la relajación en `fms solve`).
+
 Siguiente fase: **P15 — Motor: mejores planes y mejores cotas** (`docs/phases/P15_MOTOR_Y_COTAS.md`). Reglas
 comunes de P15–P20 en `AGENTS.md` §13: medir contra la batería, las semillas y los presupuestos congelados en
 P14; las hipótesis no bloquean las puertas.
