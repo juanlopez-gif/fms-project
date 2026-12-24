@@ -510,3 +510,10 @@ Estado P15-T06a (BUGFIX, HIGH): verificada PASS (ciclo 1, commit verificado f309
 | ID | Estado | Severidad | Descripción | Acción |
 |---|---|---|---|---|
 | P15-T06a-NF1 | DISCOVERED | LOW | Los `plan_hash` publicados antes de este cambio (`results/p14_campaign`, `results/p15_baseline`, …) incluyen `production_seed_hash` con tiempo de pared y no son reproducibles; no se reescriben. Observación: `ruff` no está en `~/fms_venv`, la parte F de AC5 solo la comprueba la CI. | Tenerlo en cuenta al comparar hashes antiguos con nuevos; no reescribir resultados congelados. |
+
+Estado P15-T06b (FEATURE, HIGH): verificada PASS (ciclo 1, commit verificado 8672adc sobre main 0308100; 5 ficheros, +292/−4, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgos nuevos (DISCOVERED).
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P15-T06b-V-NF1 | DISCOVERED | LOW | `docs/tasks/P15-T06b_lns.md` (línea 53) cita para el caso A el plan_hash `6781ac36…aa4c7`; en el commit verificado se obtiene `f5aee897…577880` (mismo objetivo 226, idéntico entre procesos y cargas). Causa probable: `logical_plan` conserva `code_snapshot`, que cambia entre el árbol sin commit y el commit. | Informativo; el hash documentado no es reproducible desde el commit. |
+| P15-T06b-V-NF2 | DISCOVERED | LOW | `ruff` no está en `~/fms_venv`; la parte F de AC5 solo la comprueba la CI (ya señalado como P15-T06b-NF1). | Informativo. |
