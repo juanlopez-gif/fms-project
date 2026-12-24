@@ -1,0 +1,42 @@
+# P15-T08: protocolo CONGELADO antes de medir (AGENTS.md §13.1). Segundo solver para la relajación de P15-T07:
+# forma exacta de asignación de las cotas de carga (machine_load, vehicle_load, dock_load) resuelta con CP-SAT,
+# SCIP y HiGHS de OR-Tools. Lo ejecuta tools/p15_relaxation_solvers/run.py; lo resume report.py.
+# Informe y prueba: docs/tasks/P15-T08_segundo_solver.md. Modelo: src/fms/routing/relaxation_assignment.py.
+# OPTIMAL es el óptimo de la RELAJACIÓN, no un óptimo del FMS (INV-011). Un valor solo queda cubierto por el
+# certificado T07 si es OPTIMAL e igual a la cota T07 de su familia (campo certified).
+schema_version: '1'
+protocol_id: p15_relaxation_solvers
+frozen_on: '2026-12-24'
+base_commit: 58634ba
+# Las 8 instancias de experiments/p15_baseline.yaml con su content_hash (Instance.content_hash()).
+instances:
+  - path: instances/stress/two_alviks_high_load.yaml
+    content_hash: de03bfa9de821c80052177802f2f22947bc26c3697dae7ca56874a19587f275f
+  - path: instances/demo/alvik_bottleneck.yaml
+    content_hash: 84d0e23bf19a49b42eb03fc5a18d61ebdc0e8161835b0c7d3c9c2dd57b42650d
+  - path: instances/demo/cell_d05.yaml
+    content_hash: e41abd03bbb83d2190ff7adde3a3193fc04846571412a2804ee00881ebd4bcb9
+  - path: instances/demo/expanded_d05.yaml
+    content_hash: 69eae203d50962c65ebef54fec09bb589119cf08f4d49f867ab71cf342d70cf7
+  - path: instances/tiny/p1_alternatives.yaml
+    content_hash: fc7346e4205040558a658b28cc0823086a75973c02a2f5f974f5cf90b963e34b
+  - path: instances/tiny/p2_competing.yaml
+    content_hash: a8778dbcb70f48e6785bb4c770a34704d721d5cfaae2403ff2aabf712310a350
+  - path: instances/perturbations/portable_cell_d05.json
+    content_hash: fb8fce3535397664e66c29cf99a41c475b0d436eb186f928117a020535352421
+  - path: instances/benchmarks/route_templates_d05.json
+    content_hash: 23ae531ece6ea6b30128dfda50c59638068b71c3504d43457d4cd24b899e8fc6
+families: [machine_load, vehicle_load, dock_load]
+solvers: [CP_SAT, SCIP, HIGHS]
+# Límite de tiempo de pared de cada resolución, en segundos (los de P15-T03).
+budgets: [30, 300, 1800]
+seeds: [0, 1, 2]
+threads: 1
+processes: 1
+hypotheses:
+  H-T08-1: >-
+    Los tres solvers prueban OPTIMAL la relajación de asignación en todos los pares (instancia soportada, familia)
+    con presupuesto 30 s y las tres semillas → POSITIVE; si alguna resolución de 30 s no es OPTIMAL → NEGATIVE.
+  H-T08-2: >-
+    Existe al menos una fila OPTIMAL con objective_ticks > t07_family_bound_ticks → POSITIVE; si ninguna lo supera
+    y cada par (instancia soportada, familia) tiene al menos una fila OPTIMAL → NEGATIVE; si no → INCONCLUSIVE.
