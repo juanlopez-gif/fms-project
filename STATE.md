@@ -31,6 +31,8 @@ P15-T06a (`plan_hash` reproducible: `production_seed_hash` sin tiempos de pared;
 
 P15-T09a (protocolo congelado y piloto de `spatial-reference` sobre la batería de P15-T03: `experiments/p15_reference.yaml`, runner con tope de memoria y estado `MEMOUT`, piloto de 8 filas) verificada PASS en el ciclo 1 (commit verificado `a5d7b95`), pendiente de merge. Peor caso del protocolo 53 280 s ≤ 86 400 s; piloto 8/8 con estado tal cual, RSS máx. 4909 MB. Resultado científico: POSITIVE (H-T09a de diseño; no compara con la línea base). Hallazgos: P15-T09a-V-NF1 (las filas no registran la causa de UNKNOWN), P15-T09a-NF1..NF3.
 
+P15-T09b (lanzamiento desacoplado de la campaña congelada de `spatial-reference`, 72 ejecuciones) verificada PASS en el ciclo 1 (commit verificado `4df533f`), pendiente de merge. Campaña lanzada sobre un clon limpio de `main` `11d6f5a` (`/home/iselenovo/fms_project_p15_reference`), PID 380484, inicio ≈ 2026-12-24T22:52Z, fin estimado ≈ 2026-12-25T06:00Z (peor caso ≈ 13:40Z); oráculo ORACLE PASS. Resultados en P15-T09c. Resultado científico: NOT_APPLICABLE. Hallazgos: P15-T09b-NF1, P15-T09b-NF2.
+
 P15-T06b (estrategia `lns` de búsqueda de vecindad grande en `--portfolio-strategy` de `spatial-portfolio`; `src/fms/routing/lns.py`) verificada PASS en el ciclo 1 (commit verificado `8672adc`), pendiente de merge. Oráculo: mejora en el caso A (483 → 226, mejor encontrado, no óptimo), determinismo y política por defecto preservada; suite completa exit 0. Resultado científico: NOT_APPLICABLE. Hallazgo: P15-T06b-V-NF1 (el plan_hash citado en `docs/tasks/P15-T06b_lns.md` no es reproducible desde el commit).
 
 Siguiente fase: **P15 — Motor: mejores planes y mejores cotas** (`docs/phases/P15_MOTOR_Y_COTAS.md`). Reglas

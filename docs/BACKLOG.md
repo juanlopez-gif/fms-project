@@ -526,3 +526,10 @@ Estado P15-T09a (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado 
 | P15-T09a-NF1 | DISCOVERED | LOW | `fms solve --profile spatial-reference` informa `bound_method` con dos grafías (`joint_cp_sat` sin cota, `cp_sat_joint` con cota). Se copian tal cual. | Agrupar por ambas grafías en P15-T09c o unificar en una tarea de código. |
 | P15-T09a-NF2 | DISCOVERED | LOW | La máquina muestra 4 núcleos y 15,8 GB, no los 8 núcleos y 13 GB de AGENTS.md §13.3. El protocolo (2 procesos × 1 worker, 10 240 MB) cabe en ambos casos. | Informativo para T09b. |
 | P15-T09a-NF3 | DISCOVERED | LOW | Margen de memoria: alvik_bottleneck usa el 96 % del tope (4909 de 5120 MB) a W = 30 s; con construcción de 150/900 s son previsibles MEMOUT. Dato del protocolo, no defecto. | Informativo para T09b/T09c (los MEMOUT se publican tal cual). |
+
+Estado P15-T09b (OPERATIONS, HIGH): verificada PASS (ciclo 1, commit verificado 4df533f sobre main 11d6f5a; 1 fichero, +43, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Campaña viva, PID 380484. Hallazgos nuevos (DISCOVERED).
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P15-T09b-NF1 | DISCOVERED | MEDIUM | Las primeras 30 filas son casi todas no ejecutables: UNKNOWN en W=30 para 6 instancias, `MODEL_INVALID` (exit 5, 1,6 s) en las tres semillas de `p1_alternatives` y MEMOUT a los 24–36 s en W=300 (two_alviks_high_load, alvik_bottleneck); solo route_templates_d05 FEASIBLE. | P15-T09c debe examinar si MODEL_INVALID es del perfil spatial-reference o un defecto, y si MEMOUT depende de la presión de memoria de la máquina. |
+| P15-T09b-NF2 | DISCOVERED | MEDIUM | Memoria disponible medida por el Verificador a las 22:56Z: 3085 MB (swap usado 1471 MB), muy por debajo de los 10 240 MB sumados del protocolo; el informe anota 7559 MB. Afecta a la validez de MEMOUT y de los estados en esta ventana. | P15-T09c debe tenerlo en cuenta al interpretar MEMOUT (amenaza b). |
