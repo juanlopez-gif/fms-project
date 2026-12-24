@@ -1,0 +1,15 @@
+{
+ "command": [
+  "PYTHONPATH=src python tools/p15_relaxation_solvers/run.py --protocol experiments/p15_relaxation_solvers.yaml --out results/p15_relaxation_solvers/runs.jsonl",
+  "python tools/p15_relaxation_solvers/report.py --runs results/p15_relaxation_solvers/runs.jsonl --out results/p15_relaxation_solvers/summary.md --manifest results/p15_relaxation_solvers/manifest.json --protocol experiments/p15_relaxation_solvers.yaml"
+ ],
+ "commit": "4ac31aff53a50b934f73b47edd888949fb5e5b72",
+ "files": {
+  "experiments/p15_relaxation_solvers.yaml": "66c240b4ed9b4d3e2c3948409f38ff2b697374cf66a4017249f5c36346ea6e4d",
+  "results/p15_relaxation_solvers/runs.jsonl": "e01700a7097c0066e267badb6da78eb7be4f6ec63596aebbdc2f21170b1c9232",
+  "results/p15_relaxation_solvers/summary.md": "f70bd9b8cb96538dc830991c75a11dc4b5915e18cf2cb0308bfbfbab8bc9dc2e"
+ },
+ "lock_sha256": "52d1a2ba4fd7dd590623a3055dd1b6f0c2e285fdf38f455cdc789efc4d5e4efb",
+ "ortools_version": "9.15.6755",
+ "rows": 648
+}
