@@ -73,11 +73,12 @@ def plan_digest(plan):
     return digest(logical_plan(plan))
 
 
-def trajectory_export(instance,plan,*,trace=None,code_snapshot=None):
+def trajectory_export(instance,plan,*,trace=None,code_snapshot=None,plan_hash=None,trace_hash=None):
+    # plan_hash/trace_hash, when given, are plan_digest(plan)/digest(trace) already computed by the caller.
     plan=raw(plan)
     result=dict(segments=plan.get('trajectories',[]),horizon=instance.horizon,
-        instance_hash=instance.content_hash(),code_snapshot=code_snapshot or plan.get('code_snapshot','unversioned'),plan_hash=plan_digest(plan))
-    if trace is not None:result['trace_hash']=digest(trace)
+        instance_hash=instance.content_hash(),code_snapshot=code_snapshot or plan.get('code_snapshot','unversioned'),plan_hash=plan_digest(plan) if plan_hash is None else plan_hash)
+    if trace is not None:result['trace_hash']=digest(trace) if trace_hash is None else trace_hash
     return result
 
 

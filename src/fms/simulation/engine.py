@@ -3,11 +3,10 @@
 A timestamp is transactional: complete positive actions, close instantaneous
 moves, then acquire all service starts. A failing batch leaves its pre-state.
 """
-from copy import deepcopy
 from fractions import Fraction
 from math import dist
 from collections import Counter
-from fms.simulation.state import State
+from fms.simulation.state import State, plain_copy
 from fms.domain.trace import SimulationTrace
 
 
@@ -46,7 +45,7 @@ class Engine:
     def duration(self, v, mode, origin,destination):
         return self.travel.get((v,mode,origin['kind'],origin['id'],destination['kind'],destination['id']))
     def emit(self,kind,a):
-        self.trace.events.append(dict(event_index=len(self.trace.events),timestamp=self.state.timestamp,type=kind,action=deepcopy(a)))
+        self.trace.events.append(dict(event_index=len(self.trace.events),timestamp=self.state.timestamp,type=kind,action=plain_copy(a)))
     def check_places(self,a):
         counts=Counter((v['location']['kind'],v['location']['id']) for v in self.state.vehicles.values() if v['location']['kind'] in {'dock','parking'})
         caps={('dock',d.id):d.capacity for d in self.i.docks}|{('parking',p.id):p.capacity for p in self.i.parking_slots}
@@ -186,16 +185,16 @@ class Engine:
                 if k in {'C_source','C'}:v['mission']=a['mission_id']
                 if k in {'D','D_sink'}:v['cargo']=None
             p['ready']=a['end']
-        s.active[aid]=deepcopy(a)
+        s.active[aid]=plain_copy(a)
         from fms.simulation.perturbations import realization_owner
         self._realized[aid]=(realization_owner(a),k)
         self.emit('START',a)
     def complete(self,a):
         s=self.state;k=a['type'];vid=a.get('vehicle_id');v=s.vehicles.get(vid)
         if a['id'] not in s.active:self.fail('COMPLETION','action not active',a)
-        if k=='EMPTY_MOVE':v['location']=deepcopy(a['destination']);v['active']=None
+        if k=='EMPTY_MOVE':v['location']=plain_copy(a['destination']);v['active']=None
         else:
-            jid=a['job_id'];p=s.pieces[jid];p['location']=deepcopy(a['destination']);p['ready']=s.timestamp
+            jid=a['job_id'];p=s.pieces[jid];p['location']=plain_copy(a['destination']);p['ready']=s.timestamp
             for r in a['resources']:
                 if r['kind']=='arm':s.arms[r['id']]=None
             if k in {'D','U'}:s.buffers[a['destination']['id']]['pieces'].append(jid)
@@ -208,9 +207,9 @@ class Engine:
                 if k in {'D','D_sink'}:v['mission']=None
                 if k=='MOVE':v['location']=loc('dock',a['destination_dock_id'])
             p['stage']={'C_source':'MOVE','C':'MOVE','D':'L','L':'PROCESS','PROCESS':'U','U':'C','D_sink':'DONE'}.get(k,'D' if p['index']<len(self.jobs[jid].operations) else 'D_sink')
-        del s.active[a['id']];s.completed.append(a['id']);self.intervals.append(deepcopy(a));self.emit('END',a)
+        del s.active[a['id']];s.completed.append(a['id']);self.intervals.append(plain_copy(a));self.emit('END',a)
     def advance(self,t,starts):
-        old=deepcopy(self.state);ne=len(self.trace.events);ni=len(self.intervals)
+        old=self.state.clone();ne=len(self.trace.events);ni=len(self.intervals)
         try:
             if not isinstance(t,int) or t<old.timestamp or t>self.i.horizon:
                 raise Violation('CLOCK','event time must be monotone and within horizon','clock','event_queue',t)
@@ -232,7 +231,7 @@ class Engine:
             while zero:
                 progressed=False;errors=[]
                 for a in sorted(zero,key=lambda a:a['id']):
-                    trial=deepcopy(self.state);n=len(self.trace.events)
+                    trial=self.state.clone();n=len(self.trace.events)
                     try:self.start(a);self.complete(a)
                     except Violation as exc:self.state=trial;del self.trace.events[n:];errors.append(exc);continue
                     zero.remove(a);progressed=True
@@ -254,10 +253,12 @@ class Engine:
             if len(ids)!=len(set(ids)):self.fail('ACTION_ID','duplicate action identifiers',{'id':next(x for x,n in Counter(ids).items() if n>1)})
             times=sorted({0,self.i.horizon,*[a[x] for a in actions for x in ['start','end']],*[w.start for m in self.i.machines for w in m.calendar]})
             costs = Counter(a[key] for a in actions for key in ('start','end'))
+            by_start={}
+            for a in actions:by_start.setdefault(a['start'],[]).append(a)
             for t in times:
                 if len(self.trace.events) + costs[t] > max_events:
                     self.trace.status='BUDGET_EXHAUSTED';self.trace.diagnostics.append(dict(code='EVENT_BUDGET',detail='event limit reached',action_id='engine',resource_id='event_queue',timestamp=t));break
-                self.advance(t,[a for a in actions if a['start']==t])
+                self.advance(t,[a for a in by_start.get(t,()) if a['start']==t])
             else:
                 done=all(p['stage']=='DONE' for p in self.state.pieces.values()) and not self.state.active
                 if done:

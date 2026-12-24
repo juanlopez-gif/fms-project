@@ -23,6 +23,8 @@ P15-T07 (cotas inferiores certificadas `machine_load`, `vehicle_load`, `dock_loa
 
 P15-T05a (tabla de colisiones entre vehículos compartida entre ticks en el modelo de referencia `spatial-reference`; mismo conjunto de pares prohibidos, óptimos iguales a la enumeración exhaustiva, modelo exportado más pequeño en las dos instancias de control) verificada PASS en el ciclo 1 (commit verificado `0102119`), pendiente de merge. Salvedad medida: la búsqueda es más lenta con la nueva codificación (hallazgo P15-T05a-V-NF1; conviene una tarea PERFORMANCE antes de usar el modelo en campañas). Resultado científico: NOT_APPLICABLE.
 
+P15-T05b (replay de `verify_bundle` más rápido con salida idéntica: copias directas en lugar de `deepcopy` en el motor y digests reutilizados) verificada PASS en el ciclo 1 (commit verificado `0d1a8b3`), pendiente de merge. Razón de medianas 0,595 (two_alviks_high_load) y 0,616 (expanded_d05) frente al umbral 0,75, con salida idéntica. Resultado científico: POSITIVE.
+
 Siguiente fase: **P15 — Motor: mejores planes y mejores cotas** (`docs/phases/P15_MOTOR_Y_COTAS.md`). Reglas
 comunes de P15–P20 en `AGENTS.md` §13: medir contra la batería, las semillas y los presupuestos congelados en
 P14; las hipótesis no bloquean las puertas.
