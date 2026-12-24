@@ -132,8 +132,8 @@ def _main(argv=None):
         "--bound-seconds", type=float, default=0.0, help="optional additional CP time for a makespan relaxation with "
         "a budgeted spatial planner; at most solver_config.max_time_seconds (larger values are rejected)")
     solve_parser.add_argument("--warm-start", type=Path, help="validated spatial plan to retain and improve in spatial-missions or spatial-portfolio")
-    solve_parser.add_argument("--portfolio-strategy", choices=("portfolio", "arm_repair", "missions_first"),
-                              help="choose the spatial-portfolio search strategy")
+    solve_parser.add_argument("--portfolio-strategy", choices=("portfolio", "arm_repair", "missions_first", "lns"),
+                              help="choose the spatial-portfolio search strategy (lns: large neighbourhood search)")
     solve_parser.add_argument("--stage-profile", action="store_true",
                               help="add per-stage wall time, peak memory and model sizes to metrics.json "
                                    "(stage_profile; telemetry outside plan_hash); spatial profiles only")
