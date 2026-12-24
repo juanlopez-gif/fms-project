@@ -1,0 +1,14 @@
+{
+ "command": "tools/p15_baseline/run.py --protocol experiments/p15_reference.yaml --out artifacts/p15_t09a_pilot --seeds 0 --budgets 30",
+ "commit": "6ff55242e22f73d2b0678456c32e4b724d938f2a",
+ "executed_runs": 8,
+ "finished": "2026-12-24T20:25:08+00:00",
+ "ortools_version": "9.15.6755",
+ "processes": 2,
+ "protocol_sha256": "5c027a9ff9199c45443b8ac7e6969cb6486006a9095d29945768de27ef59cb0a",
+ "python_version": "3.12.3",
+ "rows": 8,
+ "runs_sha256": "203071a70757b3b362223a2bac8b15bf234ade4470798c77ebf74edec549b437",
+ "selected_runs": 8,
+ "started": "2026-12-24T20:24:11+00:00"
+}
