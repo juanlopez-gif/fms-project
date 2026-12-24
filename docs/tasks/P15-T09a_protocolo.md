@@ -62,6 +62,10 @@ Filas: `docs/tasks/P15-T09a_piloto/runs.jsonl`; manifiesto: `docs/tasks/P15-T09a
 (commit `6ff55242e22f73d2b0678456c32e4b724d938f2a`, OR-Tools 9.15.6755, Python 3.12.3, `protocol_sha256` del
 protocolo final). Duración del piloto: 58 s de pared.
 
+Después del piloto, el runner solo cambió en cómo decide `--max-iterations` y `--bound-seconds` para perfiles
+que aceptan uno y no el otro (`spatial-decomposed`); para `spatial-reference` (ninguno) y `spatial-portfolio`
+(ambos) la orden es la misma, y el protocolo no cambió, así que el piloto no se repitió.
+
 Estados copiados tal cual de `fms solve` (ninguno es estado del runner en este piloto). Pared = `fms solve`
 medido por el runner; RSS = `ru_maxrss` de `fms solve`. Etapa dominante = la de mayor `wall_seconds` en
 `stage_profile.stages` (siempre `search`, que en la referencia engloba construcción y CP-SAT); entre paréntesis,

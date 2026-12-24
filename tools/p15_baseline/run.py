@@ -33,7 +33,7 @@ solver_config.workers. Si el protocolo declara memory_cap_mb, el runner suma VmR
 procesos del grupo de la ejecución en cada vuelta del bucle de espera y mata el grupo al superarlo: la fila
 queda en MEMOUT (estado del runner, no del solver; el de fms, si lo hubo, queda en solve_status). También es
 MEMOUT una ejecución cuyo ru_maxrss final supera el tope aunque el muestreo no lo viera. Esas filas añaden
-solver_seconds, memory_cap_mb y peak_group_rss_kib (máximo de la suma muestreada). Un protocolo sin esas claves
+solver_seconds, memory_cap_mb, solver_workers y peak_group_rss_kib (máximo de la suma muestreada). Un protocolo sin esas claves
 (la línea base) da las mismas órdenes y filas que antes.
 """
 import argparse
@@ -115,11 +115,20 @@ def _is_extended(protocol):
     return 'memory_cap_mb' in protocol or any('solver_seconds' in b for b in protocol['budgets'])
 
 
-def accepts_iteration_limits(profile):
-    """Whether `fms solve --profile <profile>` accepts --max-iterations and --bound-seconds (same sets as fms)."""
+def iteration_limits(profile):
+    """(accepts --max-iterations, accepts --bound-seconds) for `fms solve --profile <profile>` (same sets as fms).
+
+    `auto` keeps the baseline behaviour (both flags passed, fms resolves the profile)."""
     from fms.cli import ITERATIVE_SPATIAL_PROFILES
     from fms.layout.config import BUDGETED_SPATIAL_PROFILES
-    return profile == 'auto' or (profile in ITERATIVE_SPATIAL_PROFILES and profile in BUDGETED_SPATIAL_PROFILES)
+    if profile == 'auto':
+        return True, True
+    return profile in ITERATIVE_SPATIAL_PROFILES, profile in BUDGETED_SPATIAL_PROFILES
+
+
+def accepts_iteration_limits(profile):
+    """Whether `fms solve --profile <profile>` accepts both --max-iterations and --bound-seconds."""
+    return all(iteration_limits(profile))
 
 
 def run_id_of(path, seed, wall_seconds):
@@ -219,13 +228,15 @@ def _curve(plan, makespan, solve_wall):
 
 def solve_arguments(method, budget, instance_max_time_seconds, variant_path, work):
     """`fms solve` arguments of one run, with the max_iterations / bound_seconds it carries (None if not passed)."""
-    limits = accepts_iteration_limits(method['profile'])
-    bound_seconds = float(min(budget['bound_seconds_max'], instance_max_time_seconds)) if limits else None
-    max_iterations = budget['max_iterations'] if limits else None
+    iterative, budgeted = iteration_limits(method['profile'])
+    max_iterations = budget['max_iterations'] if iterative else None
+    bound_seconds = float(min(budget['bound_seconds_max'], instance_max_time_seconds)) if budgeted else None
     args = ['solve', '--profile', method['profile'], '--instance', str(variant_path), '--out', str(work),
             '--routing-seconds', repr(float(budget['routing_seconds']))]
-    if limits:
-        args += ['--max-iterations', str(int(max_iterations)), '--bound-seconds', repr(bound_seconds)]
+    if iterative:
+        args += ['--max-iterations', str(int(max_iterations))]
+    if budgeted:
+        args += ['--bound-seconds', repr(bound_seconds)]
     if method.get('portfolio_strategy') and method['profile'] == 'spatial-portfolio':
         args += ['--portfolio-strategy', method['portfolio_strategy']]
     if method.get('stage_profile', True):
