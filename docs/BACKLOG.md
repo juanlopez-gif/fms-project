@@ -504,3 +504,9 @@ Estado P15-T08 (SCIENTIFIC, CRITICAL): verificada PASS (ciclo 1, commit verifica
 | P15-T08-V-NF3 | DISCOVERED | LOW | `git worktree list` muestra `/tmp/t05base` y `/tmp/t05patch` (54e659b), ajenos a esta tarea; AGENTS.md §5 prohíbe worktrees permanentes. | Retirarlos con `git worktree remove` si ya no se usan. |
 | P15-T08-NF1 | DISCOVERED | LOW | Hallazgo del Implementador: con `pywraplp`, HiGHS acepta `random_seed` aunque `SetSolverSpecificParametersAsString` devuelva False (confirmado por V-NF2); se registra `seed_applied=true` para HIGHS. | Ver P15-T08-V-NF2. |
 | P15-T08-NF2 | DISCOVERED | LOW | HiGHS imprime su cabecera por stdout aunque se llame a `SuppressOutput()`; `run.py` escribe las filas solo en `--out`, el JSONL queda limpio (verificado). | Informativo. |
+
+Estado P15-T06a (BUGFIX, HIGH): verificada PASS (ciclo 1, commit verificado f309200 sobre main 36921f0; 3 ficheros, +74/−1, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgo nuevo (DISCOVERED).
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P15-T06a-NF1 | DISCOVERED | LOW | Los `plan_hash` publicados antes de este cambio (`results/p14_campaign`, `results/p15_baseline`, …) incluyen `production_seed_hash` con tiempo de pared y no son reproducibles; no se reescriben. Observación: `ruff` no está en `~/fms_venv`, la parte F de AC5 solo la comprueba la CI. | Tenerlo en cuenta al comparar hashes antiguos con nuevos; no reescribir resultados congelados. |
