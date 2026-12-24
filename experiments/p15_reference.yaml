@@ -1,0 +1,88 @@
+# P15-T09a: protocolo CONGELADO de la referencia compacta (perfil spatial-reference, P15-T05) sobre la batería de
+# P15-T03 (AGENTS.md §13.1): mismas instancias (path, content_hash y orden), mismas semillas y mismos presupuestos
+# de usuario que experiments/p15_baseline.yaml. Lo ejecuta tools/p15_baseline/run.py; lo lanza P15-T09b y lo
+# recoge P15-T09c. Informe: docs/tasks/P15-T09a_protocolo.md. Piloto: docs/tasks/P15-T09a_piloto/.
+schema_version: '1'
+protocol_id: p15_reference
+frozen_on: '2026-12-24'
+base_commit: ea21f18
+method:
+  # `fms solve --profile spatial-reference` rechaza --max-iterations y --bound-seconds: el runner no los pasa y
+  # las filas los dejan en null. --routing-seconds es, en la referencia, el límite de CONSTRUCCIÓN del modelo.
+  profile: spatial-reference
+  stage_profile: true
+instances:
+  - path: instances/stress/two_alviks_high_load.yaml
+    content_hash: de03bfa9de821c80052177802f2f22947bc26c3697dae7ca56874a19587f275f
+  - path: instances/demo/alvik_bottleneck.yaml
+    content_hash: 84d0e23bf19a49b42eb03fc5a18d61ebdc0e8161835b0c7d3c9c2dd57b42650d
+  - path: instances/demo/cell_d05.yaml
+    content_hash: e41abd03bbb83d2190ff7adde3a3193fc04846571412a2804ee00881ebd4bcb9
+  - path: instances/demo/expanded_d05.yaml
+    content_hash: 69eae203d50962c65ebef54fec09bb589119cf08f4d49f867ab71cf342d70cf7
+  - path: instances/tiny/p1_alternatives.yaml
+    content_hash: fc7346e4205040558a658b28cc0823086a75973c02a2f5f974f5cf90b963e34b
+  - path: instances/tiny/p2_competing.yaml
+    content_hash: a8778dbcb70f48e6785bb4c770a34704d721d5cfaae2403ff2aabf712310a350
+  - path: instances/perturbations/portable_cell_d05.json
+    content_hash: fb8fce3535397664e66c29cf99a41c475b0d436eb186f928117a020535352421
+  - path: instances/benchmarks/route_templates_d05.json
+    content_hash: 23ae531ece6ea6b30128dfda50c59638068b71c3504d43457d4cd24b899e8fc6
+curve_clock: wall
+seeds: [0, 1, 2]
+# Regla de traducción (sin constantes por instancia), con W = presupuesto de usuario de reloj en segundos:
+#   routing_seconds  = 0.5 W   (límite de pared de la construcción: grafos, autómatas y modelo CP-SAT)
+#   solver_seconds   = 0.25 W  (solver_config.max_time_seconds de la variante: pared de CADA pasada CP-SAT; hay
+#                               hasta dos pasadas, makespan y después movimiento con el makespan fijado)
+#   => construcción + 2 pasadas <= 0.5 W + 2 x 0.25 W = W
+#   wall_cap_seconds = 2 W + 60 (tope de pared de fms solve + fms verify; al superarlo, TIMEOUT), como la línea base
+budgets:
+  - wall_seconds: 30
+    routing_seconds: 15.0
+    solver_seconds: 7.5
+    wall_cap_seconds: 120
+  - wall_seconds: 300
+    routing_seconds: 150.0
+    solver_seconds: 75.0
+    wall_cap_seconds: 660
+  - wall_seconds: 1800
+    routing_seconds: 900.0
+    solver_seconds: 450.0
+    wall_cap_seconds: 3660
+translation_rule: >-
+  El presupuesto de usuario W es de reloj. La referencia compacta tiene dos fases y ambas se limitan en PARED:
+  la construcción (grafos de vehículo, autómatas y modelo CP-SAT conjunto) recibe routing_seconds = 0.5 W, que se
+  pasa como --routing-seconds y es el plazo de construcción de spatial-reference; si se agota, fms devuelve UNKNOWN
+  con BUDGET_EXHAUSTED sin invocar el solver y la fila lo registra tal cual. La búsqueda CP-SAT usa
+  solver_config.max_time_seconds de la instancia, que el runner sustituye en la variante por solver_seconds =
+  0.25 W (y workers por solver_workers = 1, random_seed por la semilla). Esa búsqueda es de reloj de pared y NO
+  determinista: su resultado puede cambiar entre repeticiones y con la carga de la máquina aunque la semilla y los
+  límites sean los mismos. La referencia hace hasta DOS pasadas CP-SAT, cada una con el límite completo: la primera
+  minimiza el makespan y, si encuentra solución, la segunda minimiza el movimiento con el makespan fijado. Por eso
+  solver_seconds es la cuarta parte de W y no la mitad: construcción + 2 pasadas suman como mucho W, y la carga,
+  la publicación y fms verify quedan dentro del tope de pared wall_cap_seconds = 2 W + 60, que corta la ejecución
+  (TIMEOUT). No hay ninguna constante por instancia: el mismo 0.5 W y 0.25 W valen para las ocho; el
+  solver_config.max_time_seconds propio de cada instancia no se usa. Además se aplica un tope de memoria por
+  ejecución (memory_cap_mb): el runner suma la RSS del grupo de procesos de la ejecución y lo mata al superarlo
+  (MEMOUT, estado del runner). Lo reproducible por fila son los límites declarados; estado, makespan, cota y
+  tiempos de una búsqueda de pared son telemetría no reproducible.
+processes: 2
+memory_cap_mb: 5120
+solver_workers: 1
+# Coste (AGENTS.md §13.3), regla a priori (no depende de resultados por instancia):
+#   estimado: cada ejecución consume su W completo (construcción + 2 pasadas = W) y los procesos van siempre llenos:
+#             (30 + 300 + 1800) x 8 instancias x 3 semillas / 2 procesos = 25560 s
+#   peor caso: todas las ejecuciones agotan wall_cap_seconds: (120 + 660 + 3660) x 24 / 2 = 53280 s (< 86400)
+#   memoria: el tope memory_cap_mb por proceso (5120 MB) x 2 procesos = 10240 MB (<= 10240 MB)
+cost:
+  runs: 72
+  estimated_total_seconds: 25560
+  worst_case_seconds: 53280
+  peak_memory_mb_per_process: 5120
+  rule: estimado = suma(W) x 24 / processes; peor caso = suma(wall_cap_seconds) x 24 / processes; memoria = memory_cap_mb
+  segments:
+    - {id: b30, runs: 24, estimated_seconds: 360, worst_case_seconds: 1440}
+    - {id: b300, runs: 24, estimated_seconds: 3600, worst_case_seconds: 7920}
+    - {id: b1800_s0, runs: 8, estimated_seconds: 7200, worst_case_seconds: 14640}
+    - {id: b1800_s1, runs: 8, estimated_seconds: 7200, worst_case_seconds: 14640}
+    - {id: b1800_s2, runs: 8, estimated_seconds: 7200, worst_case_seconds: 14640}

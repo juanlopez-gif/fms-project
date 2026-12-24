@@ -24,6 +24,17 @@ perf_counter (routing/parallel.py elapsed(), work_budget.wall()); son telemetrí
 de la carga (procesos simultáneos). Lo determinista y reproducible es el límite y el consumo del reloj de
 trabajo: budget_limit_units, budget_used_units y budget_units_per_nominal_second, copiados tal cual de la
 metadata del plan (el runner nunca los calcula ni los convierte en tiempos de curva).
+
+Protocolos con perfil sin presupuesto iterativo (P15-T09a, experiments/p15_reference.yaml, spatial-reference).
+Con un perfil que `fms solve` no acepta con --max-iterations / --bound-seconds, el runner no los pasa y la
+fila los deja en null. Si el presupuesto declara solver_seconds, se escribe en solver_config.max_time_seconds
+de la variante (límite de pared de CADA pasada CP-SAT) y, si el protocolo declara solver_workers, en
+solver_config.workers. Si el protocolo declara memory_cap_mb, el runner suma VmRSS de /proc de todos los
+procesos del grupo de la ejecución en cada vuelta del bucle de espera y mata el grupo al superarlo: la fila
+queda en MEMOUT (estado del runner, no del solver; el de fms, si lo hubo, queda en solve_status). También es
+MEMOUT una ejecución cuyo ru_maxrss final supera el tope aunque el muestreo no lo viera. Esas filas añaden
+solver_seconds, memory_cap_mb y peak_group_rss_kib (máximo de la suma muestreada). Un protocolo sin esas claves
+(la línea base) da las mismas órdenes y filas que antes.
 """
 import argparse
 import datetime
@@ -47,6 +58,7 @@ ROW_FIELDS = ('run_id', 'instance_path', 'instance_content_hash', 'seed', 'budge
               'peak_rss_kib', 'wall_seconds', 'curve', 'plan_sha256', 'budget_used_units', 'budget_limit_units',
               'budget_units_per_nominal_second')
 POLL_SECONDS = 0.05
+MEMOUT = 'MEMOUT'
 _LOCK = threading.Lock()
 
 
@@ -72,13 +84,42 @@ def load_protocol(path):
     if not isinstance(protocol['method'], dict) or not str(protocol['method'].get('profile', '')).startswith(
             ('auto', 'spatial-')):
         raise ValueError('method.profile must be auto or a spatial profile')
+    reference = _is_extended(protocol)
+    required = ('wall_seconds', 'routing_seconds', 'solver_seconds', 'wall_cap_seconds') if reference else \
+        ('wall_seconds', 'routing_seconds', 'max_iterations', 'bound_seconds_max', 'wall_cap_seconds')
     for budget in protocol['budgets']:
-        for key in ('wall_seconds', 'routing_seconds', 'max_iterations', 'bound_seconds_max', 'wall_cap_seconds'):
+        for key in required:
             if key not in budget:
                 raise ValueError(f'budget lacks {key}')
         if not budget['wall_cap_seconds'] > 0:
             raise ValueError('wall_cap_seconds must be positive')
+        if 'solver_seconds' in budget and not (_number(budget['solver_seconds']) and budget['solver_seconds'] > 0):
+            raise ValueError('solver_seconds must be a positive number (solver_config.max_time_seconds)')
+    if 'memory_cap_mb' in protocol and not (isinstance(protocol['memory_cap_mb'], int)
+                                            and not isinstance(protocol['memory_cap_mb'], bool)
+                                            and protocol['memory_cap_mb'] > 0):
+        raise ValueError('memory_cap_mb must be a positive integer')
+    if 'solver_workers' in protocol and not (isinstance(protocol['solver_workers'], int)
+                                             and not isinstance(protocol['solver_workers'], bool)
+                                             and protocol['solver_workers'] >= 1):
+        raise ValueError('solver_workers must be a positive integer')
     return protocol
+
+
+def _number(value):
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _is_extended(protocol):
+    """P15-T09a protocol keys present (memory cap or per-pass solver seconds): rows carry the extra fields."""
+    return 'memory_cap_mb' in protocol or any('solver_seconds' in b for b in protocol['budgets'])
+
+
+def accepts_iteration_limits(profile):
+    """Whether `fms solve --profile <profile>` accepts --max-iterations and --bound-seconds (same sets as fms)."""
+    from fms.cli import ITERATIVE_SPATIAL_PROFILES
+    from fms.layout.config import BUDGETED_SPATIAL_PROFILES
+    return profile == 'auto' or (profile in ITERATIVE_SPATIAL_PROFILES and profile in BUDGETED_SPATIAL_PROFILES)
 
 
 def run_id_of(path, seed, wall_seconds):
@@ -94,21 +135,52 @@ def row_complete(file):
     return isinstance(row, dict) and all(field in row for field in ROW_FIELDS)
 
 
-def _run_measured(cmd, cwd, env, log_path, cap):
+def group_rss_kib(pgid):
+    """Sum of VmRSS (KiB) of every live process whose process group is pgid (Linux /proc)."""
+    total = 0
+    for entry in os.scandir('/proc'):
+        if not entry.name.isdigit():
+            continue
+        try:
+            with open(f'/proc/{entry.name}/stat') as f:
+                stat = f.read()
+            if int(stat[stat.rindex(')') + 2:].split()[2]) != pgid:
+                continue
+            with open(f'/proc/{entry.name}/status') as f:
+                for line in f:
+                    if line.startswith('VmRSS:'):
+                        total += int(line.split()[1])
+                        break
+        except (OSError, ValueError, IndexError):
+            continue
+    return total
+
+
+def _run_measured(cmd, cwd, env, log_path, cap, memory_cap_kib=None, memory=None):
     """Run cmd with its output to log_path; kill its process group past cap seconds.
 
-    Returns (exit_code or None on timeout, wall_seconds, ru_maxrss_kib or None, stdout_text)."""
+    With memory_cap_kib, the summed VmRSS of the process group is sampled on every poll and the group is killed
+    once it exceeds the cap; `memory` (a dict) then receives hit=True and peak_group_kib (the sampled maximum).
+    Returns (exit_code or None on timeout / memory kill, wall_seconds, ru_maxrss_kib or None, stdout_text)."""
     out_path = Path(str(log_path) + '.stdout')
+    memory = {} if memory is None else memory
+    memory.update(hit=False, peak_group_kib=None)
     with open(out_path, 'w') as out, open(log_path, 'w') as err:
         started = time.monotonic()
         proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=out, stderr=err, start_new_session=True)
-        timed_out, status, usage = False, None, None
+        killed, status, usage = False, None, None
         while True:
             pid, status, usage = os.wait4(proc.pid, os.WNOHANG)
             if pid:
                 break
-            if time.monotonic() - started > cap:
-                timed_out = True
+            over_memory = False
+            if memory_cap_kib is not None:
+                rss = group_rss_kib(proc.pid)
+                memory['peak_group_kib'] = max(rss, memory['peak_group_kib'] or 0)
+                over_memory = rss > memory_cap_kib
+            if over_memory or time.monotonic() - started > cap:
+                killed = True
+                memory['hit'] = over_memory
                 try:
                     os.killpg(proc.pid, signal.SIGKILL)
                 except ProcessLookupError:
@@ -118,9 +190,14 @@ def _run_measured(cmd, cwd, env, log_path, cap):
             time.sleep(POLL_SECONDS)
         wall = time.monotonic() - started
         proc.returncode = os.waitstatus_to_exitcode(status)
+        if killed:  # leftovers of the group (grandchildren) must not survive the run
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
     stdout = out_path.read_text(errors='replace')
     peak = int(usage.ru_maxrss) if usage is not None and usage.ru_maxrss > 0 else None
-    return (None if timed_out else proc.returncode), wall, peak, stdout
+    return (None if killed else proc.returncode), wall, peak, stdout
 
 
 def _curve(plan, makespan, solve_wall):
@@ -140,16 +217,40 @@ def _curve(plan, makespan, solve_wall):
     return [dict(wall_seconds=float(solve_wall), makespan=makespan)], 'single_point_solve_wall'
 
 
+def solve_arguments(method, budget, instance_max_time_seconds, variant_path, work):
+    """`fms solve` arguments of one run, with the max_iterations / bound_seconds it carries (None if not passed)."""
+    limits = accepts_iteration_limits(method['profile'])
+    bound_seconds = float(min(budget['bound_seconds_max'], instance_max_time_seconds)) if limits else None
+    max_iterations = budget['max_iterations'] if limits else None
+    args = ['solve', '--profile', method['profile'], '--instance', str(variant_path), '--out', str(work),
+            '--routing-seconds', repr(float(budget['routing_seconds']))]
+    if limits:
+        args += ['--max-iterations', str(int(max_iterations)), '--bound-seconds', repr(bound_seconds)]
+    if method.get('portfolio_strategy') and method['profile'] == 'spatial-portfolio':
+        args += ['--portfolio-strategy', method['portfolio_strategy']]
+    if method.get('stage_profile', True):
+        args += ['--stage-profile']
+    return args, max_iterations, bound_seconds
+
+
 def execute(root, out, protocol, case):
     """One (instance, seed, budget) run; returns its row (never raises for a solver outcome)."""
     from fms.domain.schemas import load_instance
     path, content_hash, seed, budget = case
     run_id = run_id_of(path, seed, budget['wall_seconds'])
     instance = load_instance(root / path)
+    extended = _is_extended(protocol)
+    solver_update = dict(random_seed=seed)
+    if 'solver_seconds' in budget:
+        solver_update['max_time_seconds'] = float(budget['solver_seconds'])
+    if 'solver_workers' in protocol:
+        solver_update['workers'] = int(protocol['solver_workers'])
     variant = instance.model_copy(update=dict(
-        solver_config=instance.solver_config.model_copy(update=dict(random_seed=seed)),
+        solver_config=instance.solver_config.model_copy(update=solver_update),
         seeds=instance.seeds.model_copy(update=dict(solver=seed))))
-    variant_path = out / 'instances' / f'{Path(path).stem}__s{seed}.json'
+    type(variant).model_validate(variant.model_dump(mode='json'))  # schema limits of the instance (fails loudly)
+    suffix = f'__b{budget["wall_seconds"]:g}' if 'solver_seconds' in budget else ''
+    variant_path = out / 'instances' / f'{Path(path).stem}__s{seed}{suffix}.json'
     with _LOCK:
         if not variant_path.is_file():
             atomic_write(variant_path, json.dumps(variant.model_dump(mode='json'), indent=1, sort_keys=True) + '\n')
@@ -158,20 +259,18 @@ def execute(root, out, protocol, case):
         shutil.rmtree(work)
     work.parent.mkdir(parents=True, exist_ok=True)
     method = protocol['method']
-    bound_seconds = float(min(budget['bound_seconds_max'], instance.solver_config.max_time_seconds))
     cap = float(budget['wall_cap_seconds'])
     env = dict(os.environ, PYTHONPATH=os.pathsep.join(
         [str(root / 'src')] + ([os.environ['PYTHONPATH']] if os.environ.get('PYTHONPATH') else [])))
     fms = [sys.executable, '-m', 'fms.cli', '--root', str(root)]
-    cmd = fms + ['solve', '--profile', method['profile'], '--instance', str(variant_path), '--out', str(work),
-                 '--routing-seconds', repr(float(budget['routing_seconds'])),
-                 '--max-iterations', str(int(budget['max_iterations'])), '--bound-seconds', repr(bound_seconds)]
-    if method.get('portfolio_strategy') and method['profile'] == 'spatial-portfolio':
-        cmd += ['--portfolio-strategy', method['portfolio_strategy']]
-    if method.get('stage_profile', True):
-        cmd += ['--stage-profile']
+    solve_args, max_iterations, bound_seconds = solve_arguments(
+        method, budget, instance.solver_config.max_time_seconds, variant_path, work)
+    cmd = fms + solve_args
     logs = out / 'logs'
-    code, wall, peak, stdout = _run_measured(cmd, out, env, logs / f'{run_id}.solve.log', cap)
+    memory_cap_kib = int(protocol['memory_cap_mb']) * 1024 if 'memory_cap_mb' in protocol else None
+    memory = {}
+    code, wall, peak, stdout = _run_measured(cmd, out, env, logs / f'{run_id}.solve.log', cap, memory_cap_kib, memory)
+    memout = memory['hit']
     result = None
     if code is not None:
         try:
@@ -180,18 +279,24 @@ def execute(root, out, protocol, case):
             result = None
         if not (isinstance(result, dict) and isinstance(result.get('status'), str)):
             result = None
-    solve_status = 'TIMEOUT' if code is None else result['status'] if result else 'ERROR'
+    solve_status = (MEMOUT if memout else 'TIMEOUT') if code is None else result['status'] if result else 'ERROR'
+    if memory_cap_kib is not None and peak is not None and peak > memory_cap_kib and not memout:
+        memout = True  # cap exceeded between samples (final ru_maxrss): the run broke the protocol
     plan_file = work / 'plan.json'
     verify_code, verify_wall = None, 0.0
-    if code is not None and plan_file.is_file():
+    if code is not None and not memout and plan_file.is_file():
         left = max(cap - wall, 1.0)
+        verify_memory = {}
         verify_code, verify_wall, _, _ = _run_measured(
             fms + ['verify', '--instance', str(variant_path), '--plan', str(plan_file)], out, env,
-            logs / f'{run_id}.verify.log', left)
+            logs / f'{run_id}.verify.log', left, memory_cap_kib, verify_memory)
         if verify_code is None:
-            solve_status = 'TIMEOUT'
+            if verify_memory['hit']:
+                memout = True
+            else:
+                solve_status = 'TIMEOUT'
     executable = bool(result and result.get('executable') is True and code == 0 and verify_code == 0
-                      and solve_status != 'TIMEOUT')
+                      and solve_status != 'TIMEOUT' and not memout)
     plan = json.loads(plan_file.read_text()) if plan_file.is_file() else {}
     metrics_file = work / 'metrics.json'
     metrics = json.loads(metrics_file.read_text()) if metrics_file.is_file() else {}
@@ -209,12 +314,14 @@ def execute(root, out, protocol, case):
     status = solve_status
     if status == 'OPTIMAL' and not (executable and best_bound == makespan):
         status = 'FEASIBLE'  # OPTIMAL only with best_bound == validated makespan (INV-011); verbatim in solve_status
+    if memout:
+        status = MEMOUT  # runner status (memory cap); whatever fms said, if anything, stays in solve_status
     meta = plan.get('metadata') or {}
     stage = metrics.get('stage_profile') if isinstance(metrics, dict) else None
-    return dict(
+    row = dict(
         run_id=run_id, instance_path=path, instance_content_hash=content_hash, seed=seed,
         budget_wall_seconds=budget['wall_seconds'], routing_seconds=budget['routing_seconds'],
-        max_iterations=budget['max_iterations'], bound_seconds=bound_seconds, wall_cap_seconds=budget['wall_cap_seconds'],
+        max_iterations=max_iterations, bound_seconds=bound_seconds, wall_cap_seconds=budget['wall_cap_seconds'],
         solve_exit_code=code, status=status, executable=executable, verify_exit_code=verify_code,
         first_valid_wall_seconds=first, makespan=makespan, best_bound=best_bound, bound_method=bound_method,
         gap=gap, peak_rss_kib=peak, wall_seconds=round(wall, 3), curve=curve, plan_sha256=plan_sha,
@@ -228,6 +335,10 @@ def execute(root, out, protocol, case):
                           if meta.get('budget_used_units') is not None and meta.get('budget_units_per_nominal_second')
                           and wall > 0 else None),
         stage_profile=stage)
+    if extended:
+        row.update(solver_seconds=budget.get('solver_seconds'), memory_cap_mb=protocol.get('memory_cap_mb'),
+                   solver_workers=protocol.get('solver_workers'), peak_group_rss_kib=memory['peak_group_kib'])
+    return row
 
 
 def _split(text, cast=str):
