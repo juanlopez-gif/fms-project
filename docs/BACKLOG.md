@@ -517,3 +517,12 @@ Estado P15-T06b (FEATURE, HIGH): verificada PASS (ciclo 1, commit verificado 867
 |---|---|---|---|---|
 | P15-T06b-V-NF1 | DISCOVERED | LOW | `docs/tasks/P15-T06b_lns.md` (línea 53) cita para el caso A el plan_hash `6781ac36…aa4c7`; en el commit verificado se obtiene `f5aee897…577880` (mismo objetivo 226, idéntico entre procesos y cargas). Causa probable: `logical_plan` conserva `code_snapshot`, que cambia entre el árbol sin commit y el commit. | Informativo; el hash documentado no es reproducible desde el commit. |
 | P15-T06b-V-NF2 | DISCOVERED | LOW | `ruff` no está en `~/fms_venv`; la parte F de AC5 solo la comprueba la CI (ya señalado como P15-T06b-NF1). | Informativo. |
+
+Estado P15-T09a (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado a5d7b95 sobre main ea21f18; 7 ficheros, +549/−25, 0 desvío de alcance; resultado científico POSITIVE: H-T09a de diseño). Hallazgos nuevos (DISCOVERED).
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P15-T09a-V-NF1 | DISCOVERED | MEDIUM | Las filas de `docs/tasks/P15-T09a_piloto/runs.jsonl` no registran por qué la referencia devolvió UNKNOWN (`stop_reason: null`; sin `solver_invoked` ni `build_runtime`). «BUDGET_EXHAUSTED, solver no invocado» (3 instancias) sale del plan en `artifacts/`, no de las filas. | En P15-T09b copiar esos campos a la fila o recogerlos de los planes; P15-T09c necesita distinguir «no construyó» de «buscó sin solución». |
+| P15-T09a-NF1 | DISCOVERED | LOW | `fms solve --profile spatial-reference` informa `bound_method` con dos grafías (`joint_cp_sat` sin cota, `cp_sat_joint` con cota). Se copian tal cual. | Agrupar por ambas grafías en P15-T09c o unificar en una tarea de código. |
+| P15-T09a-NF2 | DISCOVERED | LOW | La máquina muestra 4 núcleos y 15,8 GB, no los 8 núcleos y 13 GB de AGENTS.md §13.3. El protocolo (2 procesos × 1 worker, 10 240 MB) cabe en ambos casos. | Informativo para T09b. |
+| P15-T09a-NF3 | DISCOVERED | LOW | Margen de memoria: alvik_bottleneck usa el 96 % del tope (4909 de 5120 MB) a W = 30 s; con construcción de 150/900 s son previsibles MEMOUT. Dato del protocolo, no defecto. | Informativo para T09b/T09c (los MEMOUT se publican tal cual). |

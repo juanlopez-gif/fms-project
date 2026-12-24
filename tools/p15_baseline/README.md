@@ -32,6 +32,26 @@ python tools/p15_baseline/run.py --protocol experiments/p15_baseline.yaml --out 
 - `--pid-file F` escribe en `F` el PID del propio proceso `run.py` (`os.getpid()`) antes de empezar. Para detener
   la campaña: matar ese PID y el grupo de procesos de cada `fms solve` en curso (cada uno tiene sesión propia).
 
+## Protocolo de la referencia compacta (P15-T09a)
+
+`experiments/p15_reference.yaml` (perfil `spatial-reference`, misma batería, semillas y presupuestos de usuario
+que la línea base; informe `docs/tasks/P15-T09a_protocolo.md`) se ejecuta con el mismo `run.py`:
+
+```sh
+python tools/p15_baseline/run.py --protocol experiments/p15_reference.yaml --out DIR [--budgets 30] [--seeds 0]
+```
+
+- Con un perfil que `fms solve` no acepta con `--max-iterations` / `--bound-seconds` (`spatial-reference`),
+  el runner no los pasa y la fila los deja en `null`. `--routing-seconds` es el plazo de construcción.
+- `solver_seconds` del presupuesto se escribe en `solver_config.max_time_seconds` de la variante (pared de
+  cada pasada CP-SAT) y `solver_workers` del protocolo en `solver_config.workers`; la variante se llama
+  `DIR/instances/<instancia>__s<semilla>__b<W>.json`.
+- `memory_cap_mb`: en cada vuelta del bucle de espera se suma `VmRSS` de `/proc` de todo el grupo de procesos
+  de la ejecución; al superar el tope se mata el grupo y la fila queda en `MEMOUT` (estado del runner; el de
+  fms, si lo hubo, queda en `solve_status`). También es `MEMOUT` una ejecución cuyo `ru_maxrss` final supera el
+  tope. Estas filas añaden `solver_seconds`, `memory_cap_mb`, `solver_workers` y `peak_group_rss_kib`.
+- Un protocolo sin `memory_cap_mb` ni `solver_seconds` (la línea base) da las mismas órdenes y filas que antes.
+
 ## summarize.py (P15-T03c)
 
 ```sh
