@@ -16,7 +16,8 @@ P15-T03a2 (protocolo de la línea base P15: curva y primer plan rotulados como P
 
 P15-CI6 (repara la CI de `main`: borra `import math` sin uso de `tools/p15_baseline/run.py`, F401 de ruff) verificada PASS en el ciclo 1 (commit verificado `2bca78f`), pendiente de merge.
 P15-T03b (lanzamiento desacoplado de la línea base P15: 72 ejecuciones, PID 246538 en el clon `/home/iselenovo/fms_project_p15_baseline` sobre `main` `2f1ebb8`) verificada PASS en el ciclo 1 (commit verificado `f938cb5`), pendiente de merge. La campaña sigue en curso; los resultados los recoge P15-T03c. Resultado científico: NOT_APPLICABLE.
-P15-T03c (línea base P15 recogida en `results/p15_baseline/` con tablas regenerables con un comando y repetición de control; H-T03c POSITIVE: 8/8 ejecuciones semilla 0 / 30 s reproducen la parte determinista; 63 FEASIBLE, 9 ERROR de `p1_alternatives`) verificada PASS en el ciclo 1 (commit verificado `52343b3`), pendiente de merge. La campaña P15-T03b terminó (PID 246538 ya no existe). Siguiente: P15-T04.
+P15-T03c (línea base P15 recogida en `results/p15_baseline/` con tablas regenerables con un comando y repetición de control; H-T03c POSITIVE: 8/8 ejecuciones semilla 0 / 30 s reproducen la parte determinista; 63 FEASIBLE, 9 ERROR de `p1_alternatives`) verificada PASS en el ciclo 1 (commit verificado `52343b3`), pendiente de merge. La campaña P15-T03b terminó (PID 246538 ya no existe). 
+P15-T04 (ADR D-07, la «D-04» del plan P15: se ejecutan T05, T06, T07 y T08, orden T07 → T05 → T08 → T06) verificada PASS en el ciclo 1 (commit verificado `61a0811`), pendiente de merge. Siguiente: P15-T07.
 
 Siguiente fase: **P15 — Motor: mejores planes y mejores cotas** (`docs/phases/P15_MOTOR_Y_COTAS.md`). Reglas
 comunes de P15–P20 en `AGENTS.md` §13: medir contra la batería, las semillas y los presupuestos congelados en
