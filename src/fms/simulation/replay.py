@@ -1,10 +1,11 @@
 """Strict exported-plan replay; offline verification supplements the engine."""
 from fms.simulation.engine import Engine
 
-def replay(instance,plan,*,code_snapshot='unversioned',max_events=100000):
+def replay(instance,plan,*,code_snapshot='unversioned',max_events=100000,plan_hash=None):
+    # plan_hash, when given, is plan_digest of this exact plan already computed by the caller.
     from fms.validation.spacetime import plan_digest
     raw=plan.model_dump() if hasattr(plan,'model_dump') else plan
-    digest=plan_digest(raw)
+    digest=plan_digest(raw) if plan_hash is None else plan_hash
     spatial=raw.get('model_profile')=='FLEET_SPATIAL'
     engine=Engine(instance,plan_hash=digest,code_snapshot=code_snapshot,spatial=spatial)
     if raw.get('model_profile') not in {'FLEET_TEMPORAL','FLEET_SPATIAL'}:
