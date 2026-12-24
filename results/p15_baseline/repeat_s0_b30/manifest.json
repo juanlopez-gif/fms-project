@@ -1,0 +1,14 @@
+{
+ "command": "tools/p15_baseline/run.py --protocol experiments/p15_baseline.yaml --out /home/iselenovo/fms_agent_runs/tasks/P15-T03c/repeat_s0_b30 --budgets 30 --seeds 0",
+ "commit": "1f0c20f8953e8f3f20dce848dffc13354ee58826",
+ "executed_runs": 8,
+ "finished": "2026-12-23T22:49:35+00:00",
+ "ortools_version": "9.15.6755",
+ "processes": 4,
+ "protocol_sha256": "974ed3e78bf508b4c9d977e5885c6ea6081a2651ddb33ff9eb0970e0320a6d67",
+ "python_version": "3.12.3",
+ "rows": 8,
+ "runs_sha256": "07715a7b1f3ac7e04582e9b96dbc36845974759ba45397ce8473c4e79ef9ece4",
+ "selected_runs": 8,
+ "started": "2026-12-23T22:48:36+00:00"
+}

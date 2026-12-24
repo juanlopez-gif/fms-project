@@ -450,3 +450,11 @@ Estado P15-T03b (OPERATIONS, HIGH): verificada PASS (ciclo 1, commit verificado 
 |---|---|---|---|---|
 | P15-T03b-NF1 | DISCOVERED | LOW | El informe de implementación declara «NET LOC: 72»; el diff real es +50 netas (fuente: verify_c1.md). Sin efecto sobre el entregable. | Informativo. |
 | P15-T03b-NF2 | DISCOVERED | LOW | El padre de `run.py` (PPID 246535) es la shell del Implementador, cuyo cmdline contiene «p15_baseline/run.py»: `pgrep -af '[p]15_baseline/run.py'` la cuenta mientras viva (fuente: verify_c1.md). | P15-T03c debe basarse en `campaign.pid` (246538), no en un recuento de pgrep. |
+
+Estado P15-T03c (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado 52343b3 sobre main 1f0c20f; 11 ficheros, 0 desvío de alcance; resultado científico POSITIVE: H-T03c, 8/8 ejecuciones coinciden en la parte determinista). Hallazgos nuevos (DISCOVERED): P15-T03c-VNF1, P15-T03c-VNF2, P15-T03c-VNF3. Sin movimientos de ciclo de vida.
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P15-T03c-VNF1 | DISCOVERED | LOW | `run.py` no impide dos procesos concurrentes sobre el mismo directorio de salida (sin cerrojo): el primer lanzamiento de la repetición se solapó con otro, el manifest quedó contaminado (executed_runs 6) y se descartó fuera del repo; se relanzó una vez, dentro de stop_conditions. El informe dice «un único proceso» por una única invocación; el manifest registra processes=4 (fuente: verify_c1.md). | Añadir un cerrojo en `tools/p15_baseline/run.py` en una tarea futura. |
+| P15-T03c-VNF2 | DISCOVERED | LOW | Las 8 check_self_tests del oráculo del Decisor (selftest_t03c.sh) fallan con «fixture … failed»: `make_fixture.py` hace `git checkout --detach main` en un clon donde `main` solo existe como `origin/main` cuando el origen está en otra rama. Defecto del fixture, no del cambio; el Verificador reprodujo a mano los casos adversariales y el oráculo los detecta (fuente: verify_c1.md). | Corregir el fixture del oráculo (usar `origin/main` o `HEAD`). |
+| P15-T03c-VNF3 | DISCOVERED | LOW | `budget_used_units` supera `budget_limit_units` (`expanded_d05` 30 s: 115 916 > 115 500, fracción 1,004), ya visto en P15-T03a2-NF1. El informe lo publica sin ocultarlo; el sobreconsumo es del planificador (`src/`), no de esta tarea (fuente: verify_c1.md). | Tenerlo en cuenta en P15-T04. |
