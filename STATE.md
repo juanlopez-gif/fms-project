@@ -21,6 +21,8 @@ P15-T04 (ADR D-07, la «D-04» del plan P15: se ejecutan T05, T06, T07 y T08, or
 
 P15-T07 (cotas inferiores certificadas `machine_load`, `vehicle_load`, `dock_load` con certificado entero y verificador independiente: `fms bound-certificate` / `fms verify-bound`) verificada PASS en el ciclo 1 (commit verificado `4e66a77`), pendiente de merge. Resultado científico: NOT_APPLICABLE. Siguiente: P15-T05.
 
+P15-T05a (tabla de colisiones entre vehículos compartida entre ticks en el modelo de referencia `spatial-reference`; mismo conjunto de pares prohibidos, óptimos iguales a la enumeración exhaustiva, modelo exportado más pequeño en las dos instancias de control) verificada PASS en el ciclo 1 (commit verificado `0102119`), pendiente de merge. Salvedad medida: la búsqueda es más lenta con la nueva codificación (hallazgo P15-T05a-V-NF1; conviene una tarea PERFORMANCE antes de usar el modelo en campañas). Resultado científico: NOT_APPLICABLE.
+
 Siguiente fase: **P15 — Motor: mejores planes y mejores cotas** (`docs/phases/P15_MOTOR_Y_COTAS.md`). Reglas
 comunes de P15–P20 en `AGENTS.md` §13: medir contra la batería, las semillas y los presupuestos congelados en
 P14; las hipótesis no bloquean las puertas.

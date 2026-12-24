@@ -15,6 +15,7 @@ from fms.routing.geometry import geometry_issues, segment_free
 from fms.routing.pathfinding import angle_delta
 from fms.validation.yaw import within_yaw_tolerance, shortest_signed_arc
 from fms.routing.spatial_export import assemble
+from fms.routing.spacetime_tables import collision_table
 from fms.scheduling.handling_model import build_model as handling_core
 from fms.scheduling.fleet_model import mission_circuit, initial, loc
 from fms.orchestration.snapshot import build_snapshot
@@ -167,15 +168,10 @@ def build_model(instance,graphs=None,*,max_build_seconds=None):
     for i,v in enumerate(instance.vehicles):
         for w in instance.vehicles[i+1:]:
             radius=v.profile.radius+v.profile.margin+w.profile.radius+w.profile.margin
-            forbidden=[]
-            for ai,a in enumerate(automata[v.id]['transitions']):
-                check()
-                for bi,b in enumerate(automata[w.id]['transitions']):
-                    if bi % 32 == 0: check()
-                    if conflict(a,b,radius,max(1e-8,instance.spatial_config.tolerance)):forbidden.append((ai,bi))
-            for t in range(H):
-                check()
-                if forbidden:m.add_forbidden_assignments([steps[v.id][t],steps[w.id][t]],forbidden)
+            # Forbidden pairs stored once per vehicle pair and shared by all ticks.
+            table=collision_table(automata[v.id]['transitions'],automata[w.id]['transitions'],radius,max(1e-8,instance.spatial_config.tolerance),check)
+            check()
+            table.add_to_model(m,steps[v.id],steps[w.id],f'collision:{v.id}:{w.id}')
     def both(*cs):
         if all(isinstance(c,int) for c in cs):return int(all(cs))
         z=m.new_bool_var('and')
