@@ -29,6 +29,8 @@ P15-T08 (segundo solver para la relajación de asignación de P15-T07: CP-SAT, S
 
 P15-T06a (`plan_hash` reproducible: `production_seed_hash` sin tiempos de pared; oráculo determinism y preserve PASS) verificada PASS en el ciclo 1 (commit verificado `f309200`), pendiente de merge. Los `plan_hash` publicados antes (p. ej. `results/p14_campaign`, `results/p15_baseline`) no son reproducibles y no se reescriben (P15-T06a-NF1).
 
+P15-T06b (estrategia `lns` de búsqueda de vecindad grande en `--portfolio-strategy` de `spatial-portfolio`; `src/fms/routing/lns.py`) verificada PASS en el ciclo 1 (commit verificado `8672adc`), pendiente de merge. Oráculo: mejora en el caso A (483 → 226, mejor encontrado, no óptimo), determinismo y política por defecto preservada; suite completa exit 0. Resultado científico: NOT_APPLICABLE. Hallazgo: P15-T06b-V-NF1 (el plan_hash citado en `docs/tasks/P15-T06b_lns.md` no es reproducible desde el commit).
+
 Siguiente fase: **P15 — Motor: mejores planes y mejores cotas** (`docs/phases/P15_MOTOR_Y_COTAS.md`). Reglas
 comunes de P15–P20 en `AGENTS.md` §13: medir contra la batería, las semillas y los presupuestos congelados en
 P14; las hipótesis no bloquean las puertas.

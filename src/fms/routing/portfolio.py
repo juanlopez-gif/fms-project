@@ -8,7 +8,7 @@ from random import Random
 from fms.domain.spatial_solution import PORTFOLIO_SEARCH_METHOD, SpatialSolution
 from fms.orchestration.snapshot import build_snapshot
 from fms.orchestration.solver_budget import RecoverableSolverError, recoverable_solver_errors
-from fms.routing import decomposed, parallel, parallel_events, parallel_missions, portfolio_pickups, portfolio_routes, work_budget
+from fms.routing import decomposed, lns, parallel, parallel_events, parallel_missions, portfolio_pickups, portfolio_routes, work_budget
 from fms.routing.mission_patterns import MissionPatterns
 from fms.routing.parallel_collision_cache import CollisionCache
 from fms.routing.work_budget import now, wall
@@ -16,7 +16,7 @@ from fms.validation.spacetime import digest, plan_digest
 
 
 _POLICIES = {'portfolio', 'fixed_timing', 'no_routes', 'no_modes', 'no_cache', 'no_anchor',
-             'arm_repair', 'missions_first'}
+             'arm_repair', 'missions_first', 'lns'}
 
 
 def _late_jobs(plan):
@@ -399,6 +399,13 @@ def solve(instance, code_snapshot=None, *, root=None, max_seconds=None, max_iter
     route_templates = parallel_missions._RouteTemplates(instance, graphs)
     cache = None if policy == 'no_cache' else CollisionCache()
     differential = any(vehicle.profile.motion == 'differential' for vehicle in instance.vehicles)
+
+    if policy == 'lns':
+        # LNS replaces the iteration loop; the seed above is the one of 'portfolio'.
+        reason = lns.search(search, cache, _repair)
+        search.attempts.append(dict(stage='large_neighborhood_receipt', status='MEASURED', retained=False,
+                                    policy=policy, stop=reason, cache=cache.statistics()))
+        return search.finish('BUDGET_EXHAUSTED' if not search.available() else 'NEIGHBORHOODS_SAMPLED')
 
     def arm_repair(proposal, rejection, deadline):
         _repair_arm_conflict(search, proposal, rejection, deadline, cache, route_templates)
