@@ -26,7 +26,10 @@ python tools/p15_cores/analyze.py --results results/p15_cores --out results/p15_
 | p2w2 | 2 × 2 | 21 / 24 | 202 | 374,257 | no | 0,0 | 243704 | no |
 | p4w1 | 4 × 1 | 21 / 24 | 144 | 525,0 | sí | 0,0 | 211548 | sí |
 
-Los makespans coinciden pareadamente en las 21 ejecuciones ejecutables; los brazos con más de un worker difieren
+La mediana de la diferencia relativa de makespan frente a p4w1 es 0,0 en los dos brazos, pero los makespans NO
+coinciden en todos los pares (21 pares ejecutables por brazo): p1w4 difiere en 5 pares (entre −1,01 % y +2,61 %) y
+p2w2 en 7 pares (entre −2,55 % y +0,24 %; mejor que p4w1 en 6 de ellos). Son diferencias de «mejor encontrado», no
+de óptimo; con tres semillas no permiten concluir calidad. Los brazos con más de un worker difieren
 en `budget_used_units` entre repeticiones de la semilla 0 en 3 instancias (`alvik_bottleneck`, `p2_competing`,
 `route_templates_d05`), por lo que no son deterministas. Las tres filas ERROR de cada brazo son las de
 `p1_alternatives` (como en la línea base).
