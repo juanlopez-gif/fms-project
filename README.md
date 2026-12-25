@@ -253,6 +253,10 @@ CLI offers the post-P10 profiles spatial-parallel, spatial-missions and
 spatial-portfolio (options `--retiming-only`, `--warm-start`, `--portfolio-strategy`,
 `--bound-seconds`; see `fms solve --help` and `docs/parallel-planner.md`). Their
 performance figures are not cited until they are re-measured in P12.
+`fms solve --instance I --out D --budget-seconds W [--decision plan|bound|both]` (P15-T10a) takes the wall
+time you can wait and the decision you want; a versioned table picks the stages (spatial-portfolio and the
+P15-T07 certified bound), writes `D/budget_selection.json` (stages, budgets, winner, gap naming the bound)
+and is deterministic for the same W; see `docs/tasks/P15-T10a_seleccion.md`.
 
 `certify-missions` uses the ordered mission bound by default. Use
 `--bound-profile closed-docks` to also enforce one tick of separation between

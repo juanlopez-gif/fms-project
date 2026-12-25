@@ -4,6 +4,7 @@ Resumen corto del estado del proyecto. La fuente de verdad del avance de tareas 
 (`~/fms_agent_runs/tasks/*/state.json`); este fichero lo resume para quien lea el repo.
 
 ## Fase activa
+P15-T10a (selección interna por presupuesto en `fms solve`: `--budget-seconds W` y `--decision plan|bound|both`, tabla versionada en `src/fms/routing/budget_selection.py`, registro en `budget_selection.json`) verificada PASS en el ciclo 2 (commit verificado `18b8f17`), pendiente de merge. Pared a W=30 s de 0,9 a 24,3 s (límite 36 s), determinista, suite completa 2106 passed, 1 skipped. Resultado científico: NOT_APPLICABLE. La medición a 5 min y 30 min queda para la puerta / P15-T12. Hallazgos P15-T10a-NF1/NF2 (LOW) en `docs/BACKLOG.md`.
 
 **P14 — Campaña científica** (`docs/phases/P14_CAMPANA_CIENTIFICA.md`): todas sus tareas están DONE e
 integradas en `main` (último merge `7c00e9a`, Merge P14-T08). La puerta **P14-GATE** está en verificación

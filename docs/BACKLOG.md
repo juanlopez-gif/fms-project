@@ -2,6 +2,13 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P15-T10a (FEATURE, HIGH): verificada PASS (ciclo 2, commit verificado 18b8f17; AC0–AC8 PASS, suite completa 2106 passed, 1 skipped; 5 ficheros, +550/−1, 0 desvío de alcance; NOT_APPLICABLE). Hallazgos nuevos (DISCOVERED).
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P15-T10a-NF1 | DISCOVERED | LOW | Anterior al cambio: `fms solve --profile spatial-portfolio` explícito sobre una instancia sin modelo espacial (p. ej. instances/tiny/p0.yaml) sale con exit 2 y `{"error":"KeyError","detail":"None"}`. La interfaz por presupuesto ya da un exit 2 claro; el camino sin `--budget-seconds` no se tocó (el contrato lo prohíbe). | Tarea de código que dé un mensaje claro en ese camino. |
+| P15-T10a-NF2 | DISCOVERED | LOW | Con W muy pequeño (≲ 5 s; medido W=1e-300 con `--decision bound`, pared ≈ 1 s) la pared supera W·(1+tol) por el arranque, y `budget_selection.json` no deja marca de «presupuesto inalcanzable». Documentado como limitación; AC1 solo exige 30 s. | Tenerlo en cuenta en la puerta P15 / P15-T12 (30 s, 5 min, 30 min). |
+
 Estado P15-T09c (SCIENTIFIC, HIGH): verificada PASS (ciclo 2, commit verificado c39f4c2; AC1–AC4 PASS, suite completa exit 0; 12 ficheros, +633, 0 desvío de alcance; resultado científico POSITIVE: mejor cota numérica sin certificado en 6/24 casos, mejor plan en ninguno). Sin hallazgos nuevos.
 
 Estado P14-T01b (FEATURE, HIGH): verificada PASS (ciclo 1, commit verificado 92d5758 sobre main e0da9b8; suite completa 1948 passed; 6 ficheros, 0 desvío de alcance; NOT_APPLICABLE). Sin hallazgos nuevos. Sin movimientos de ciclo de vida.
