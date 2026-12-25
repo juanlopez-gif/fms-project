@@ -60,7 +60,7 @@ Ejecución del bloque sobre `main` (110e770), un solo proceso, OR-Tools de `requ
 
 - `fms validate-instance`: instancia válida.
 - Plan ganador: etapa `spatial_portfolio`, estado FEASIBLE (mejor plan encontrado, **no** demostrado óptimo),
-  makespan **1258**, `plan_hash` `9ab19b64f73fc0ebc79905cbdb2fa74e0470dd9769aff5ce529f428ef9560c05`.
+  makespan **1258**, `plan_hash` `c4231b1e081dc69195fecd6944eea73f6be31ceb531918e635a97547e28da92b`.
 - Cota certificada: nombre `machine_window`, valor **182**. La relajación sin certificado `analytic_route_mode_dp`
   (160) se publica aparte y no cuenta como cota demostrada.
 - Brecha: (1258 − 182) / 1258 = 1076/1258 = 0,8553 (`makespan_respects_bound: true`).
