@@ -103,7 +103,7 @@ P15-T10a-V-NF1). Con `--decision bound`, la etapa certificada registra el estado
 y `budget_selection.json` escrito con `winner.bound = null`. Las tres salidas las fija el test nuevo
 (`test_instance_without_certificate_reports_honestly`, `test_plan_on_instance_without_spatial_model_is_rejected`).
 
-## Salidas de los checks (rama de la tarea)
+## Salidas de los checks (rama de la tarea, commit del ciclo 2 f370de9)
 
 ```
 == static
@@ -113,13 +113,13 @@ PASS
 == budget
 cell_both: wall 17.3 s (limit 36.0), table p15-t10a-v1, stages [('spatial_portfolio', True), ('certified_bound', True), ('analytic_relaxation', True)], winner {'bound': 'certified_bound', 'plan': 'spatial_portfolio'}
 expanded_plan: wall 24.3 s (limit 36.0), table p15-t10a-v1, stages [('spatial_portfolio', True), ('certified_bound', False), ('analytic_relaxation', True)], winner {'bound': None, 'plan': 'spatial_portfolio'}
-stress_plan: wall 20.5 s (limit 36.0), table p15-t10a-v1, stages [('spatial_portfolio', True), ('certified_bound', False), ('analytic_relaxation', True)], winner {'bound': None, 'plan': 'spatial_portfolio'}
+stress_plan: wall 20.6 s (limit 36.0), table p15-t10a-v1, stages [('spatial_portfolio', True), ('certified_bound', False), ('analytic_relaxation', True)], winner {'bound': None, 'plan': 'spatial_portfolio'}
 portable_bound: wall 0.9 s (limit 36.0), table p15-t10a-v1, stages [('spatial_portfolio', False), ('certified_bound', True), ('analytic_relaxation', True)], winner {'bound': 'certified_bound', 'plan': None}
 PASS
 == determinism
-det0: wall 19.4 s (limit 36.0), ...
-det1: wall 17.6 s (limit 36.0), ...
-plan_hash e2fc924dee45d46372ecd1ba75c031e0944d9c2aa77f6eeb88fc7da2bb1b1d9a / e2fc924dee45d46372ecd1ba75c031e0944d9c2aa77f6eeb88fc7da2bb1b1d9a
+det0: wall 17.6 s (limit 36.0), ...
+det1: wall 17.7 s (limit 36.0), ...
+plan_hash 9a0bcaf1d241252efaed880ca65b02649639227065a16e0d09ef42b095233d21 / 9a0bcaf1d241252efaed880ca65b02649639227065a16e0d09ef42b095233d21
 PASS
 == preserve
 portable_default: content equals base
@@ -127,7 +127,10 @@ cell_default: content equals base
 PASS
 ```
 
-Las paredes son telemetría de este host (no reproducibles); lo reproducible es `budget_limit_units`.
+Las paredes son telemetría de este host (no reproducibles); lo reproducible es `budget_limit_units`. El
+`plan_hash` incluye `code_snapshot` (el código de `src/`), así que cambia con cada commit que toca el código
+(9a0bcaf1… es el de f370de9; el ciclo 1 midió otros valores); lo que fija el check es que coincida entre
+semillas de hash para un mismo commit.
 
 ## Lo que queda para la puerta
 
