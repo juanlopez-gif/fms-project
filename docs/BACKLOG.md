@@ -2,6 +2,15 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P15-GATE (OPERATIONS, CRITICAL): verificada PASS (ciclo 1, commit verificado 0539afb sobre main ed3f91d; 2 ficheros, 0 desvío de alcance, 0 dependencias; NOT_APPLICABLE). Hallazgos nuevos (DISCOVERED), todos de severidad LOW y ninguno causado por este cambio.
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P15-GATE-NF1 | DISCOVERED | LOW | `fms verify-bound --makespan M` con M < cota sale con 0 y `valid: true`; solo lo señala `makespan_respects_bound: false` (reproducido en las 22 instancias, p. ej. `p6_joint` con M = 7 y cota 8). `check_p15_gate.py` mira `valid`. Mismo hecho que P15-T07-NF-V4. | Los oráculos de las próximas puertas deben exigir también `makespan_respects_bound: true`. Hoy no afecta: G2 compara cota ≤ óptimo y `check_published.py` P3 compara cota ≤ makespan fila a fila. |
+| P15-GATE-NF2 | DISCOVERED | LOW | G3 mide la pared solo en `alvik_bottleneck`, que termina en 4–5 s con cualquier W; el requisito «pared ≤ 1,2 W» no se prueba en vivo con un caso que agote el presupuesto. En lo publicado, 3 filas de `p15_final` (`expanded_d05`, W = 30 s: 41,7 / 44,1 / 44,2 s) superan 1,2 W con `within_wall_tolerance: false` (declarado en `EXPERIMENTS.md`). | Añadir a una puerta futura un caso que agote el presupuesto. |
+| P15-GATE-NF3 | DISCOVERED | LOW | La salida de `fms solve` en vivo imprime `"cp_sat_invoked": true` junto a `"solver_invoked": false` (hueco conocido de INV-011, P-20). | Revisar el significado de ambos campos. |
+| P15-GATE-NF4 | DISCOVERED | LOW | `STATE.md` nombra para P15-T07 las familias `machine_load`, `vehicle_load` y `dock_load`, pero las cotas que se publican en `p15_final` son `job_chain` y `machine_window` (las cinco existen en el certificado). No es falso, es incompleto. | Completar la línea en la próxima actualización de `STATE.md`. |
+
 Estado P15-T12a (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado c76e96a sobre main 16d232e; 7 ficheros, 0 desvío de alcance, 0 dependencias). Resultado científico: POSITIVE (H-T12a de diseño: oráculos y determinismo pasan). Hallazgos nuevos (DISCOVERED).
 
 | ID | Estado | Severidad | Descripción | Acción |
