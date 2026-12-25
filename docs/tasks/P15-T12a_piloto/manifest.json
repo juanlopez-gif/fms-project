@@ -1,0 +1,19 @@
+{
+ "budget_selection": {
+  "decision": "both"
+ },
+ "budget_table_version": "p15-t10a-v1",
+ "command": "tools/p15_baseline/run.py --protocol experiments/p15_final.yaml --out /tmp/p15t12a/pilot2 --budgets 30 --seeds 0",
+ "commit": "25afd0576c4a18e7f268fa3982efb8a8a86e7957",
+ "executed_runs": 8,
+ "finished": "2026-12-25T10:02:41+00:00",
+ "lock_sha256": "52d1a2ba4fd7dd590623a3055dd1b6f0c2e285fdf38f455cdc789efc4d5e4efb",
+ "ortools_version": "9.15.6755",
+ "processes": 4,
+ "protocol_sha256": "b2c89c1f05b6da0c007494ca61a194ce75fc1b847eff39234ba35d672d13e22f",
+ "python_version": "3.12.3",
+ "rows": 8,
+ "runs_sha256": "b886f7da83c8c6047a9fa5a130762f66489e178fac0a20268cd797853d90a97c",
+ "selected_runs": 8,
+ "started": "2026-12-25T10:02:07+00:00"
+}
