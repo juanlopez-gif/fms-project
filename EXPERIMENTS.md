@@ -368,3 +368,72 @@ Las cifras de P13 y las anteriores a D-05 (makespan 144/277) no se mezclan con l
 - `fms experiment reproduce results/p14_campaign/<tramo> --out <dir nuevo>` con `<tramo>` en static, simulation,
   external_a, external_b (`all_match: true` en los 4).
 - `python tools/p14_analysis/effects.py [OUT_DIR]` regenera `analysis/effects.json` y `effects.md` byte a byte.
+
+## P15-T12 — Motor final frente a la línea base (H15-1, H15-2)
+
+### Protocolo y procedencia
+
+- Protocolo congelado `experiments/p15_final.yaml` (sha256 `b2c89c1f05b6da0c007494ca61a194ce75fc1b847eff39234ba35d672d13e22f`),
+  runner `tools/p15_baseline/run.py`, commit de la campaña `5367faf68d0f119c01760149087587529f729839`, OR-Tools 9.15.6755,
+  Python 3.12.3. Comando del motor: `fms solve --profile auto --budget-seconds W --decision both` (tabla `p15-t10a-v1`).
+- 8 instancias × 3 semillas (0, 1, 2) × 3 presupuestos (30, 300, 1800 s) = 72 ejecuciones, 4 procesos × 1 worker,
+  2026-12-25 12:46:44–12:58:17 UTC. `results/p15_final/runs.jsonl` (sha256 `6d3caac9…`) y `manifest.json` son copia byte a byte.
+- Línea base: `results/p15_baseline/runs.jsonl` (P15-T03, sin cambios). Sin ejecuciones nuevas en esta tarea.
+- Estados tal cual: 63 FEASIBLE ejecutables y 9 ERROR (`p1_alternatives`, sin modelo espacial, igual en ambos lados).
+  Ningún plan tiene optimalidad demostrada: «mejor encontrado».
+
+### Resultados (tres magnitudes por separado)
+
+Detalle por instancia en `results/p15_final/analysis.md`. Resumen por presupuesto (72 pares completos; 9 sin caso):
+
+| presupuesto_s | pares | victorias | derrotas | empates | sin caso | d mediana | gap_diff mediana (pares) |
+|---|---|---|---|---|---|---|---|
+| 30 | 24 | 3 | 2 | 16 | 3 | 0,0 | -0,040609 (21) |
+| 300 | 24 | 0 | 0 | 21 | 3 | 0,0 | -0,040609 (21) |
+| 1800 | 24 | 0 | 0 | 21 | 3 | 0,0 | -0,040609 (21) |
+
+- Primer plan válido (PARED, no reproducible): descriptivo; el motor final tiende a ser algo más rápido, sin conclusión.
+- Mejor plan: a W = 30 s tres victorias (`cell_d05`, 152–154 frente a 153–157) y dos derrotas (`two_alviks_high_load`);
+  a 300 y 1800 s todos los pares con caso empatan.
+- Cota y brecha: la línea base usa `cp_sat_free_assignment_timing_relaxation` (relajación sin certificado); el motor final
+  publica la cota certificada (`job_chain`, `machine_window`). La cota certificada es más débil, por lo que la brecha
+  del motor final es mayor (gap_base − gap_final < 0).
+
+### Tamaños de efecto (bootstrap pareado: 10000 remuestras, confianza 0,95, semilla 20261225)
+
+- H15-1 (W = 300 s): 21 casos, 0 victorias, 0 derrotas, 21 empates; proporción de victorias 0,0, IC [0,0; 0,0].
+  d mediana 0,0, IC [0,0; 0,0].
+- H15-2 (tres presupuestos): 63 pares; mediana de gap_base − gap_final = −0,040609, IC [−0,083333; −0,019481].
+
+H15-1: NEGATIVE
+H15-2: NEGATIVE
+
+H15-3 no se decide aquí. Los resultados se publican tal como salen (AGENTS.md §13.2) y no bloquean la puerta.
+
+### Resultados negativos
+
+- El motor final no mejora el mejor plan a W = 300 s (todo empate): H15-1 NEGATIVE.
+- La brecha publicada empeora porque cambia la cota (certificada y más débil), no porque el plan sea peor: H15-2 NEGATIVE
+  compara cotas de distinta naturaleza.
+
+### Qué no se midió
+
+- `p1_alternatives`: ERROR en ambos lados (sin modelo espacial); no hay plan ni comparación.
+- Planes con optimalidad demostrada: ninguno.
+
+### Amenazas a la validez
+
+- Pared con 4 procesos en máquina compartida (nproc = 4): el primer plan válido y `wall_seconds` no son reproducibles;
+  3 filas de `expanded_d05` a W = 30 s superan 1,2 W (`within_wall_tolerance` falso).
+- Reglas de traducción distintas en cada lado: mismo W de usuario, no mismo esfuerzo nominal.
+- Cotas de distinta naturaleza (relajación sin certificado frente a cota certificada).
+- Una instancia de estrés SIMULADA; solo 8 instancias y 3 semillas no independientes entre presupuestos
+  (a 300 y 1800 s el motor final se detiene por `NEIGHBORHOODS_SAMPLED` con el mismo plan).
+
+### Cómo regenerar
+
+```sh
+python tools/p15_baseline/summarize.py --runs results/p15_final/runs.jsonl --out results/p15_final
+python tools/p15_final/analyze.py --baseline results/p15_baseline/runs.jsonl \
+    --final results/p15_final/runs.jsonl --out results/p15_final
+```
