@@ -35,6 +35,18 @@ queda en MEMOUT (estado del runner, no del solver; el de fms, si lo hubo, queda 
 MEMOUT una ejecución cuyo ru_maxrss final supera el tope aunque el muestreo no lo viera. Esas filas añaden
 solver_seconds, memory_cap_mb, solver_workers y peak_group_rss_kib (máximo de la suma muestreada). Un protocolo sin esas claves
 (la línea base) da las mismas órdenes y filas que antes.
+
+Protocolos del motor final (P15-T12a, experiments/p15_final.yaml). Si el protocolo declara
+method.budget_selection = {decision: D}, la orden es `fms solve --instance <variante> --out <work>
+--budget-seconds W --decision D` (más --stage-profile si method.stage_profile lo pide), con W = wall_seconds
+del presupuesto tal cual: la tabla versionada de fms (P15-T10a) elige etapas y límites deterministas. La fila
+añade BUDGET_FIELDS leídos de <work>/budget_selection.json (budget_seconds y decision vienen del protocolo):
+la versión de la tabla, los ganadores y la cota CERTIFICADA ganadora con su nombre. routing_seconds y
+max_iterations son los que eligió la selección para la etapa de plan (null sin budget_selection.json);
+bound_seconds es null (no hay relajación CP con plazo). best_bound, bound_method y gap usan solo la cota
+certificada ganadora; la relajación analítica sin certificado se copia aparte (uncertified_lower_bound,
+uncertified_bound_name) y nunca entra en el gap (INV-011). Sin budget_selection.json (fms sale con exit 2 en
+una instancia sin modelo espacial) los campos de la selección quedan en null y el estado tal cual.
 """
 import argparse
 import datetime
@@ -57,6 +69,10 @@ ROW_FIELDS = ('run_id', 'instance_path', 'instance_content_hash', 'seed', 'budge
               'verify_exit_code', 'first_valid_wall_seconds', 'makespan', 'best_bound', 'bound_method', 'gap',
               'peak_rss_kib', 'wall_seconds', 'curve', 'plan_sha256', 'budget_used_units', 'budget_limit_units',
               'budget_units_per_nominal_second')
+# P15-T12a: extra fields of the rows of a protocol with method.budget_selection (final engine).
+BUDGET_FIELDS = ('budget_seconds', 'decision', 'budget_table_version', 'winner_plan', 'winner_bound',
+                 'certified_lower_bound', 'certified_bound_name')
+BUDGET_DECISIONS = ('plan', 'bound', 'both')
 POLL_SECONDS = 0.05
 MEMOUT = 'MEMOUT'
 _LOCK = threading.Lock()
@@ -81,12 +97,19 @@ def load_protocol(path):
     for key in ('method', 'instances', 'seeds', 'budgets', 'processes'):
         if key not in protocol:
             raise ValueError(f'protocol lacks {key}')
-    if not isinstance(protocol['method'], dict) or not str(protocol['method'].get('profile', '')).startswith(
+    selection = budget_selection(protocol) if isinstance(protocol['method'], dict) else None
+    if selection is not None:
+        _check_budget_selection(protocol)
+    elif not isinstance(protocol['method'], dict) or not str(protocol['method'].get('profile', '')).startswith(
             ('auto', 'spatial-')):
         raise ValueError('method.profile must be auto or a spatial profile')
     reference = _is_extended(protocol)
-    required = ('wall_seconds', 'routing_seconds', 'solver_seconds', 'wall_cap_seconds') if reference else \
-        ('wall_seconds', 'routing_seconds', 'max_iterations', 'bound_seconds_max', 'wall_cap_seconds')
+    if selection is not None:
+        required = ('wall_seconds', 'wall_cap_seconds')
+    elif reference:
+        required = ('wall_seconds', 'routing_seconds', 'solver_seconds', 'wall_cap_seconds')
+    else:
+        required = ('wall_seconds', 'routing_seconds', 'max_iterations', 'bound_seconds_max', 'wall_cap_seconds')
     for budget in protocol['budgets']:
         for key in required:
             if key not in budget:
@@ -104,6 +127,34 @@ def load_protocol(path):
                                              and protocol['solver_workers'] >= 1):
         raise ValueError('solver_workers must be a positive integer')
     return protocol
+
+
+def budget_selection(protocol):
+    """method.budget_selection of a final-engine protocol (P15-T12a), or None."""
+    return protocol['method'].get('budget_selection')
+
+
+def _check_budget_selection(protocol):
+    """`fms solve --budget-seconds` runs only with --profile auto and picks routing/iterations/bound itself."""
+    method = protocol['method']
+    selection = method['budget_selection']
+    if not isinstance(selection, dict) or selection.get('decision') not in BUDGET_DECISIONS:
+        raise ValueError(f'method.budget_selection.decision must be one of {", ".join(BUDGET_DECISIONS)}')
+    if method.get('profile', 'auto') != 'auto' or method.get('portfolio_strategy'):
+        raise ValueError('method.budget_selection runs with profile auto and no portfolio_strategy')
+    if _is_extended(protocol):
+        raise ValueError('method.budget_selection does not take memory_cap_mb or solver_seconds')
+    for budget in protocol['budgets']:
+        for key in ('routing_seconds', 'max_iterations', 'bound_seconds_max'):
+            if key in budget:
+                raise ValueError(f'{key} is chosen by the budget selection, not by the protocol')
+        if not (_number(budget.get('wall_seconds')) and budget['wall_seconds'] > 0):
+            raise ValueError('wall_seconds must be a positive number (--budget-seconds)')
+
+
+def row_fields(protocol):
+    """Fields every complete row of this protocol carries."""
+    return ROW_FIELDS + BUDGET_FIELDS if budget_selection(protocol) is not None else ROW_FIELDS
 
 
 def _number(value):
@@ -135,13 +186,13 @@ def run_id_of(path, seed, wall_seconds):
     return f'{Path(path).stem}__s{seed}__b{wall_seconds:g}'
 
 
-def row_complete(file):
+def row_complete(file, fields=ROW_FIELDS):
     """A row is complete if its file parses and carries every field; anything else is re-run."""
     try:
         row = json.loads(Path(file).read_text())
     except (OSError, ValueError):
         return False
-    return isinstance(row, dict) and all(field in row for field in ROW_FIELDS)
+    return isinstance(row, dict) and all(field in row for field in fields)
 
 
 def group_rss_kib(pgid):
@@ -228,6 +279,13 @@ def _curve(plan, makespan, solve_wall):
 
 def solve_arguments(method, budget, instance_max_time_seconds, variant_path, work):
     """`fms solve` arguments of one run, with the max_iterations / bound_seconds it carries (None if not passed)."""
+    if method.get('budget_selection') is not None:  # P15-T12a: W as is; fms chooses the deterministic limits
+        args = ['solve', '--instance', str(variant_path), '--out', str(work),
+                '--budget-seconds', repr(float(budget['wall_seconds'])),
+                '--decision', method['budget_selection']['decision']]
+        if method.get('stage_profile', False):
+            args += ['--stage-profile']
+        return args, None, None
     iterative, budgeted = iteration_limits(method['profile'])
     max_iterations = budget['max_iterations'] if iterative else None
     bound_seconds = float(min(budget['bound_seconds_max'], instance_max_time_seconds)) if budgeted else None
@@ -242,6 +300,39 @@ def solve_arguments(method, budget, instance_max_time_seconds, variant_path, wor
     if method.get('stage_profile', True):
         args += ['--stage-profile']
     return args, max_iterations, bound_seconds
+
+
+def selection_fields(selection, wall_seconds, decision):
+    """P15-T12a row fields from budget_selection.json (None: no selection published, fields null).
+
+    Only the certified bound that won enters best_bound / bound_method; the uncertified analytic relaxation
+    is copied under its own names and never used for the gap (INV-011)."""
+    fields = dict(budget_seconds=wall_seconds, decision=decision, budget_table_version=None, winner_plan=None,
+                  winner_bound=None, certified_lower_bound=None, certified_bound_name=None,
+                  uncertified_lower_bound=None, uncertified_bound_name=None, selected_routing_seconds=None,
+                  selected_max_iterations=None, wall_tolerance_seconds=None, selection_gap=None)
+    if not isinstance(selection, dict):
+        return fields
+    stages = {s.get('name'): s for s in selection.get('stages') or [] if isinstance(s, dict)}
+    winner = selection.get('winner') or {}
+    won = stages.get(winner.get('bound')) or {}
+    certified = won.get('certified') is True and isinstance(won.get('lower_bound_ticks'), int)
+    plan_stage = stages.get('spatial_portfolio') or {}
+    analytic = stages.get('analytic_relaxation') or {}
+    tolerance = selection.get('wall_tolerance_fraction')
+    gap = selection.get('gap')
+    fields.update(
+        budget_table_version=selection.get('table_version'), winner_plan=winner.get('plan'),
+        winner_bound=winner.get('bound'),
+        certified_lower_bound=won['lower_bound_ticks'] if certified else None,
+        certified_bound_name=won.get('bound_name') if certified else None,
+        uncertified_lower_bound=analytic.get('lower_bound_ticks') if analytic.get('certified') is False else None,
+        uncertified_bound_name=analytic.get('bound_name') if analytic.get('certified') is False else None,
+        selected_routing_seconds=plan_stage.get('nominal_seconds') if plan_stage.get('ran') else None,
+        selected_max_iterations=plan_stage.get('max_iterations') if plan_stage.get('ran') else None,
+        wall_tolerance_seconds=(round((1 + tolerance) * wall_seconds, 6) if _number(tolerance) else None),
+        selection_gap=gap.get('value') if isinstance(gap, dict) else None)
+    return fields
 
 
 def execute(root, out, protocol, case):
@@ -313,6 +404,13 @@ def execute(root, out, protocol, case):
     metrics = json.loads(metrics_file.read_text()) if metrics_file.is_file() else {}
     best_bound = result.get('best_bound') if result else None
     bound_method = result.get('bound_method') if result else None
+    selected = None
+    if method.get('budget_selection') is not None:
+        selection_file = work / 'budget_selection.json'
+        selection = json.loads(selection_file.read_text()) if selection_file.is_file() else None
+        selected = selection_fields(selection, budget['wall_seconds'], method['budget_selection']['decision'])
+        best_bound, bound_method = selected['certified_lower_bound'], selected['certified_bound_name']
+        max_iterations = selected.pop('selected_max_iterations')
     makespan = gap = plan_sha = None
     curve, curve_source, first = [], None, None
     if executable:
@@ -331,12 +429,13 @@ def execute(root, out, protocol, case):
     stage = metrics.get('stage_profile') if isinstance(metrics, dict) else None
     row = dict(
         run_id=run_id, instance_path=path, instance_content_hash=content_hash, seed=seed,
-        budget_wall_seconds=budget['wall_seconds'], routing_seconds=budget['routing_seconds'],
+        budget_wall_seconds=budget['wall_seconds'],
+        routing_seconds=selected.pop('selected_routing_seconds') if selected is not None else budget['routing_seconds'],
         max_iterations=max_iterations, bound_seconds=bound_seconds, wall_cap_seconds=budget['wall_cap_seconds'],
         solve_exit_code=code, status=status, executable=executable, verify_exit_code=verify_code,
         first_valid_wall_seconds=first, makespan=makespan, best_bound=best_bound, bound_method=bound_method,
         gap=gap, peak_rss_kib=peak, wall_seconds=round(wall, 3), curve=curve, plan_sha256=plan_sha,
-        solve_status=solve_status, profile=method['profile'], resolved_profile=result.get('profile') if result else None,
+        solve_status=solve_status, profile=method.get('profile', 'auto'), resolved_profile=result.get('profile') if result else None,
         curve_source=curve_source, verify_wall_seconds=round(verify_wall, 3),
         stop_reason=meta.get('stop_reason'), winning_stage=meta.get('winning_stage'),
         budget_limit_units=meta.get('budget_limit_units'), budget_used_units=meta.get('budget_used_units'),
@@ -346,6 +445,9 @@ def execute(root, out, protocol, case):
                           if meta.get('budget_used_units') is not None and meta.get('budget_units_per_nominal_second')
                           and wall > 0 else None),
         stage_profile=stage)
+    if selected is not None:
+        row.update(selected, within_wall_tolerance=(
+            wall <= selected['wall_tolerance_seconds'] if selected['wall_tolerance_seconds'] is not None else None))
     if extended:
         row.update(solver_seconds=budget.get('solver_seconds'), memory_cap_mb=protocol.get('memory_cap_mb'),
                    solver_workers=protocol.get('solver_workers'), peak_group_rss_kib=memory['peak_group_kib'])
@@ -408,7 +510,9 @@ def main(argv=None):
     for sub in ('runs', 'logs', 'instances', 'work'):
         (out / sub).mkdir(parents=True, exist_ok=True)
     started = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')
-    pending = [c for c in cases if not row_complete(out / 'runs' / f'{run_id_of(c[0], c[2], c[3]["wall_seconds"])}.json')]
+    fields = row_fields(protocol)
+    pending = [c for c in cases
+               if not row_complete(out / 'runs' / f'{run_id_of(c[0], c[2], c[3]["wall_seconds"])}.json', fields)]
     print(f'{len(cases)} selected runs, {len(cases) - len(pending)} already complete, {len(pending)} to run '
           f'with {processes} processes', flush=True)
 
@@ -424,7 +528,7 @@ def main(argv=None):
             pass
     rows = []
     for file in sorted((out / 'runs').glob('*.json')):
-        if row_complete(file):
+        if row_complete(file, fields):
             rows.append(json.loads(file.read_text()))
     rows.sort(key=lambda r: r['run_id'])
     runs = out / 'runs.jsonl'
@@ -440,6 +544,11 @@ def main(argv=None):
         ortools_version=ortools_version, python_version='.'.join(map(str, sys.version_info[:3])),
         processes=processes, rows=len(rows), selected_runs=len(cases), executed_runs=len(pending),
         started=started, finished=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds'))
+    if budget_selection(protocol) is not None:  # P15-T12a: the versioned table and the lock of the tree
+        from fms.routing.budget_selection import TABLE_VERSION
+        lock = root / 'requirements.lock'
+        manifest.update(budget_selection=budget_selection(protocol), budget_table_version=TABLE_VERSION,
+                        lock_sha256=sha256_file(lock) if lock.is_file() else None)
     atomic_write(out / 'manifest.json', json.dumps(manifest, indent=1, sort_keys=True) + '\n')
     print(f'{len(rows)} rows in {runs}', flush=True)
     return 0
