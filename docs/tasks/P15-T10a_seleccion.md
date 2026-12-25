@@ -94,11 +94,14 @@ segundos; la selección se ejecuta igualmente con el mínimo n = 1 y lo registra
 un `--profile` distinto de `auto`; `--decision` sin `--budget-seconds`; W ≤ 0, NaN o infinito; una decisión
 fuera de `plan|bound|both` (argparse).
 
-Instancias sin modelo espacial completo: la etapa plan usa siempre `spatial-portfolio` y publica su estado tal
-cual (exit 4/5 como hoy si no hay plan ejecutable); la etapa certificada registra el estado de
-`BoundUnavailable` (p. ej. `UNSUPPORTED` sin muelles de entrada y salida) y no hay ganador de cota. Con
-`--decision bound` sin cota certificada, exit 3 (como `fms bound-certificate`) y `budget_selection.json`
-escrito con `winner.bound = null`.
+Instancias sin modelo espacial (sin `layout.source_dock_id` o `layout.sink_dock_id`): con `--decision plan`
+o `both`, exit 2 antes de lanzar ninguna etapa, con el mensaje «--budget-seconds with --decision plan|both
+needs a spatial instance (layout.source_dock_id and layout.sink_dock_id); use --decision bound», y sin
+`budget_selection.json` (antes del ciclo 2 salía `KeyError: None` del perfil spatial-portfolio; hallazgo
+P15-T10a-V-NF1). Con `--decision bound`, la etapa certificada registra el estado de `BoundUnavailable`
+(`UNSUPPORTED` sin muelles de entrada y salida), no hay ganador de cota, exit 3 (como `fms bound-certificate`)
+y `budget_selection.json` escrito con `winner.bound = null`. Las tres salidas las fija el test nuevo
+(`test_instance_without_certificate_reports_honestly`, `test_plan_on_instance_without_spatial_model_is_rejected`).
 
 ## Salidas de los checks (rama de la tarea)
 

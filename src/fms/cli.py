@@ -491,6 +491,9 @@ def _main(argv=None):
                 budget = budget_selection.select(args.budget_seconds, args.decision, instance)
                 if args.decision == 'bound':
                     return _budget_bound_only(budget, instance, args.out)
+                if instance.layout.source_dock_id is None or instance.layout.sink_dock_id is None:
+                    raise ValueError(f'--budget-seconds with --decision {args.decision} needs a spatial instance '
+                                     '(layout.source_dock_id and layout.sink_dock_id); use --decision bound')
                 plan_stage = budget_selection.stage(budget, budget_selection.PLAN_STAGE)
                 args.profile, args.portfolio_strategy = plan_stage['profile'], plan_stage['portfolio_strategy']
                 args.routing_seconds, args.max_iterations = plan_stage['nominal_seconds'], plan_stage['max_iterations']

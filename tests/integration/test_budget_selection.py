@@ -86,6 +86,15 @@ def test_instance_without_certificate_reports_honestly(tmp_path):
     assert budget_selection.stage(sel, budget_selection.CERTIFIED_STAGE)['status'] == 'UNSUPPORTED'
 
 
+@pytest.mark.parametrize('decision', ['plan', 'both'])
+def test_plan_on_instance_without_spatial_model_is_rejected(tmp_path, capsys, decision):
+    out = tmp_path / 'nospatial'
+    assert main(['--root', str(ROOT), 'solve', '--instance', str(UNSUPPORTED), '--out', str(out),
+                 '--budget-seconds', str(W), '--decision', decision]) == 2
+    assert 'needs a spatial instance' in capsys.readouterr().err
+    assert not (out / 'budget_selection.json').exists()
+
+
 @pytest.mark.parametrize('extra', [
     ['--budget-seconds', '30', '--routing-seconds', '5'],
     ['--budget-seconds', '30', '--max-iterations', '3'],
