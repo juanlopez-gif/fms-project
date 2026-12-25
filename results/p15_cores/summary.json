@@ -1,0 +1,77 @@
+{
+ "arms": {
+  "p1w4": {
+   "deterministic": false,
+   "eligible": false,
+   "evaluations_per_hour": 275.159,
+   "executable": 21,
+   "executable_per_hour": 240.764,
+   "median_rel_makespan_vs_ref": 0.0,
+   "memory_upper_kib": 263412,
+   "nondeterministic_runs": [
+    "alvik_bottleneck__s0__b30",
+    "p2_competing__s0__b30",
+    "route_templates_d05__s0__b30"
+   ],
+   "pairs": 21,
+   "peak_rss_kib_max": 263412,
+   "processes": 1,
+   "rows": 24,
+   "solver_workers": 4,
+   "status_counts": {
+    "ERROR": 3,
+    "FEASIBLE": 21
+   },
+   "wall_seconds": 314
+  },
+  "p2w2": {
+   "deterministic": false,
+   "eligible": false,
+   "evaluations_per_hour": 427.723,
+   "executable": 21,
+   "executable_per_hour": 374.257,
+   "median_rel_makespan_vs_ref": 0.0,
+   "memory_upper_kib": 487408,
+   "nondeterministic_runs": [
+    "alvik_bottleneck__s0__b30",
+    "p2_competing__s0__b30",
+    "route_templates_d05__s0__b30"
+   ],
+   "pairs": 21,
+   "peak_rss_kib_max": 243704,
+   "processes": 2,
+   "rows": 24,
+   "solver_workers": 2,
+   "status_counts": {
+    "ERROR": 3,
+    "FEASIBLE": 21
+   },
+   "wall_seconds": 202
+  },
+  "p4w1": {
+   "deterministic": true,
+   "eligible": true,
+   "evaluations_per_hour": 600.0,
+   "executable": 21,
+   "executable_per_hour": 525.0,
+   "median_rel_makespan_vs_ref": 0.0,
+   "memory_upper_kib": 846192,
+   "nondeterministic_runs": [],
+   "pairs": 21,
+   "peak_rss_kib_max": 211548,
+   "processes": 4,
+   "rows": 24,
+   "solver_workers": 1,
+   "status_counts": {
+    "ERROR": 3,
+    "FEASIBLE": 21
+   },
+   "wall_seconds": 144
+  }
+ },
+ "hypothesis": "H-T11",
+ "quality_tolerance": 0.02,
+ "recommended": "p4w1",
+ "reference_arm": "p4w1",
+ "verdict": "POSITIVE"
+}
