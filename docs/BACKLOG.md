@@ -6,6 +6,8 @@ Estado P15-T12a (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado 
 
 | ID | Estado | Severidad | Descripción | Acción |
 |---|---|---|---|---|
+| P15-T12c-NF1 | DISCOVERED | LOW | `tools/p15_final/analyze.py` sobrescribe en silencio claves duplicadas (instance_path, seed, budget) en lugar de fallar; con los datos reales no hay duplicados. | Endurecer si se reutiliza el analizador. |
+| P15-T12c-NF2 | DISCOVERED | LOW | La cota certificada del motor final es más débil que la relajación sin certificado de la línea base; con gap_diff idénticamente 0 la regla congelada da H15-2 NEGATIVE (hi ≤ 0). Regla del contrato, no error. | Tenerlo en cuenta en P16. |
 | P15-T12b-NF1 | DISCOVERED | LOW | La shell envoltorio del Implementador (PID 443800) sigue viva como padre de run.py; `pgrep -af '[p]15_baseline/run.py'` la lista también. No afecta a la campaña (sesión propia). | P15-T12c debe esperar con `campaign.pid`, no con `pgrep -f`. |
 | P15-T12b-NF2 | DISCOVERED | LOW | Discrepancias de registro sin efecto en `impl_c1.md`: NET LOC 38 (controlador: 28) y 44 filas (oráculo: 45). | Ninguna. |
 | P15-T12a-NF1 | DISCOVERED | LOW | En `expanded_d05` y `two_alviks_high_load` (W = 30 s) `budget_used_units` supera `budget_limit_units` en 8 y 607 unidades (la última carga del reloj de trabajo se cobra entera). Determinista; se registra tal cual. | Documentar junto a la regla de T10a. |
