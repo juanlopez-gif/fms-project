@@ -6,8 +6,8 @@ Resumen corto del estado del proyecto. La fuente de verdad del avance de tareas 
 ## Fase activa
 
 **P15 — Motor: mejores planes y mejores cotas** (`docs/phases/P15_MOTOR_Y_COTAS.md`): todas sus tareas están
-DONE e integradas en `main` (último merge `ed3f91d`, Merge P15-T14). La puerta **P15-GATE** está en
-verificación (informe `docs/tasks/P15-GATE_verificacion.md`). La fase activa la determina el controlador: es
+DONE e integradas en `main` (último merge `ed3f91d`, Merge P15-T14). La puerta **P15-GATE** está verificada
+con PASS en el ciclo 1 (informe `docs/tasks/P15-GATE_verificacion.md`); su paso a DONE lo registra el controlador. La fase activa la determina el controlador: es
 la primera cuya tarea de cierre (`PXX-GATE`) no está DONE.
 
 Siguiente fase: **P16** (`docs/phases/P16_EDITOR_COMPARACION.md`). Reglas comunes de P15–P20 en `AGENTS.md`
