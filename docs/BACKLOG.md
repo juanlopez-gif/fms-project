@@ -2,6 +2,12 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P16-T01 (DOCUMENTATION, HIGH): verificada PASS (ciclo 1, commit verificado 34f9d94 sobre main 6c2179e; 2 ficheros, +152 LOC, 0 desvío de alcance, 0 dependencias; NOT_APPLICABLE). Hallazgo nuevo (DISCOVERED).
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P16-T01-NF1 | DISCOVERED | LOW | La ADR D-09 dice que las cotas de P15-T07 «solo suman carga», pero `src/fms/routing/certified_bounds.py` ya certifica `job_chain` y `machine_window` (cabeza + ocupación/capacidad + cola por subconjunto de máquinas). Parte del alcance orientativo de P16-T00 ya existe en forma básica (fuente: verify_c1.md). | P16-T00 debe partir de esas cotas y precisar qué añade (p. ej. viajes mínimos obligatorios, precedencias más finas). |
+
 Estado P15-GATE (OPERATIONS, CRITICAL): verificada PASS (ciclo 1, commit verificado 0539afb sobre main ed3f91d; 2 ficheros, 0 desvío de alcance, 0 dependencias; NOT_APPLICABLE). Hallazgos nuevos (DISCOVERED), todos de severidad LOW y ninguno causado por este cambio.
 
 | ID | Estado | Severidad | Descripción | Acción |
