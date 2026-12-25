@@ -4,8 +4,7 @@
 
 Declarado: 96 ejecuciones (3 brazos × (24 + 8)), W = 30 s, brazos uno tras otro, ≈25–35 min, peor caso 6720 s.
 Real: 96 ejecuciones; pared de la campaña principal 314 s (p1w4), 202 s (p2w2) y 144 s (p4w1) más las repeticiones
-de la semilla 0; total ≈ 17 min. Memoria máxima por proceso 263 MB (p1w4)
-, algo por encima de los 250 MB esperados (263412 KiB); sin consecuencias con 15 GB de RAM.
+de la semilla 0; total ≈ 17 min. Memoria máxima por proceso 263 MB (p1w4), algo por encima de los 250 MB esperados (263412 KiB); sin consecuencias con 15 GB de RAM.
 
 Al medir: `nproc` = 4; `uptime` al lanzar: load average 0,49 0,27 0,38 (sin otra campaña viva).
 
