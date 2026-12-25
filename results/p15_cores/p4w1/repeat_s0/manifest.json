@@ -1,0 +1,14 @@
+{
+ "command": "tools/p15_baseline/run.py --protocol experiments/p15_cores_p4w1.yaml --seeds 0 --out /home/iselenovo/fms_agent_runs/tasks/P15-T11/campaign/p4w1/repeat_s0",
+ "commit": "67207c9478e5fef57c7cf4a1ab8454db3767bd41",
+ "executed_runs": 8,
+ "finished": "2026-12-25T07:27:14+00:00",
+ "ortools_version": "9.15.6755",
+ "processes": 4,
+ "protocol_sha256": "8a8b7798757b8914b95a9eefdb31da0605b48d2ad8ded648c5a29687af287254",
+ "python_version": "3.12.3",
+ "rows": 8,
+ "runs_sha256": "bc6035e81e49ddd21f6312e02f0e1e76d50d8068b580d09ef256f3efcfab0a96",
+ "selected_runs": 8,
+ "started": "2026-12-25T07:26:21+00:00"
+}

@@ -1,0 +1,65 @@
+# P15-T11: protocolo CONGELADO del reparto de núcleos, brazo p4w1 (4 proceso(s) simultáneo(s) x 1 worker(s) CP-SAT).
+# method, instances y seeds son los de experiments/p15_baseline.yaml; budgets = SOLO la fila W = 30 de la línea base,
+# copiada tal cual. No se cambia después de la primera ejecución (AGENTS.md §13.1). Sin memory_cap_mb: con él el runner
+# pasa a la forma de presupuesto de la referencia y exige solver_seconds. Las filas no llevan solver_workers: el brazo
+# queda ligado por protocol_sha256 del manifiesto.
+# Coste declarado (AGENTS.md §13.3): 96 ejecuciones = 3 brazos x (24 + 8 de repetición), W = 30 s (21 s nominales del
+# reloj determinista, tope de pared 120 s), brazos uno tras otro y nunca a la vez; procesos simultáneos 1, 2 o 4 según
+# el brazo; memoria esperada <= 250 MB por proceso (línea base <= 216 MB); duración esperada ~25-35 min, peor caso
+# 6720 s.
+# Regla H-T11 (fijada antes de medir): elegible = determinista (la repetición de la semilla 0 reproduce status,
+# executable, makespan y budget_used_units), con al menos tantas ejecuciones ejecutables como p4w1 y con mediana de la
+# diferencia relativa de makespan frente a p4w1 <= 0,02. recommended = elegible con más ejecutables por hora de pared
+# (empate: menos solver_workers). POSITIVE si es p4w1; NEGATIVE si es otro brazo; INCONCLUSIVE si ninguno.
+schema_version: '1'
+protocol_id: p15_cores_p4w1
+frozen_on: '2026-12-25'
+base_commit: e22f02a
+method:
+  # `auto` resuelve al default_solver_profile de cada instancia, que es `processing` (CP-SAT sin rutas, sin
+  # --routing-seconds ni --max-iterations) en 25 de las 28 instancias de P14: los tres presupuestos no le
+  # llegarían. Se fija el método canónico explícito (el que `auto` elige en la instancia de estrés y en las
+  # demos d05), como en la campaña static de P14.
+  profile: spatial-portfolio
+  portfolio_strategy: portfolio
+  stage_profile: true
+instances:
+  - path: instances/stress/two_alviks_high_load.yaml
+    content_hash: de03bfa9de821c80052177802f2f22947bc26c3697dae7ca56874a19587f275f
+  - path: instances/demo/alvik_bottleneck.yaml
+    content_hash: 84d0e23bf19a49b42eb03fc5a18d61ebdc0e8161835b0c7d3c9c2dd57b42650d
+  - path: instances/demo/cell_d05.yaml
+    content_hash: e41abd03bbb83d2190ff7adde3a3193fc04846571412a2804ee00881ebd4bcb9
+  - path: instances/demo/expanded_d05.yaml
+    content_hash: 69eae203d50962c65ebef54fec09bb589119cf08f4d49f867ab71cf342d70cf7
+  - path: instances/tiny/p1_alternatives.yaml
+    content_hash: fc7346e4205040558a658b28cc0823086a75973c02a2f5f974f5cf90b963e34b
+  - path: instances/tiny/p2_competing.yaml
+    content_hash: a8778dbcb70f48e6785bb4c770a34704d721d5cfaae2403ff2aabf712310a350
+  - path: instances/perturbations/portable_cell_d05.json
+    content_hash: fb8fce3535397664e66c29cf99a41c475b0d436eb186f928117a020535352421
+  - path: instances/benchmarks/route_templates_d05.json
+    content_hash: 23ae531ece6ea6b30128dfda50c59638068b71c3504d43457d4cd24b899e8fc6
+seeds: [0, 1, 2]
+budgets:
+  - wall_seconds: 30
+    routing_seconds: 21.0
+    max_iterations: 30
+    bound_seconds_max: 3.0
+    wall_cap_seconds: 120
+translation_rule: >-
+  El presupuesto de usuario W es de reloj; el planificador solo recibe límites deterministas. routing_seconds = 0.7 W
+  segundos nominales del reloj de trabajo (P12-T03: 5500 unidades de trabajo por segundo nominal; budget_limit_units =
+  routing_seconds x 5500), max_iterations = W, bound_seconds = min(0.1 W, solver_config.max_time_seconds de la
+  instancia) para la relajación CP de la cota (el recorte evita que fms solve rechace la ejecución), y el 20 % restante
+  de W queda para cargar, validar, publicar y verificar. El tope de pared wall_cap_seconds = 2 W + 60 corta la
+  ejecución (TIMEOUT). Por ejecución se registran (i) lo determinista y reproducible: los límites (routing_seconds,
+  max_iterations, bound_seconds, budget_limit_units) y el consumo (budget_used_units, budget_units_per_nominal_second),
+  copiados de la metadata del plan; y (ii) la telemetría de PARED, no reproducible y dependiente de los procesos
+  simultáneos: la curva de mejora [{wall_seconds, makespan}] y el primer plan válido (first_valid_wall_seconds), ambos
+  de incumbent_history.elapsed_seconds de fms (perf_counter), además de budget_wall_seconds, wall_cap_seconds,
+  wall_seconds, verify_wall_seconds y la relación segundos nominales usados / pared (nominal_per_wall). La
+  reproducibilidad se exige sobre budget_limit_units y budget_used_units (y los makespans de la curva), nunca sobre la
+  pared. La relación pared/nominal medida en el piloto está en docs/tasks/P15-T03a_protocolo.md.
+processes: 4
+solver_workers: 1

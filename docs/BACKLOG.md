@@ -2,6 +2,14 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P15-T11 (SCIENTIFIC, HIGH): verificada PASS (ciclo 2, commit verificado 71fa4be sobre main e22f02a; 23 ficheros, 0 desvío de alcance). Resultado científico: POSITIVE (H-T11: p4w1 único brazo elegible y el de más ejecutables por hora, 525,0 frente a 374,257 y 240,764). Hallazgos nuevos (DISCOVERED).
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P15-T11-V-NF1 | DISCOVERED | LOW | Pico RSS de p1w4 (263 412 KiB) por encima de los ≤ 250 MB declarados en el protocolo. | Informativo; p1w4 ya no es elegible. |
+| P15-T11-V-NF2 | DISCOVERED | LOW | La exclusión de p1w4/p2w2 se debe solo a `budget_used_units` no determinista; p2w2 da a veces makespans mejores (entre −2,55 % y +0,24 % frente a p4w1, mejor en 6 de 21 pares). | Medir calidad con más semillas si cambia el presupuesto. |
+| P15-T11-V-NF3 | DISCOVERED | LOW | Oráculo `check_t11.py` (líneas 153–155) comprueba `H-T11: <veredicto>` como subcadena; la línea `ORACLE PASS (..., H-T11: POSITIVE)` ya la satisface, así que un informe con `H-T11: NEGATIVE` en su línea pasaría. | Exigir la línea completa (`^H-T11: <veredicto>$`). No cambia el veredicto. |
+
 Estado P15-T10a (FEATURE, HIGH): verificada PASS (ciclo 2, commit verificado 18b8f17; AC0–AC8 PASS, suite completa 2106 passed, 1 skipped; 5 ficheros, +550/−1, 0 desvío de alcance; NOT_APPLICABLE). Hallazgos nuevos (DISCOVERED).
 
 | ID | Estado | Severidad | Descripción | Acción |
