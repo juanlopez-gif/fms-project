@@ -47,7 +47,7 @@ python tools/p15_reference/compare.py --baseline results/p15_baseline/summary.cs
 
 **(ii) Cota.** La cota de la referencia es mayor en 6 casos: route_templates_d05 (24 frente a 18, en 30/300/1800 s), portable_cell_d05 (12 frente a 10, en 300 y 1800 s) y p2_competing 1800 s (22 frente a 21). Son la cota dual informada por CP-SAT del modelo conjunto, sin certificado verificable (no son cotas demostradas). En portable_cell_d05 30 s y p2_competing 30/300 s la cota de la referencia (0, 0 y 19) es menor que la de la línea base (10, 21, 21).
 
-**(iii) Coste.** Memoria máxima: la línea base no pasa de 276 924 KiB (≈0,26 GiB); la referencia llega a ≈5,26 GB (5 270 324 KiB) en los casos MEMOUT y a 0,1–1,8 GB en los demás. Primer plan válido (PARED, no reproducible): línea base 0,1–11,7 s; referencia 13,3–17,1 s en route_templates_d05, 32,6–32,8 s en portable_cell_d05 y 197,2 s en p2_competing (1800 s).
+**(iii) Coste.** Memoria máxima: la línea base no pasa de 276 924 KiB (≈0,26 GiB); la referencia llega a ≈5,0 GiB (5 247 384–5 270 324 KiB) en los casos MEMOUT (tope de 5120 MB), a 0,44–4,2 GiB (462 444–4 426 876 KiB) en los casos UNKNOWN y a 0,10–1,75 GiB (105 636–1 839 484 KiB) en los casos con plan o MODEL_INVALID. Primer plan válido (PARED, no reproducible): línea base 0,1–11,7 s; referencia 13,3–17,1 s en route_templates_d05, 32,6–32,8 s en portable_cell_d05 y 197,2 s en p2_competing (1800 s).
 
 **(iv) Duración.** La campaña duró ≈39 min frente a ≈7,1 h estimadas. Los datos muestran la causa: 24 casos-ejecución UNKNOWN y 21 MEMOUT terminan antes de agotar el presupuesto (MEMOUT al alcanzar el tope de memoria; los UNKNOWN no registran su causa).
 
