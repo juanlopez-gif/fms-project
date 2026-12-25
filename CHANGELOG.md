@@ -3,6 +3,10 @@
 Solo lo integrado en `main` (un merge `--no-ff` por tarea, hecho por el controlador). El trabajo no
 integrado no aparece aquí. Detalle de cada tarea: `docs/BACKLOG.md` y `git log --first-parent main`.
 
+## P16 — Editor local y comparación
+
+- **P16-T01** — (verificada PASS en el ciclo 1, commit verificado `34f9d94` sobre `main` `6c2179e`; pendiente de merge): DOCUMENTATION, HIGH. ADR D-09 del editor local (`docs/decisions/D-09-editor-local.md`) y decisión sobre P16-T00 (`docs/tasks/P16-T01_decision.md`). Solo documentación: 2 ficheros, +152 LOC, 0 desvío de alcance, 0 dependencias. El Verificador comprobó AC1–AC4 (oráculo `ORACLE PASS D-09`, solo ficheros permitidos, código idéntico a `main`, oráculo intacto) y `CI LOCAL OK`; hipótesis citadas tal cual de `EXPERIMENTS.md` (H15-2 NEGATIVE). Hallazgo: P16-T01-NF1 (LOW). Resultado científico NOT_APPLICABLE.
+
 ## P15 — Motor: mejores planes y mejores cotas
 
 - **P15-GATE** — (verificada PASS en el ciclo 1, commit verificado `0539afb` sobre `main` `ed3f91d`; pendiente de merge): OPERATIONS, CRITICAL. Puerta de la fase P15. Solo documentación: `STATE.md` reescrito corto (6736 bytes) y `docs/tasks/P15-GATE_verificacion.md` nuevo. Medido por el Verificador, repitiendo la puerta en un clon limpio propio con venv nuevo desde el lock: `check_p15_gate.py` exit 0 con `"fails": []`; `PUBLISHED PASS` (216 filas); 22 oráculos con cota certificada ≤ óptimo (re-enumerados con `enumerate_joint`, 22 OPTIMAL) y 132 certificados falsificados rechazados por `fms verify-bound`; interfaz por presupuesto con W = 30/300/1800 exit 0 y mismo `plan_hash` a igual límite en W = 30; `regenerate.py` con `all_match` true y 17 ficheros; demo `demo_exit` 0; suite completa 2123 passed sin skips; `CI PASS` (run 51826872264 sobre `ed3f91d`); `REPO PASS` (du 2053004160 bytes); copias NAS VERIFIED. 2 ficheros, 0 desvío de alcance, 0 dependencias, sin pasos irreversibles. Hipótesis tal cual de `EXPERIMENTS.md`: H15-1 NEGATIVE, H15-2 NEGATIVE, H15-3 no se decide. Hallazgos: P15-GATE-NF1…NF4 (todos LOW). Resultado científico NOT_APPLICABLE. Informe de salud: `docs/phase_reports/P15_HEALTH.md`. Siguiente fase: P16.

@@ -10,8 +10,9 @@ DONE e integradas en `main` (último merge `ed3f91d`, Merge P15-T14). La puerta 
 con PASS en el ciclo 1 (informe `docs/tasks/P15-GATE_verificacion.md`); su paso a DONE lo registra el controlador. La fase activa la determina el controlador: es
 la primera cuya tarea de cierre (`PXX-GATE`) no está DONE.
 
-Siguiente fase: **P16** (`docs/phases/P16_EDITOR_COMPARACION.md`). Reglas comunes de P15–P20 en `AGENTS.md`
+Fase en curso: **P16** (`docs/phases/P16_EDITOR_COMPARACION.md`). Reglas comunes de P15–P20 en `AGENTS.md`
 §13: medir contra lo congelado; las hipótesis no bloquean las puertas.
+P16-T01 (ADR D-09 del editor local, `docs/decisions/D-09-editor-local.md`) verificada PASS en el ciclo 1; pendiente de merge.
 
 Fases cerradas: P11 (P11-GATE DONE, `docs/tasks/P11-GATE_verificacion.md`), P12 (P12-GATE DONE,
 `docs/tasks/P12-GATE_verificacion.md`), P13 (P13-GATE DONE, `docs/tasks/P13-GATE_verificacion.md`) y P14
