@@ -52,6 +52,31 @@ python tools/p15_baseline/run.py --protocol experiments/p15_reference.yaml --out
   tope. Estas filas añaden `solver_seconds`, `memory_cap_mb`, `solver_workers` y `peak_group_rss_kib`.
 - Un protocolo sin `memory_cap_mb` ni `solver_seconds` (la línea base) da las mismas órdenes y filas que antes.
 
+## Protocolo del motor final (P15-T12a)
+
+`experiments/p15_final.yaml` (misma batería, semillas, presupuestos de usuario, topes de pared y p4w1 que la
+línea base; informe `docs/tasks/P15-T12a_protocolo.md`) declara `method.budget_selection: {decision: both}`:
+
+```sh
+python tools/p15_baseline/run.py --protocol experiments/p15_final.yaml --out DIR [--budgets 30] [--seeds 0]
+```
+
+- Orden: `fms solve --instance <variante> --out <work> --budget-seconds W --decision both [--stage-profile]`
+  (perfil `auto` implícito), con W = `wall_seconds` tal cual; después `fms verify` como siempre. El protocolo no
+  lleva `routing_seconds`, `max_iterations` ni `bound_seconds_max` (`load_protocol` los rechaza): los elige la
+  tabla versionada de fms (P15-T10a).
+- La fila añade `budget_seconds`, `decision`, `budget_table_version`, `winner_plan`, `winner_bound`,
+  `certified_lower_bound` y `certified_bound_name` (de `<work>/budget_selection.json`), más
+  `uncertified_lower_bound` / `uncertified_bound_name` (relajación analítica sin certificado, solo informativa),
+  `wall_tolerance_seconds` (1,2 W), `within_wall_tolerance` y `selection_gap`. `routing_seconds` y
+  `max_iterations` son los que eligió la selección; `bound_seconds` es `null`.
+- `best_bound`, `bound_method` y `gap` usan solo la cota CERTIFICADA ganadora (el gap nombra su cota); la
+  relajación sin certificado nunca entra en el gap.
+- Sin `budget_selection.json` (exit 2 en instancias sin modelo espacial, p. ej. `p1_alternatives`) la fila queda
+  con su estado tal cual (`ERROR`) y los campos de la selección en `null`.
+- El manifiesto añade `budget_selection`, `budget_table_version` y `lock_sha256`. Los protocolos sin
+  `budget_selection` dan las mismas órdenes, filas y manifiesto que antes.
+
 ## summarize.py (P15-T03c)
 
 ```sh

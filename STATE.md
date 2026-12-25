@@ -4,6 +4,8 @@ Resumen corto del estado del proyecto. La fuente de verdad del avance de tareas 
 (`~/fms_agent_runs/tasks/*/state.json`); este fichero lo resume para quien lea el repo.
 
 ## Fase activa
+P15-T12a (protocolo congelado y piloto de la evaluación final emparejada, `experiments/p15_final.yaml`, modo `budget_selection` del runner) verificada PASS en el ciclo 1 (commit verificado `c76e96a`), pendiente de merge. Resultado científico: POSITIVE (H-T12a de diseño: oráculos y determinismo pasan; piloto 8 ejecuciones, 7 ejecutables). Hallazgos P15-T12a-NF1/NF2 (LOW) en `docs/BACKLOG.md`. Siguientes: P15-T12b (campaña) y P15-T12c (análisis).
+
 P15-T11 (reparto de núcleos del evaluador: 3 brazos × 32 ejecuciones, `results/p15_cores/`, ADR D-08) verificada PASS en el ciclo 2 (commit verificado `71fa4be`), pendiente de merge. Resultado científico: POSITIVE (H-T11): se adopta p4w1 (4 procesos × 1 worker) como evaluador por defecto de P16 y P19 a W = 30 s en esta máquina; p1w4 y p2w2 no son deterministas en `budget_used_units`. Hallazgos P15-T11-V-NF1/NF2 (LOW) y NF3 (oráculo) en `docs/BACKLOG.md`.
 
 P15-T10a (selección interna por presupuesto en `fms solve`: `--budget-seconds W` y `--decision plan|bound|both`, tabla versionada en `src/fms/routing/budget_selection.py`, registro en `budget_selection.json`) verificada PASS en el ciclo 2 (commit verificado `18b8f17`), pendiente de merge. Pared a W=30 s de 0,9 a 24,3 s (límite 36 s), determinista, suite completa 2106 passed, 1 skipped. Resultado científico: NOT_APPLICABLE. La medición a 5 min y 30 min queda para la puerta / P15-T12. Hallazgos P15-T10a-NF1/NF2 (LOW) en `docs/BACKLOG.md`.
