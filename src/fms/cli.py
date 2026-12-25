@@ -100,6 +100,53 @@ def _verify_bound(args):
     return 0 if report["valid"] else 1
 
 
+def _budget_request(args):
+    """Validate --budget-seconds/--decision; None when the budget interface is not used."""
+    from math import isfinite
+    if args.budget_seconds is None:
+        if args.decision is not None:
+            raise ValueError('--decision requires --budget-seconds')
+        if args.bound_seconds is None:
+            args.bound_seconds = 0.0
+        return None
+    if not isfinite(args.budget_seconds) or args.budget_seconds <= 0:
+        raise ValueError('--budget-seconds must be a finite number of seconds greater than zero')
+    if args.profile != 'auto':
+        raise ValueError('--budget-seconds selects the stages itself; use it only with --profile auto')
+    explicit = [flag for flag, value in (('--routing-seconds', args.routing_seconds),
+                                         ('--max-iterations', args.max_iterations),
+                                         ('--bound-seconds', args.bound_seconds),
+                                         ('--portfolio-strategy', args.portfolio_strategy)) if value is not None]
+    if explicit:
+        raise ValueError(f'--budget-seconds is incompatible with {", ".join(explicit)}')
+    args.decision = args.decision or 'both'
+    args.bound_seconds = 0.0
+    return args.budget_seconds
+
+
+def _budget_publish(selection, instance, out):
+    from fms.routing import budget_selection
+    budget_selection.run_certified(selection, instance, out)
+    budget_selection.finish(selection)
+    atomic_json(out / 'budget_selection.json', selection)
+    return str(out / 'budget_selection.json')
+
+
+def _budget_bound_only(selection, instance, out):
+    """Decision bound: no plan; the certified bound (and the uncertified analytic one, listed only)."""
+    from fms.routing import budget_selection
+    from fms.routing.parallel_bounds import analytic_bound
+    claim_output(out)
+    budget_selection.record_analytic(selection, analytic_bound(instance))
+    path = _budget_publish(selection, instance, out)
+    winner = selection['winner']['bound']
+    won = budget_selection.stage(selection, winner) if winner else {}
+    print(json.dumps(dict(status='BOUND' if winner else 'NO_CERTIFIED_BOUND', lower_bound_ticks=won.get('lower_bound_ticks'),
+                          bound_name=won.get('bound_name'), certificate=won.get('certificate'),
+                          budget_selection=path), indent=2))
+    return 0 if winner else 3
+
+
 def main(argv=None):
     from fms.orchestration.solver_budget import denial_tracker
     with denial_tracker() as denied:
@@ -129,7 +176,7 @@ def _main(argv=None):
         help="iteration limit; by default the planner's own default is used; only for iterative spatial profiles")
     solve_parser.add_argument("--retiming-only", action="store_true", help="omit route and assignment neighborhoods in spatial-parallel")
     solve_parser.add_argument(
-        "--bound-seconds", type=float, default=0.0, help="optional additional CP time for a makespan relaxation with "
+        "--bound-seconds", type=float, default=None, help="optional additional CP time for a makespan relaxation with "
         "a budgeted spatial planner; at most solver_config.max_time_seconds (larger values are rejected)")
     solve_parser.add_argument("--warm-start", type=Path, help="validated spatial plan to retain and improve in spatial-missions or spatial-portfolio")
     solve_parser.add_argument("--portfolio-strategy", choices=("portfolio", "arm_repair", "missions_first", "lns"),
@@ -137,6 +184,12 @@ def _main(argv=None):
     solve_parser.add_argument("--stage-profile", action="store_true",
                               help="add per-stage wall time, peak memory and model sizes to metrics.json "
                                    "(stage_profile; telemetry outside plan_hash); spatial profiles only")
+    solve_parser.add_argument("--budget-seconds", type=float, default=None,
+                              help="wall seconds you can wait (finite, > 0); the engine picks the stages with a "
+                                   "versioned table and writes budget_selection.json; only with --profile auto")
+    solve_parser.add_argument("--decision", choices=("plan", "bound", "both"), default=None,
+                              help="with --budget-seconds: a validated plan, a certified lower bound or both "
+                                   "(default both)")
     verify_parser = commands.add_parser("verify")
     verify_parser.add_argument("--instance", type=Path, required=True)
     verify_parser.add_argument("--plan", type=Path, required=True)
@@ -430,8 +483,17 @@ def _main(argv=None):
             from fms.scheduling.fleet_model import solve as solve_fleet
             from fms.scheduling.handling_model import solve as solve_handling
             from fms.scheduling.model_builder import solve
+            budget = _budget_request(args)
             data_identity = data_project_snapshot(args.root.resolve())
             instance = load_instance(args.instance)
+            if budget is not None:
+                from fms.routing import budget_selection
+                budget = budget_selection.select(args.budget_seconds, args.decision, instance)
+                if args.decision == 'bound':
+                    return _budget_bound_only(budget, instance, args.out)
+                plan_stage = budget_selection.stage(budget, budget_selection.PLAN_STAGE)
+                args.profile, args.portfolio_strategy = plan_stage['profile'], plan_stage['portfolio_strategy']
+                args.routing_seconds, args.max_iterations = plan_stage['nominal_seconds'], plan_stage['max_iterations']
             if args.profile == 'auto':args.profile=instance.default_solver_profile
             _warn_legacy_profile(args.profile)
             from math import isfinite
@@ -568,6 +630,15 @@ def _main(argv=None):
                     result.update(stop_reason=plan.metadata['stop_reason'], solver_failures=solver_failures)
                 result['code_snapshot'] = plan.code_snapshot
                 result['data_project_snapshot'] = data_identity
+                if budget is not None:
+                    from fms.routing import budget_selection
+                    budget_selection.record_plan(
+                        budget, status=plan.status, objective=plan.objective, executable=executable,
+                        plan_hash=bundle['report']['plan_hash'] if executable else None,
+                        used_units=plan.metadata.get('budget_used_units'),
+                        limit_units=plan.metadata.get('budget_limit_units'))
+                    budget_selection.record_analytic(budget, bound)
+                    result['budget_selection'] = _budget_publish(budget, instance, args.out)
                 print(json.dumps(result, indent=2))
                 return 0 if executable else 5 if plan.status=='MODEL_INVALID' else 4
             if (args.out/'.fms-run').exists():
