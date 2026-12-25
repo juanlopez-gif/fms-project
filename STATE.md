@@ -4,6 +4,8 @@ Resumen corto del estado del proyecto. La fuente de verdad del avance de tareas 
 (`~/fms_agent_runs/tasks/*/state.json`); este fichero lo resume para quien lea el repo.
 
 ## Fase activa
+P15-T12b (lanzamiento desacoplado de la campaña final de 72 ejecuciones, `experiments/p15_final.yaml`) verificada PASS en el ciclo 1 (commit verificado `4d5386e`), pendiente de merge. Campaña en curso en el clon `/home/iselenovo/fms_project_p15_final` (HEAD `5367faf`), PID 443804 (`~/fms_agent_runs/tasks/P15-T12b/campaign.pid`), inicio 2026-12-25T12:46:44Z; ≈6580 s estimados, peor caso 26 640 s. Resultado científico: NOT_APPLICABLE. Siguiente: P15-T12c recoge resultados y analiza (esperar con `campaign.pid`, no con `pgrep -f`).
+
 P15-T12a (protocolo congelado y piloto de la evaluación final emparejada, `experiments/p15_final.yaml`, modo `budget_selection` del runner) verificada PASS en el ciclo 1 (commit verificado `c76e96a`), pendiente de merge. Resultado científico: POSITIVE (H-T12a de diseño: oráculos y determinismo pasan; piloto 8 ejecuciones, 7 ejecutables). Hallazgos P15-T12a-NF1/NF2 (LOW) en `docs/BACKLOG.md`. Siguientes: P15-T12b (campaña) y P15-T12c (análisis).
 
 P15-T11 (reparto de núcleos del evaluador: 3 brazos × 32 ejecuciones, `results/p15_cores/`, ADR D-08) verificada PASS en el ciclo 2 (commit verificado `71fa4be`), pendiente de merge. Resultado científico: POSITIVE (H-T11): se adopta p4w1 (4 procesos × 1 worker) como evaluador por defecto de P16 y P19 a W = 30 s en esta máquina; p1w4 y p2w2 no son deterministas en `budget_used_units`. Hallazgos P15-T11-V-NF1/NF2 (LOW) y NF3 (oráculo) en `docs/BACKLOG.md`.
