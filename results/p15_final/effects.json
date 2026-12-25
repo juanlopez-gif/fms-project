@@ -1,0 +1,76 @@
+{
+  "H15-1": {
+    "budget_seconds": 300,
+    "cases": 21,
+    "d_ci": [
+      0.0,
+      0.0
+    ],
+    "d_median": 0.0,
+    "d_pairs": 21,
+    "losses": 0,
+    "ties": 21,
+    "verdict": "NEGATIVE",
+    "win_proportion": 0.0,
+    "win_proportion_ci": [
+      0.0,
+      0.0
+    ],
+    "wins": 0
+  },
+  "H15-2": {
+    "baseline_bound_methods": [
+      "cp_sat_free_assignment_timing_relaxation"
+    ],
+    "final_bound_methods": [
+      "job_chain",
+      "machine_window"
+    ],
+    "gap_diff_ci": [
+      -0.083333,
+      -0.019481
+    ],
+    "gap_diff_median": -0.040609,
+    "pairs": 63,
+    "verdict": "NEGATIVE"
+  },
+  "bootstrap": {
+    "confidence": 0.95,
+    "resamples": 10000,
+    "rng_seed": 20261225
+  },
+  "by_budget": {
+    "1800": {
+      "d_median": 0.0,
+      "gap_diff_median": -0.040609,
+      "gap_diff_pairs": 21,
+      "losses": 0,
+      "no_case": 3,
+      "pairs": 24,
+      "ties": 21,
+      "wins": 0
+    },
+    "30": {
+      "d_median": 0.0,
+      "gap_diff_median": -0.040609,
+      "gap_diff_pairs": 21,
+      "losses": 2,
+      "no_case": 3,
+      "pairs": 24,
+      "ties": 16,
+      "wins": 3
+    },
+    "300": {
+      "d_median": 0.0,
+      "gap_diff_median": -0.040609,
+      "gap_diff_pairs": 21,
+      "losses": 0,
+      "no_case": 3,
+      "pairs": 24,
+      "ties": 21,
+      "wins": 0
+    }
+  },
+  "missing_pairs": 0,
+  "pairs": 72
+}
