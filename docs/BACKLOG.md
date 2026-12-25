@@ -2,6 +2,13 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P15-T12a (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado c76e96a sobre main 16d232e; 7 ficheros, 0 desvío de alcance, 0 dependencias). Resultado científico: POSITIVE (H-T12a de diseño: oráculos y determinismo pasan). Hallazgos nuevos (DISCOVERED).
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P15-T12a-NF1 | DISCOVERED | LOW | En `expanded_d05` y `two_alviks_high_load` (W = 30 s) `budget_used_units` supera `budget_limit_units` en 8 y 607 unidades (la última carga del reloj de trabajo se cobra entera). Determinista; se registra tal cual. | Documentar junto a la regla de T10a. |
+| P15-T12a-NF2 | DISCOVERED | LOW | En `alvik_bottleneck` la relajación analítica sin certificado (30) es mayor que la cota certificada ganadora (28); queda solo en `uncertified_lower_bound`. | Priorizar cotas certificadas más fuertes en una fase posterior. |
+
 Estado P15-T11 (SCIENTIFIC, HIGH): verificada PASS (ciclo 2, commit verificado 71fa4be sobre main e22f02a; 23 ficheros, 0 desvío de alcance). Resultado científico: POSITIVE (H-T11: p4w1 único brazo elegible y el de más ejecutables por hora, 525,0 frente a 374,257 y 240,764). Hallazgos nuevos (DISCOVERED).
 
 | ID | Estado | Severidad | Descripción | Acción |
