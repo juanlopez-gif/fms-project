@@ -1,0 +1,23 @@
+"""User-facing texts of the comparison verdict (P16-T04, D-09). The verdict logic lives in fms.layout.verdict."""
+
+VERDICT_SENTENCES = {
+    'PROVEN_BETTER': 'B beats even the theoretical limit of A',
+    'BEST_KNOWN_BETTER': "B's best known plan is better; A might still admit an equal or better one",
+    'BEST_KNOWN_EQUAL': 'No difference between the best known plans',
+    'BEST_KNOWN_WORSE': "B's best known plan is worse; it is not proven that B cannot improve",
+    'PROVEN_NOT_BETTER': "No plan of B can improve on A's known plan",
+    'NOT_COMPARABLE': 'A and B cannot be compared',
+}
+
+DIFFERENCE = '%d ticks %s in last delivery'
+
+MISSING_TEXT = {
+    'A_NO_VALIDATED_PLAN': 'A has no independently validated plan',
+    'B_NO_VALIDATED_PLAN': 'B has no independently validated plan',
+    'A_NO_CERTIFIED_BOUND': 'A has no certified lower bound for its own instance and objective',
+    'B_NO_CERTIFIED_BOUND': 'B has no certified lower bound for its own instance and objective',
+    'A_BOUND_ABOVE_PLAN': "A's certified bound exceeds its validated plan (inconsistent data)",
+    'B_BOUND_ABOVE_PLAN': "B's certified bound exceeds its validated plan (inconsistent data)",
+    'ORDER_NOT_SAME': 'the order (jobs) is not known to be the same on both sides',
+    'MODEL_NOT_SAME': 'the model (time, policies, transport, vehicles) is not known to be the same on both sides',
+}

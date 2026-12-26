@@ -608,3 +608,11 @@ Estado P16-T00b (FEATURE, CRITICAL): verificada PASS (ciclo 1, commit verificado
 |---|---|---|---|---|
 | P16-T00b-V1 | DISCOVERED | LOW | La fórmula sugerida en el contrato («0 si d ≤ TOL») no es segura frente a ZERO_TRAVEL (compara en coma flotante); el Implementador usa 2·TOL, del lado seguro. El caso «k·speed·unit + 10·TOL da k+1» solo vale para k < 10. La cota es algo más débil que el mínimo real de un único MOVE; se podría apretar con una sola TOL por tramo. | Apretar en una tarea de código si interesa. |
 | P16-T00b-V2 | DISCOVERED | LOW | ZERO_TRAVEL usa `math.dist` en float y TRAVEL_DISTANCE usa `Fraction`; sería más limpio que ambos fueran exactos. Sin efecto en la validez de la cota. | Unificar en una tarea de código. |
+
+Estado P16-T04 (FEATURE, CRITICAL): verificada PASS (ciclo 1, commit verificado 7f26c4f sobre main 58b6058; 9 ficheros, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgos nuevos (DISCOVERED); fuente: verify_c1.md.
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P16-T04-NF1 | DISCOVERED | LOW | Las palabras `'better'`/`'worse'` que rellenan la plantilla `DIFFERENCE` están en `src/fms/layout/verdict.py:54`, no en `src/fms/editor/strings.py`. | Moverlas a `strings.py` antes de traducir. |
+| P16-T04-NF2 | DISCOVERED | LOW | La regla de alcance compara `scope.instance_hash` con el `instance_hash` del lado sin exigir cadena; un documento escrito a mano con `null` en ambos daría una cota utilizable. `fms compare` no puede producirlo, pero P16-T05/T07 leerán documentos de disco. | Exigir `str` en una tarea de código. |
+| P16-T04-NF3 | DISCOVERED | LOW | `git worktree list` muestra worktrees ajenos a la sesión (`/tmp/t05base`, `/tmp/t05patch`, `/tmp/val-dry-rqesh3ia/wt`); AGENTS.md §5 prohíbe worktrees permanentes. | Retirarlos por el usuario o el controlador. |

@@ -4,7 +4,11 @@ Composes existing pieces only: ``load_instance``, ``move_machine``, the ``fms so
 --budget-seconds W --decision both`` pipeline (run as a subprocess of the same interpreter), an independent
 ``verify_bundle`` replay of each plan and ``bundle_metrics``. It does not redefine movement, validation or
 bounds. Wall-clock fields live only under the top-level ``timing`` key of ``comparison.json``.
+
+Schema '2' (P16-T04): each side carries ``order_hash`` and ``model_hash`` (None without an instance), each bound
+of a solved side carries its ``scope`` and the document carries ``verdict`` = ``fms.layout.verdict.verdict``.
 """
+import hashlib
 import json
 import math
 import subprocess
@@ -14,7 +18,7 @@ from pathlib import Path
 
 METRICS = ('last_delivery_ticks', 'dock_waits', 'loaded_trips', 'empty_trips',
            'loaded_movement_ticks', 'empty_movement_ticks')
-SCHEMA_VERSION = '1'
+SCHEMA_VERSION = '2'
 DECISION = 'both'
 
 
@@ -37,12 +41,28 @@ def preset(instance, budget_seconds):
                 seeds=instance.seeds.model_dump(mode='json'))
 
 
-def empty_side(source, move, reasons, instance_hash=None, bounds=None):
+def _canonical_hash(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def order_and_model_hashes(instance):
+    """(order_hash, model_hash): sha256 of the canonical jobs, and of the timing/policy/transport/vehicle model."""
+    data = instance.model_dump(mode='json')
+    vehicles = sorted(({key: vehicle[key] for key in ('id', 'capacity', 'profile', 'compatible_load_classes')}
+                       for vehicle in data['vehicles']), key=lambda vehicle: vehicle['id'])
+    model = dict(time_unit=data['time_unit'], horizon=data['horizon'], policies=data['policies'],
+                 spatial_config=data['spatial_config'], handling_transport=data['handling_transport'],
+                 fleet_transport=data['fleet_transport'], vehicles=vehicles)
+    return _canonical_hash(data['jobs']), _canonical_hash(model)
+
+
+def empty_side(source, move, reasons, instance_hash=None, bounds=None, order_hash=None, model_hash=None):
     """A side without a validated plan: metrics are null (unavailable), never zero cost."""
     if not reasons:
         raise ValueError('a side without a validated plan needs at least one reason')
-    side = dict(source=source, move=move, instance_hash=instance_hash, validated=False, status='NO_VALIDATED_PLAN',
-                reasons=list(reasons), plan=None, bounds=list(bounds or []))
+    side = dict(source=source, move=move, instance_hash=instance_hash, order_hash=order_hash, model_hash=model_hash,
+                validated=False, status='NO_VALIDATED_PLAN', reasons=list(reasons), plan=None,
+                bounds=list(bounds or []))
     side.update({name: None for name in METRICS})
     return side
 
@@ -92,6 +112,8 @@ def solve_side(label, instance, source, move, out, budget_seconds, root, timing)
     from fms.orchestration.snapshot import build_snapshot
     from fms.simulation.spacetime_replay import verify_bundle
     instance_hash = instance.content_hash()
+    order_hash, model_hash = order_and_model_hashes(instance)
+    hashes = dict(order_hash=order_hash, model_hash=model_hash)
     instance_path = out / ('%s_instance.json' % label)
     instance_path.write_text(json.dumps(instance.model_dump(mode='json'), indent=2))
     started = time.monotonic()
@@ -100,15 +122,19 @@ def solve_side(label, instance, source, move, out, budget_seconds, root, timing)
     (out / ('%s_solve.log' % label)).write_text(run.stdout + run.stderr)
     selection_path = out / label / 'budget_selection.json'
     bounds = bounds_from_selection(json.loads(selection_path.read_text())) if selection_path.exists() else []
+    for entry in bounds:
+        entry['scope'] = dict(instance_hash=instance_hash, objective='last_delivery_ticks')
     plan_path = out / label / 'plan.json'
     if run.returncode != 0 or not plan_path.exists():
         reason = 'solve exit %d' % run.returncode + ('' if plan_path.exists() else ' without plan.json')
-        return empty_side(source, move, [reason], instance_hash, bounds)
+        return empty_side(source, move, [reason], instance_hash, bounds, **hashes)
     bundle = verify_bundle(instance, json.loads(plan_path.read_text()), code_snapshot=build_snapshot())
     report = bundle['report']
     if not report.get('executable') or report.get('status') != 'SPATIOTEMPORAL_VALIDATED':
-        return empty_side(source, move, ['independent replay: %s' % report.get('status')], instance_hash, bounds)
-    side = dict(source=source, move=move, instance_hash=instance_hash, validated=True, status='VALIDATED', reasons=[],
+        return empty_side(source, move, ['independent replay: %s' % report.get('status')], instance_hash, bounds,
+                          **hashes)
+    side = dict(source=source, move=move, instance_hash=instance_hash, **hashes, validated=True, status='VALIDATED',
+                reasons=[],
                 plan=dict(path='%s/plan.json' % label, plan_hash=report['plan_hash'],
                           validation_status=report['status']),
                 bounds=bounds)
@@ -123,6 +149,7 @@ def compare(a_path, out, budget_seconds, b_path=None, move_machine_id=None, x=No
     """
     from fms.domain.schemas import load_instance
     from fms.layout.move import move_machine
+    from fms.layout.verdict import verdict
     started = time.monotonic()
     if (b_path is None) == (move_machine_id is None):
         raise ValueError('give exactly one of --b and --move-machine')
@@ -156,5 +183,6 @@ def compare(a_path, out, budget_seconds, b_path=None, move_machine_id=None, x=No
         sides['B'] = solve_side('B', b, 'move' if move else 'file', move, out, budget_seconds, root, timing)
     timing['wall_seconds'] = time.monotonic() - started
     document = dict(schema_version=SCHEMA_VERSION, preset=preset(a, budget_seconds), sides=sides, timing=timing)
+    document['verdict'] = verdict(document)
     (out / 'comparison.json').write_text(json.dumps(document, indent=2, sort_keys=True))
     return document, 0 if all(side['validated'] for side in sides.values()) else 3

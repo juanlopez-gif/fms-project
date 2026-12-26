@@ -347,7 +347,8 @@ def _main(argv=None):
             document, code = compare(args.a, args.out, args.budget_seconds, b_path=args.b, move_machine_id=args.move_machine,
                                      x=args.x, y=args.y, root=args.root)
             print(json.dumps(dict(comparison=str(args.out / "comparison.json"),
-                                  A=document["sides"]["A"]["status"], B=document["sides"]["B"]["status"])))
+                                  A=document["sides"]["A"]["status"], B=document["sides"]["B"]["status"],
+                                  verdict=document["verdict"]["verdict"])))
             return code
         elif args.command in ("move-machine", "move-arm"):
             from fms.layout.move import move_arm, move_machine
