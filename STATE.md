@@ -16,6 +16,7 @@ P16-T01 (ADR D-09 del editor local, `docs/decisions/D-09-editor-local.md`) verif
 P16-T02 (`move_machine` y `fms move-machine`, semántica de ADR 0011) verificada PASS en el ciclo 1; pendiente de merge.
 P16-T02b (`move_arm`, `fms move-arm` y regla ARM_SEPARATION en `move_machine`) verificada PASS en el ciclo 1 (commit verificado 42ac2c2); pendiente de merge.
 P16-T03 (`fms compare`, `src/fms/layout/compare.py`, `comparison.json` determinista) verificada PASS en el ciclo 1 (commit verificado da21971); pendiente de merge.
+P16-T00a (BUGFIX CRITICAL: `TRAVEL_DISTANCE` en `spatial.verify`, una sola TOL por MOVE/EMPTY_MOVE) verificada PASS en el ciclo 2 (commit verificado 82a7648); pendiente de merge.
 
 Fases cerradas: P11 (P11-GATE DONE, `docs/tasks/P11-GATE_verificacion.md`), P12 (P12-GATE DONE,
 `docs/tasks/P12-GATE_verificacion.md`), P13 (P13-GATE DONE, `docs/tasks/P13-GATE_verificacion.md`) y P14

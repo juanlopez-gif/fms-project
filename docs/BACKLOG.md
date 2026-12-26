@@ -593,3 +593,11 @@ Estado P16-T03 (FEATURE, HIGH): verificada PASS (ciclo 1, commit verificado da21
 |---|---|---|---|---|
 | P16-T03-NF1 | DISCOVERED | LOW | `compare._solve` lanza `sys.executable -m fms.cli` sin fijar `PYTHONPATH` al paquete `fms` importado; si compare se importa desde un árbol añadido a `sys.path` en proceso, el subproceso resuelve con el `fms` instalado (en `~/fms_venv`, editable hacia `~/fms_project/src`) y el plan saldría de otro código. Bajo `run_suite.sh` o con `PYTHONPATH=src` no ocurre. Misma clase que P11-T11e-NF1. | Fijar `PYTHONPATH` del subproceso al árbol del módulo importado en una tarea de código. |
 | P16-T03-NF2 | DISCOVERED | LOW | En `dock_waits` de `comparison.json` se mezclan enteros (0) y floats (31.0) según el tipo de las trayectorias; determinista pero con tipo JSON no uniforme. | Normalizar a un solo tipo numérico en una tarea de código. |
+
+Estado P16-T00a (BUGFIX, CRITICAL): verificada PASS (ciclo 2, commit verificado 82a7648 sobre main b216df7; 3 ficheros, +266, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgos nuevos (DISCOVERED); fuente: verify_c2.md.
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P16-T00a-V-NF2 | DISCOVERED | LOW | La guarda de TRAVEL_DISTANCE solo evalúa tiempos `int`/`float` finitos: una acción enlazada que viola la regla con tiempos `fractions.Fraction`, `numpy.int64`, `numpy.int32` o `numpy.float32` sale `valid=True` sin diagnósticos (igual que en la base; un plan leído de JSON solo contiene int/float). | La tarea de la cota (P16-T00) debe hacer que `spatial.verify` rechace con diagnóstico, y no omita, toda acción de movimiento con tiempos que no sean int/float finitos (cierra también V-NF1, NaN). Hasta entonces, no apoyar una cota solo en `spatial.verify`. |
+| P16-T00a-V-NF1 | DISCOVERED | LOW | Preexistente: tiempos NaN en una acción enlazada dan `valid=True` en `spatial.verify` a solas (ya documentado en la nota de la tarea). | Se cierra junto con V-NF2. |
+| P16-T00a-NF1 | DISCOVERED | LOW | Preexistente (informe del Implementador): los diagnósticos con una acción como contexto salen con `action_id='trajectory'`. | Corregir en una tarea de código. |
