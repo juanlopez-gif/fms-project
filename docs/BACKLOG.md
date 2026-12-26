@@ -601,3 +601,10 @@ Estado P16-T00a (BUGFIX, CRITICAL): verificada PASS (ciclo 2, commit verificado 
 | P16-T00a-V-NF2 | DISCOVERED | LOW | La guarda de TRAVEL_DISTANCE solo evalúa tiempos `int`/`float` finitos: una acción enlazada que viola la regla con tiempos `fractions.Fraction`, `numpy.int64`, `numpy.int32` o `numpy.float32` sale `valid=True` sin diagnósticos (igual que en la base; un plan leído de JSON solo contiene int/float). | La tarea de la cota (P16-T00) debe hacer que `spatial.verify` rechace con diagnóstico, y no omita, toda acción de movimiento con tiempos que no sean int/float finitos (cierra también V-NF1, NaN). Hasta entonces, no apoyar una cota solo en `spatial.verify`. |
 | P16-T00a-V-NF1 | DISCOVERED | LOW | Preexistente: tiempos NaN en una acción enlazada dan `valid=True` en `spatial.verify` a solas (ya documentado en la nota de la tarea). | Se cierra junto con V-NF2. |
 | P16-T00a-NF1 | DISCOVERED | LOW | Preexistente (informe del Implementador): los diagnósticos con una acción como contexto salen con `action_id='trajectory'`. | Corregir en una tarea de código. |
+
+Estado P16-T00b (FEATURE, CRITICAL): verificada PASS (ciclo 1, commit verificado 317333b sobre main 86d9912; 5 ficheros, +612/-8, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgos nuevos (DISCOVERED); fuente: verify_c1.md.
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P16-T00b-V1 | DISCOVERED | LOW | La fórmula sugerida en el contrato («0 si d ≤ TOL») no es segura frente a ZERO_TRAVEL (compara en coma flotante); el Implementador usa 2·TOL, del lado seguro. El caso «k·speed·unit + 10·TOL da k+1» solo vale para k < 10. La cota es algo más débil que el mínimo real de un único MOVE; se podría apretar con una sola TOL por tramo. | Apretar en una tarea de código si interesa. |
+| P16-T00b-V2 | DISCOVERED | LOW | ZERO_TRAVEL usa `math.dist` en float y TRAVEL_DISTANCE usa `Fraction`; sería más limpio que ambos fueran exactos. Sin efecto en la validez de la cota. | Unificar en una tarea de código. |

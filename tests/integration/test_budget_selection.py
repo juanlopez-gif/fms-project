@@ -63,8 +63,8 @@ def test_only_the_certified_bound_wins_and_names_the_gap(both_run):
     cert = json.loads((out / bound['certificate']).read_text())
     assert verify_certificate(instance, cert)['valid'] and cert['lower_bound_ticks'] == bound['lower_bound_ticks']
     analytic = budget_selection.stage(sel, budget_selection.ANALYTIC_STAGE)
-    # On this instance the uncertified analytic relaxation is larger; it is listed but never wins.
-    assert analytic['certified'] is False and analytic['lower_bound_ticks'] > bound['lower_bound_ticks']
+    # The uncertified analytic relaxation is listed but never wins: the bound winner is the certified stage.
+    assert analytic['certified'] is False and sel['winner']['bound'] == budget_selection.CERTIFIED_STAGE
     plan = budget_selection.stage(sel, sel['winner']['plan'])
     assert sel['gap'] == gap(plan['objective'], bound['lower_bound_ticks'], bound['bound_name'])
 
