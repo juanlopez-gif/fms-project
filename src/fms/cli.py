@@ -255,6 +255,14 @@ def _main(argv=None):
     move_arm_parser.add_argument("--x", type=float, required=True)
     move_arm_parser.add_argument("--y", type=float, required=True)
     move_arm_parser.add_argument("--out", type=Path, required=True)
+    compare_parser = commands.add_parser("compare", help="compare two layouts (or one and a machine move) under one preset (P16-T03)")
+    compare_parser.add_argument("--a", type=Path, required=True, help="layout A (instance file)")
+    compare_parser.add_argument("--b", type=Path, help="layout B (instance file); excludes --move-machine")
+    compare_parser.add_argument("--move-machine", help="B = A with this machine moved to (--x, --y); excludes --b")
+    compare_parser.add_argument("--x", type=float)
+    compare_parser.add_argument("--y", type=float)
+    compare_parser.add_argument("--budget-seconds", type=float, required=True, help="same wall budget for both sides")
+    compare_parser.add_argument("--out", type=Path, required=True, help="new or empty directory")
     layout_parser = commands.add_parser("optimize-layout")
     layout_parser.add_argument("--config", type=Path, required=True)
     layout_parser.add_argument("--out", type=Path, required=True)
@@ -334,6 +342,13 @@ def _main(argv=None):
             result = optimize(layout_config, args.out, args.root)
             print(json.dumps(dict(selected_candidate_id=result["selected_candidate_id"], selection_status=result["selection_status"], certificate=result["certificate"], artifacts=str(args.out)), indent=2))
             return 0 if result["selected_candidate_id"] is not None else 4
+        elif args.command == "compare":
+            from fms.layout.compare import compare
+            document, code = compare(args.a, args.out, args.budget_seconds, b_path=args.b, move_machine_id=args.move_machine,
+                                     x=args.x, y=args.y, root=args.root)
+            print(json.dumps(dict(comparison=str(args.out / "comparison.json"),
+                                  A=document["sides"]["A"]["status"], B=document["sides"]["B"]["status"])))
+            return code
         elif args.command in ("move-machine", "move-arm"):
             from fms.layout.move import move_arm, move_machine
             if args.out.resolve() == args.instance.resolve():

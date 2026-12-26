@@ -586,3 +586,10 @@ Estado P15-T09b (OPERATIONS, HIGH): verificada PASS (ciclo 1, commit verificado 
 |---|---|---|---|---|
 | P15-T09b-NF1 | DISCOVERED | MEDIUM | Las primeras 30 filas son casi todas no ejecutables: UNKNOWN en W=30 para 6 instancias, `MODEL_INVALID` (exit 5, 1,6 s) en las tres semillas de `p1_alternatives` y MEMOUT a los 24–36 s en W=300 (two_alviks_high_load, alvik_bottleneck); solo route_templates_d05 FEASIBLE. | P15-T09c debe examinar si MODEL_INVALID es del perfil spatial-reference o un defecto, y si MEMOUT depende de la presión de memoria de la máquina. |
 | P15-T09b-NF2 | DISCOVERED | MEDIUM | Memoria disponible medida por el Verificador a las 22:56Z: 3085 MB (swap usado 1471 MB), muy por debajo de los 10 240 MB sumados del protocolo; el informe anota 7559 MB. Afecta a la validez de MEMOUT y de los estados en esta ventana. | P15-T09c debe tenerlo en cuenta al interpretar MEMOUT (amenaza b). |
+
+Estado P16-T03 (FEATURE, HIGH): verificada PASS (ciclo 1, commit verificado da21971 sobre main 0bc5b11; 4 ficheros, +363, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgos nuevos (DISCOVERED).
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P16-T03-NF1 | DISCOVERED | LOW | `compare._solve` lanza `sys.executable -m fms.cli` sin fijar `PYTHONPATH` al paquete `fms` importado; si compare se importa desde un árbol añadido a `sys.path` en proceso, el subproceso resuelve con el `fms` instalado (en `~/fms_venv`, editable hacia `~/fms_project/src`) y el plan saldría de otro código. Bajo `run_suite.sh` o con `PYTHONPATH=src` no ocurre. Misma clase que P11-T11e-NF1. | Fijar `PYTHONPATH` del subproceso al árbol del módulo importado en una tarea de código. |
+| P16-T03-NF2 | DISCOVERED | LOW | En `dock_waits` de `comparison.json` se mezclan enteros (0) y floats (31.0) según el tipo de las trayectorias; determinista pero con tipo JSON no uniforme. | Normalizar a un solo tipo numérico en una tarea de código. |
