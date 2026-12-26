@@ -18,6 +18,7 @@ P16-T02b (`move_arm`, `fms move-arm` y regla ARM_SEPARATION en `move_machine`) v
 P16-T03 (`fms compare`, `src/fms/layout/compare.py`, `comparison.json` determinista) verificada PASS en el ciclo 1 (commit verificado da21971); pendiente de merge.
 P16-T00a (BUGFIX CRITICAL: `TRAVEL_DISTANCE` en `spatial.verify`, una sola TOL por MOVE/EMPTY_MOVE) verificada PASS en el ciclo 2 (commit verificado 82a7648); pendiente de merge.
 P16-T00b (FEATURE CRITICAL: cotas certificadas `job_chain_travel` y `machine_window_travel` con viaje mínimo obligatorio) verificada PASS en el ciclo 1 (commit verificado 317333b); pendiente de merge.
+P16-T04 (FEATURE CRITICAL: veredicto A/B `fms.layout.verdict`, `comparison.json` schema '2', INV-014 COMPARISON HONESTY) verificada PASS en el ciclo 1 (commit verificado 7f26c4f); pendiente de merge.
 
 Fases cerradas: P11 (P11-GATE DONE, `docs/tasks/P11-GATE_verificacion.md`), P12 (P12-GATE DONE,
 `docs/tasks/P12-GATE_verificacion.md`), P13 (P13-GATE DONE, `docs/tasks/P13-GATE_verificacion.md`) y P14
