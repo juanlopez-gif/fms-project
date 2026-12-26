@@ -4,16 +4,22 @@ Deliberately imports neither OR-Tools nor the routing, scheduling or
 orchestration packages: it rebuilds every bound and every witness integer from
 the instance alone, with exact Fraction/integer arithmetic, and demands exact
 equality (types included) with the certificate. The proofs are in
-``docs/math/p15-certified-bounds.md``.
+``docs/math/p15-certified-bounds.md`` and, for the travel-aware families
+(P16-T00b), ``docs/math/p16-travel-bounds.md``. The travel ticks are rebuilt
+from the exact rational values of the floats the spatial validator reads and
+its TOL (``fms.validation.spatial``, a validator module, not a solver).
 """
 
 from fractions import Fraction
+
+from fms.validation.spatial import TOL
 
 KIND = "fms-lower-bound-certificate"
 SCHEMA_VERSION = 1
 SCOPE = "validated_spatial_makespan"
 REQUIRED = ("machine_load", "vehicle_load", "dock_load")
-KNOWN = ("machine_load", "vehicle_load", "dock_load", "job_chain", "machine_window")
+KNOWN = ("machine_load", "vehicle_load", "dock_load", "job_chain", "machine_window",
+         "job_chain_travel", "machine_window_travel")
 
 
 class _Unavailable(Exception):
@@ -70,11 +76,13 @@ def _families(instance):
             arm[m.id] = min(times)
     dock_of = {m.id: m.dock for m in instance.machines}
     cap = {d.id: d.capacity for d in instance.docks}
+    where = {d.id: [Fraction(d.position[0]), Fraction(d.position[1])] for d in instance.docks}
     jobs = []
     for job in instance.jobs:
         vehicles = sorted(v.id for v in instance.vehicles if job.load_class in v.compatible_load_classes)
         if not vehicles:
             raise _Unavailable(f"INFEASIBLE: no compatible vehicle for job {job.id}")
+        speed = max(Fraction(v.profile.speed) for v in instance.vehicles if v.id in vehicles)
         ops = []
         for op in job.operations:
             alts = sorted((a.machine_id, _ticks(a.duration, unit)) for a in op.alternatives if a.machine_id in arm)
@@ -86,9 +94,11 @@ def _families(instance):
                 occ=min(arm[m] + p + arm[m] for m, p in alts),
                 chain=min(arm[m] * 4 + p for m, p in alts),
                 docks=sorted({dock_of[m] for m, _ in alts}),
+                alts=[(m, arm[m], arm[m] * 4 + p, dock_of[m]) for m, p in alts],
             ))
-        jobs.append(dict(id=job.id, release=_ticks(job.release, unit), vehicles=vehicles, ops=ops))
-    return dict(src=src, snk=snk, arm=arm, cap=cap, jobs=jobs, src_dock=src_dock, snk_dock=snk_dock)
+        jobs.append(dict(id=job.id, release=_ticks(job.release, unit), vehicles=vehicles, ops=ops, speed=speed))
+    return dict(src=src, snk=snk, arm=arm, cap=cap, jobs=jobs, src_dock=src_dock, snk_dock=snk_dock,
+                where=where, unit=Fraction(unit))
 
 
 def _groups(items, key):
@@ -173,10 +183,116 @@ def _expected_machine_window(f):
     return max(x["lower_bound_ticks"] for x in subsets), {"operations": ops, "subsets": subsets}
 
 
+def _leg(f, j, a, b, legs):
+    """Minimal ticks of one loaded MOVE from dock a to dock b for job j (recorded in legs)."""
+    if a == b:
+        return 0
+    key = (tuple(j["vehicles"]), a, b)
+    if key in legs:
+        return legs[key]
+    d2 = (f["where"][a][0] - f["where"][b][0]) ** 2 + (f["where"][a][1] - f["where"][b][1]) ** 2
+    tol = Fraction(TOL)
+    t = 0
+    if d2 > (2 * tol) ** 2:
+        # least t >= 1 with (t * (speed * unit + TOL))^2 >= d^2: doubling, then bisection
+        step = j["speed"] * f["unit"] + tol
+        hi = 1
+        while (hi * step) ** 2 < d2:
+            hi *= 2
+        lo = hi // 2  # (lo * step)^2 < d^2, or lo == 0
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            if (mid * step) ** 2 < d2:
+                lo = mid
+            else:
+                hi = mid
+        t = hi
+    legs[key] = t
+    return t
+
+
+def _travel_dp(f, j, legs):
+    """Backward values S[k][m] and forward values P[k][m] of the job's dock chain (exact integers)."""
+    ops = j["ops"]
+    n = len(ops)
+    after = [dict() for _ in range(n)]
+    for k in range(n - 1, -1, -1):
+        for m, _, _, dock in ops[k]["alts"]:
+            if k == n - 1:
+                after[k][m] = _leg(f, j, dock, f["snk_dock"], legs)
+            else:
+                after[k][m] = min(_leg(f, j, dock, d2, legs) + c2 + after[k + 1][m2]
+                                  for m2, _, c2, d2 in ops[k + 1]["alts"])
+    before = [dict() for _ in range(n)]
+    for k in range(n):
+        for m, _, _, dock in ops[k]["alts"]:
+            if k == 0:
+                before[k][m] = _leg(f, j, f["src_dock"], dock, legs)
+            else:
+                before[k][m] = min(before[k - 1][m1] + c1 + _leg(f, j, d1, dock, legs)
+                                   for m1, _, c1, d1 in ops[k - 1]["alts"])
+    return before, after
+
+
+def _legs_rows(legs):
+    return [{"vehicles": list(v), "origin": a, "destination": b, "travel_ticks": t}
+            for (v, a, b), t in sorted((k, t) for k, t in legs.items() if k[1] != k[2])]
+
+
+def _expected_job_chain_travel(f):
+    legs, rows = {}, []
+    for j in f["jobs"]:
+        before, after = _travel_dp(f, j, legs)
+        ops = j["ops"]
+        if ops:
+            total = min(before[0][m] + c + after[0][m] for m, _, c, _ in ops[0]["alts"])
+        else:
+            total = _leg(f, j, f["src_dock"], f["snk_dock"], legs)
+        # lexicographically smallest machine sequence attaining the minimum, rebuilt greedily
+        path, chains, remaining, at = [], 0, total, f["src_dock"]
+        for k, o in enumerate(ops):
+            for m, _, c, dock in o["alts"]:  # alts are sorted by machine id
+                if _leg(f, j, at, dock, legs) + c + after[k][m] == remaining:
+                    path.append(m)
+                    chains += c
+                    remaining = after[k][m]
+                    at = dock
+                    break
+        rows.append({"job": j["id"], "release_ticks": j["release"], "source_ticks": f["src"],
+                     "machines": path, "operations_ticks": chains, "travel_ticks": total - chains,
+                     "sink_ticks": f["snk"],
+                     "lower_bound_ticks": j["release"] + f["src"] + total + f["snk"]})
+    return max(r["lower_bound_ticks"] for r in rows), {"travel": _legs_rows(legs), "jobs": rows}
+
+
+def _expected_machine_window_travel(f):
+    legs, ops = {}, []
+    for j in f["jobs"]:
+        before, after = _travel_dp(f, j, legs)
+        for k, o in enumerate(j["ops"]):
+            ops.append({"job": j["id"], "operation": o["id"], "machines": o["machines"],
+                        "head_ticks": j["release"] + f["src"] + min(before[k][m] + a for m, a, _, _ in o["alts"]),
+                        "min_occupancy_ticks": o["occ"],
+                        "tail_ticks": min(a + after[k][m] for m, a, _, _ in o["alts"]) + f["snk"]})
+    subsets = []
+    for s in _groups(ops, lambda o: o["machines"]):
+        inside = [o for o in ops if set(o["machines"]).issubset(s)]
+        work = sum(o["min_occupancy_ticks"] for o in inside)
+        head = min(o["head_ticks"] for o in inside)
+        tail = min(o["tail_ticks"] for o in inside)
+        subsets.append({"machines": list(s), "capacity": len(s), "work_ticks": work,
+                        "min_head_ticks": head, "min_tail_ticks": tail,
+                        "lower_bound_ticks": head + _cdiv(work, len(s)) + tail})
+    return max(x["lower_bound_ticks"] for x in subsets), {"travel": _legs_rows(legs), "operations": ops,
+                                                          "subsets": subsets}
+
+
 _EXPECTED = {
     "machine_load": _expected_machine_load, "vehicle_load": _expected_vehicle_load,
     "dock_load": _expected_dock_load, "job_chain": _expected_job_chain,
     "machine_window": _expected_machine_window,
+    "job_chain_travel": _expected_job_chain_travel,
+    "machine_window_travel": _expected_machine_window_travel,
 }
 
 
