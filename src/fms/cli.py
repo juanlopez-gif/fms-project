@@ -243,6 +243,12 @@ def _main(argv=None):
     route_parser.add_argument("--origin", required=True, help="kind:id, e.g. initial:v1")
     route_parser.add_argument("--destination", required=True, help="kind:id, e.g. dock:d1")
     route_parser.add_argument("--out", type=Path, required=True)
+    move = commands.add_parser("move-machine", help="move one machine with ADR 0011 semantics (P16-T02)")
+    move.add_argument("--instance", type=Path, required=True)
+    move.add_argument("--machine", required=True)
+    move.add_argument("--x", type=float, required=True)
+    move.add_argument("--y", type=float, required=True)
+    move.add_argument("--out", type=Path, required=True)
     layout_parser = commands.add_parser("optimize-layout")
     layout_parser.add_argument("--config", type=Path, required=True)
     layout_parser.add_argument("--out", type=Path, required=True)
@@ -322,6 +328,16 @@ def _main(argv=None):
             result = optimize(layout_config, args.out, args.root)
             print(json.dumps(dict(selected_candidate_id=result["selected_candidate_id"], selection_status=result["selection_status"], certificate=result["certificate"], artifacts=str(args.out)), indent=2))
             return 0 if result["selected_candidate_id"] is not None else 4
+        elif args.command == "move-machine":
+            from fms.layout.move import move_machine
+            if args.out.resolve() == args.instance.resolve():
+                raise ValueError("--out must not be the --instance file")
+            moved = move_machine(load_instance(args.instance), args.machine, [args.x, args.y])
+            print(json.dumps(dict(status=moved["status"], reasons=moved["reasons"]), indent=2))
+            if moved["status"] != "ACCEPTED":
+                return 3 if moved["status"] == "REJECTED" else 4
+            args.out.write_text(json.dumps(moved["instance"].model_dump(mode="json"), indent=2))
+            return 0
         elif args.command == "validate-instance":
             from fms.validation.arm_separation import check_arm_separation, is_pre_rule
             instance = load_instance(args.instance)
