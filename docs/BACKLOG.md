@@ -2,6 +2,12 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P16-T02 (FEATURE, HIGH): verificada PASS (ciclo 1, commit verificado 971c5e3 sobre main fc5402b; 4 ficheros, +212 LOC, 0 desvío de alcance, 0 dependencias; NOT_APPLICABLE). Hallazgo nuevo (DISCOVERED).
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P16-T02-NF1 | DISCOVERED | LOW | `move_machine` convierte la posición con `float()`: una posición `Fraction` pierde exactitud (el generador la conservaría vía `LayoutCandidate`) y una cadena numérica («17.5») se acepta sin error. La CLI siempre pasa floats, así que no afecta a ningún criterio de aceptación (fuente: verify_c1.md). | P16-T06/T07 (editor) deben pasar floats, o una tarea de código debe exigir/conservar `Fraction` y rechazar texto. |
+
 Estado P16-T01 (DOCUMENTATION, HIGH): verificada PASS (ciclo 1, commit verificado 34f9d94 sobre main 6c2179e; 2 ficheros, +152 LOC, 0 desvío de alcance, 0 dependencias; NOT_APPLICABLE). Hallazgo nuevo (DISCOVERED).
 
 | ID | Estado | Severidad | Descripción | Acción |
