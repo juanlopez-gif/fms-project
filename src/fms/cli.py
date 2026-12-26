@@ -249,6 +249,12 @@ def _main(argv=None):
     move.add_argument("--x", type=float, required=True)
     move.add_argument("--y", type=float, required=True)
     move.add_argument("--out", type=Path, required=True)
+    move_arm_parser = commands.add_parser("move-arm", help="move one arm base with D-05 separation check (P16-T02b)")
+    move_arm_parser.add_argument("--instance", type=Path, required=True)
+    move_arm_parser.add_argument("--arm", required=True)
+    move_arm_parser.add_argument("--x", type=float, required=True)
+    move_arm_parser.add_argument("--y", type=float, required=True)
+    move_arm_parser.add_argument("--out", type=Path, required=True)
     layout_parser = commands.add_parser("optimize-layout")
     layout_parser.add_argument("--config", type=Path, required=True)
     layout_parser.add_argument("--out", type=Path, required=True)
@@ -328,11 +334,14 @@ def _main(argv=None):
             result = optimize(layout_config, args.out, args.root)
             print(json.dumps(dict(selected_candidate_id=result["selected_candidate_id"], selection_status=result["selection_status"], certificate=result["certificate"], artifacts=str(args.out)), indent=2))
             return 0 if result["selected_candidate_id"] is not None else 4
-        elif args.command == "move-machine":
-            from fms.layout.move import move_machine
+        elif args.command in ("move-machine", "move-arm"):
+            from fms.layout.move import move_arm, move_machine
             if args.out.resolve() == args.instance.resolve():
                 raise ValueError("--out must not be the --instance file")
-            moved = move_machine(load_instance(args.instance), args.machine, [args.x, args.y])
+            if args.command == "move-arm":
+                moved = move_arm(load_instance(args.instance), args.arm, [args.x, args.y])
+            else:
+                moved = move_machine(load_instance(args.instance), args.machine, [args.x, args.y])
             print(json.dumps(dict(status=moved["status"], reasons=moved["reasons"]), indent=2))
             if moved["status"] != "ACCEPTED":
                 return 3 if moved["status"] == "REJECTED" else 4
