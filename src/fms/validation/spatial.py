@@ -6,6 +6,7 @@ collision argument is used. A geometry certificate alone is not an FMS plan
 certificate. Metres, radians and instance seconds_per_tick define the units.
 """
 from collections import defaultdict
+from fractions import Fraction
 from heapq import heappop, heappush, merge
 import hashlib
 import json
@@ -326,6 +327,27 @@ def _links(instance,raw,groups,plan,trace,fail):
         if ref['kind']=='initial' and ref['id']==vid:return next(v.initial_position for v in instance.vehicles if v.id==vid)
         raise ValueError('invalid physical location reference')
     moving={'MOVE','EMPTY_MOVE'};services={'C_source','C','D','D_sink'}
+    vehicles={v.id:v for v in instance.vehicles};unit=Fraction(instance.time_unit.seconds_per_tick)
+    def travel_exceeds(a):
+        """Exact test of dist(origin,destination) > speed*T*unit + TOL, one TOL per action.
+
+        Uses the exact rational values of the floats and compares squares, so no
+        rounding can admit a movement faster than the profile speed. Returns None
+        when the action cannot be evaluated (unknown vehicle or unresolved
+        reference): the existing link checks report those cases unchanged.
+        """
+        try:
+            times=(a['start'],a['end'])
+            # Only finite int/float times are evaluated: strings would reach Fraction() (division by zero, huge exponents).
+            if not all(isinstance(t,(int,float)) and isfinite(t) for t in times):return None
+            if not a['end']>a['start'] or a.get('vehicle_id') not in vehicles:return None
+            if a['type']=='MOVE':origin,destination=docks[a['origin_dock_id']].position,docks[a['destination_dock_id']].position
+            else:origin,destination=pose(a['origin'],a['vehicle_id']),pose(a['destination'],a['vehicle_id'])
+            reach=Fraction(vehicles[a['vehicle_id']].profile.speed)*(Fraction(a['end'])-Fraction(a['start']))*unit+Fraction(TOL)
+            square=sum((Fraction(origin[k])-Fraction(destination[k]))**2 for k in (0,1))
+        except (KeyError,TypeError,ValueError,StopIteration,ArithmeticError,AttributeError):
+            return None
+        return reach<0 or square>reach*reach
     associated=defaultdict(list)
     for ss in groups.values():
         for s in ss:
@@ -350,6 +372,8 @@ def _links(instance,raw,groups,plan,trace,fail):
                     fail('WAIT_CARGO','waiting cargo differs from event state',s)
     for a in actions:
         if a['type'] not in moving|services:continue
+        if a['type'] in moving and travel_exceeds(a):
+            fail('TRAVEL_DISTANCE','straight-line distance between declared endpoints exceeds profile speed times duration plus one tolerance',a)
         ss=sorted(associated[a['id']],key=lambda s:s['start'])
         if a['end']==a['start']:
             # Zero travel is permissible only between the identical physical pose.
