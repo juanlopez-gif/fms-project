@@ -616,3 +616,9 @@ Estado P16-T04 (FEATURE, CRITICAL): verificada PASS (ciclo 1, commit verificado 
 | P16-T04-NF1 | DISCOVERED | LOW | Las palabras `'better'`/`'worse'` que rellenan la plantilla `DIFFERENCE` están en `src/fms/layout/verdict.py:54`, no en `src/fms/editor/strings.py`. | Moverlas a `strings.py` antes de traducir. |
 | P16-T04-NF2 | DISCOVERED | LOW | La regla de alcance compara `scope.instance_hash` con el `instance_hash` del lado sin exigir cadena; un documento escrito a mano con `null` en ambos daría una cota utilizable. `fms compare` no puede producirlo, pero P16-T05/T07 leerán documentos de disco. | Exigir `str` en una tarea de código. |
 | P16-T04-NF3 | DISCOVERED | LOW | `git worktree list` muestra worktrees ajenos a la sesión (`/tmp/t05base`, `/tmp/t05patch`, `/tmp/val-dry-rqesh3ia/wt`); AGENTS.md §5 prohíbe worktrees permanentes. | Retirarlos por el usuario o el controlador. |
+
+Estado P16-T05 (FEATURE, MEDIUM): verificada PASS (ciclo 1, commit verificado e9dc287 sobre main 033aa9e; 6 ficheros, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgo nuevo (DISCOVERED); fuente: verify_c1.md.
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P16-T05-NF1 | DISCOVERED | LOW | `strings.REPORT_DIFFERENCE_LABEL` se define pero no se usa. | Usarla o eliminarla en una tarea de código. |
