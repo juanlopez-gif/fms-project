@@ -21,3 +21,33 @@ MISSING_TEXT = {
     'ORDER_NOT_SAME': 'the order (jobs) is not known to be the same on both sides',
     'MODEL_NOT_SAME': 'the model (time, policies, transport, vehicles) is not known to be the same on both sides',
 }
+
+# Comparison report (P16-T05): every interface text of comparison.html.
+REPORT_TITLE = 'Layout comparison'
+REPORT_VERDICT_HEADING = 'Verdict'
+REPORT_METRICS_HEADING = 'Metrics'
+REPORT_BOUNDS_HEADING = 'Lower bounds'
+REPORT_ANIMATIONS_HEADING = 'Animations'
+REPORT_METRIC_HEADER = 'Metric'
+REPORT_SIDE_LABEL = 'Layout %s'
+REPORT_NOT_AVAILABLE = 'n/a'
+REPORT_METRIC_LABELS = {
+    'last_delivery_ticks': 'Last delivery (ticks)',
+    'loaded_trips': 'Loaded trips',
+    'empty_trips': 'Empty trips',
+    'loaded_movement_ticks': 'Loaded movement (ticks)',
+    'empty_movement_ticks': 'Empty movement (ticks)',
+    'dock_waits_total': 'Dock waits (ticks)',
+    'ub': 'Best known plan (UB, ticks)',
+    'lb': 'Certified lower bound (LB, ticks)',
+}
+REPORT_BOUND_COLUMNS = ('Bound', 'Stage', 'Status', 'Certified', 'Lower bound (ticks)')
+REPORT_CERTIFIED = 'certified'
+REPORT_NOT_CERTIFIED = 'not certified'
+REPORT_NO_BOUNDS = 'no bounds recorded'
+REPORT_MISSING_HEADING = 'Missing for a firm comparison'
+REPORT_REASONS_HEADING = 'No validated plan'
+REPORT_ANIMATION_TITLE = 'Animation of layout %s'
+REPORT_ANIMATION_MISSING = 'The animation of this plan is not available'
+REPORT_PLAN_HASH = 'Plan hash'
+REPORT_DIFFERENCE_LABEL = 'Difference'

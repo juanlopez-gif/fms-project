@@ -263,6 +263,7 @@ def _main(argv=None):
     compare_parser.add_argument("--y", type=float)
     compare_parser.add_argument("--budget-seconds", type=float, required=True, help="same wall budget for both sides")
     compare_parser.add_argument("--out", type=Path, required=True, help="new or empty directory")
+    compare_parser.add_argument("--html", action="store_true", help="also write a self-contained comparison.html (P16-T05)")
     layout_parser = commands.add_parser("optimize-layout")
     layout_parser.add_argument("--config", type=Path, required=True)
     layout_parser.add_argument("--out", type=Path, required=True)
@@ -345,7 +346,7 @@ def _main(argv=None):
         elif args.command == "compare":
             from fms.layout.compare import compare
             document, code = compare(args.a, args.out, args.budget_seconds, b_path=args.b, move_machine_id=args.move_machine,
-                                     x=args.x, y=args.y, root=args.root)
+                                     x=args.x, y=args.y, root=args.root, html=args.html)
             print(json.dumps(dict(comparison=str(args.out / "comparison.json"),
                                   A=document["sides"]["A"]["status"], B=document["sides"]["B"]["status"],
                                   verdict=document["verdict"]["verdict"])))

@@ -142,8 +142,8 @@ def solve_side(label, instance, source, move, out, budget_seconds, root, timing)
     return side
 
 
-def compare(a_path, out, budget_seconds, b_path=None, move_machine_id=None, x=None, y=None, root=None):
-    """Write <out>/comparison.json and return (document, exit_code); ValueError on usage errors.
+def compare(a_path, out, budget_seconds, b_path=None, move_machine_id=None, x=None, y=None, root=None, html=False):
+    """Write <out>/comparison.json (and <out>/comparison.html with html=True) and return (document, exit_code); ValueError on usage errors.
 
     Exit code 0 when both sides are VALIDATED, 3 when any side is NO_VALIDATED_PLAN.
     """
@@ -185,4 +185,10 @@ def compare(a_path, out, budget_seconds, b_path=None, move_machine_id=None, x=No
     document = dict(schema_version=SCHEMA_VERSION, preset=preset(a, budget_seconds), sides=sides, timing=timing)
     document['verdict'] = verdict(document)
     (out / 'comparison.json').write_text(json.dumps(document, indent=2, sort_keys=True))
+    if html:
+        from fms.editor.report import render_report
+        animations = {label: (out / label / 'animation.html').read_text(encoding='utf-8')
+                      if side['validated'] and (out / label / 'animation.html').is_file() else None
+                      for label, side in sides.items()}
+        (out / 'comparison.html').write_text(render_report(document, animations), encoding='utf-8')
     return document, 0 if all(side['validated'] for side in sides.values()) else 3
