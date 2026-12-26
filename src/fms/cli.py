@@ -264,6 +264,10 @@ def _main(argv=None):
     compare_parser.add_argument("--budget-seconds", type=float, required=True, help="same wall budget for both sides")
     compare_parser.add_argument("--out", type=Path, required=True, help="new or empty directory")
     compare_parser.add_argument("--html", action="store_true", help="also write a self-contained comparison.html (P16-T05)")
+    editor_parser = commands.add_parser("editor", help="local layout editor on 127.0.0.1 with a session token (P16-T06)")
+    editor_parser.add_argument("instance", type=Path, help="instance file (never modified)")
+    editor_parser.add_argument("--out", type=Path, required=True, help="new or empty directory; the only place written")
+    editor_parser.add_argument("--port", type=int, default=0, help="port on 127.0.0.1 (default 0: a free port)")
     layout_parser = commands.add_parser("optimize-layout")
     layout_parser.add_argument("--config", type=Path, required=True)
     layout_parser.add_argument("--out", type=Path, required=True)
@@ -351,6 +355,9 @@ def _main(argv=None):
                                   A=document["sides"]["A"]["status"], B=document["sides"]["B"]["status"],
                                   verdict=document["verdict"]["verdict"])))
             return code
+        elif args.command == "editor":
+            from fms.editor.server import serve
+            return serve(args.instance, args.out, args.port)
         elif args.command in ("move-machine", "move-arm"):
             from fms.layout.move import move_arm, move_machine
             if args.out.resolve() == args.instance.resolve():
