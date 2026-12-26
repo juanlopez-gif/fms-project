@@ -103,7 +103,7 @@ def test_timing_only_under_timing_key(tmp_path, monkeypatch):
     assert code == 3 and calls == ['A']
     stored = json.loads((out / 'comparison.json').read_text())
     assert stored == json.loads(json.dumps(document))
-    assert set(stored) == {'schema_version', 'preset', 'sides', 'timing'}
+    assert set(stored) == {'schema_version', 'preset', 'sides', 'timing', 'verdict'}
     assert set(stored['timing']) == {'A_solve_seconds', 'wall_seconds'}
     text = json.dumps({k: v for k, v in stored.items() if k != 'timing'})
     assert str(tmp_path) not in text and '"/' not in text
