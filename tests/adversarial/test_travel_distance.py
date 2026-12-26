@@ -125,6 +125,17 @@ def test_unevaluable_actions_raise_nothing_new():
     assert 'ACTION_COVERAGE' in found and not found & {'TRAVEL_DISTANCE', 'LINK_FORMAT'}
 
 
+@pytest.mark.parametrize('end', ['1/0', '1e2000000', float('inf')])
+def test_malformed_action_times_raise_nothing_new(end):
+    # Verify cycle-1 R1: non-numeric times reached Fraction() and raised ZeroDivisionError
+    # (or hung on huge exponents). The base reports ACTION_COVERAGE; that must not change.
+    instance, trajectories, plan = movement('MOVE', 1.0, 2, 1)
+    plan['actions'].append(dict(plan['actions'][0], id='zz', start='0', end=end))
+    report = verify(instance, trajectories, plan=plan)
+    assert not report['valid'] and 'ACTION_COVERAGE' in codes(report)
+    assert 'TRAVEL_DISTANCE' not in codes(report)
+
+
 def test_zero_duration_stays_under_zero_travel():
     instance, trajectories, plan = movement('MOVE', 1.0, 2, 1)
     plan['actions'][0]['end'] = 0

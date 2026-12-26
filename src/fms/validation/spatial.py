@@ -337,12 +337,15 @@ def _links(instance,raw,groups,plan,trace,fail):
         reference): the existing link checks report those cases unchanged.
         """
         try:
+            times=(a['start'],a['end'])
+            # Only finite int/float times are evaluated: strings would reach Fraction() (division by zero, huge exponents).
+            if not all(isinstance(t,(int,float)) and isfinite(t) for t in times):return None
             if not a['end']>a['start'] or a.get('vehicle_id') not in vehicles:return None
             if a['type']=='MOVE':origin,destination=docks[a['origin_dock_id']].position,docks[a['destination_dock_id']].position
             else:origin,destination=pose(a['origin'],a['vehicle_id']),pose(a['destination'],a['vehicle_id'])
             reach=Fraction(vehicles[a['vehicle_id']].profile.speed)*(Fraction(a['end'])-Fraction(a['start']))*unit+Fraction(TOL)
             square=sum((Fraction(origin[k])-Fraction(destination[k]))**2 for k in (0,1))
-        except (KeyError,TypeError,ValueError,StopIteration,OverflowError,AttributeError):
+        except (KeyError,TypeError,ValueError,StopIteration,ArithmeticError,AttributeError):
             return None
         return reach<0 or square>reach*reach
     associated=defaultdict(list)
