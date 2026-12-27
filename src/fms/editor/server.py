@@ -1,4 +1,4 @@
-"""Local editor server (P16-T06, D-09, AGENTS.md section 1 single exception).
+"""Local editor server (P16-T06, P16-T07 page and report route; D-09, AGENTS.md section 1 single exception).
 
 Standard library only. Listens on 127.0.0.1 alone, requires a random session token and a loopback Host
 header on every request, writes only under its --out directory, validates moves with fms.layout.move and
@@ -19,12 +19,13 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from fms.editor import strings
+from fms.editor.page import render_page
 from fms.layout.move import move_arm, move_machine
 
 HOST = '127.0.0.1'
 MAX_BODY = 1 << 20
 CANCEL_GRACE_SECONDS = 3
-JOB_PATH = re.compile(r'/api/jobs/([0-9a-f]{32})(/cancel)?')
+JOB_PATH = re.compile(r'/api/jobs/([0-9a-f]{32})(/cancel|/report)?')
 RUNNING, DONE, FAILED, CANCELLED = 'RUNNING', 'DONE', 'FAILED', 'CANCELLED'
 
 
@@ -51,6 +52,7 @@ class Job:
         self.job_id, self.argv, self.proc = job_id, argv, proc
         self.state, self.exit_code, self.cancelled = RUNNING, None, False
         self.comparison_path = None
+        self.report_path = None
 
 
 class Editor:
@@ -103,7 +105,7 @@ class Editor:
             layout.write_text(json.dumps(self.current.model_dump(mode='json'), indent=2))
             compare_out = job_dir / 'compare'
             argv = [sys.executable, '-m', 'fms.cli', 'compare', '--a', str(self.instance_path), '--b', str(layout),
-                    '--budget-seconds', repr(float(budget)), '--out', str(compare_out)]
+                    '--budget-seconds', repr(float(budget)), '--out', str(compare_out), '--html']
             (job_dir / 'command.json').write_text(json.dumps(dict(argv=argv), indent=2))
             log = open(job_dir / 'compare.log', 'wb')
             try:
@@ -113,6 +115,7 @@ class Editor:
                 log.close()
             job = Job(job_id, argv, proc)
             job.comparison_path = compare_out / 'comparison.json'
+            job.report_path = compare_out / 'comparison.html'
             self.jobs[job_id] = job
         threading.Thread(target=self._watch, args=(job,), daemon=True).start()
         return dict(job_id=job_id)
@@ -136,6 +139,19 @@ class Editor:
         if state == DONE and job.comparison_path.is_file():
             comparison = json.loads(job.comparison_path.read_text())
         return dict(job_id=job_id, state=state, exit_code=code, argv=argv, comparison=comparison)
+
+    def report(self, job_id):
+        """Bytes of the comparison.html written by ``fms compare --html`` for a DONE job (path from the job only)."""
+        with self.lock:
+            job = self.jobs.get(job_id)
+            if job is None:
+                raise RequestError(404, strings.EDITOR_NOT_FOUND)
+            state = job.state
+        if state != DONE:
+            raise RequestError(409, strings.EDITOR_JOB_NOT_DONE)
+        if not job.report_path.is_file():
+            raise RequestError(404, strings.EDITOR_NOT_FOUND)
+        return job.report_path.read_bytes()
 
     def cancel(self, job_id):
         with self.lock:
@@ -178,15 +194,7 @@ class Editor:
             self._terminate(job)
 
 
-PAGE = """<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>{title}</title></head>
-<body><h1>{title}</h1><p>{note}</p><pre id="layout"></pre>
-<script>
-const token = new URLSearchParams(location.search).get('token');
-fetch('/api/instance', {{headers: {{'X-FMS-Token': token}}}}).then(r => r.json())
-  .then(d => {{ document.getElementById('layout').textContent = d.instance_hash; }});
-</script></body></html>
-"""
+PAGE = render_page()
 
 
 def make_handler(editor, port, stop):
@@ -200,7 +208,10 @@ def make_handler(editor, port, stop):
             pass
 
         def _send(self, status, payload, ctype='application/json'):
-            data = payload.encode() if isinstance(payload, str) else json.dumps(payload).encode()
+            if isinstance(payload, bytes):
+                data = payload
+            else:
+                data = payload.encode() if isinstance(payload, str) else json.dumps(payload).encode()
             self.send_response(status)
             self.send_header('Content-Type', ctype + '; charset=utf-8')
             self.send_header('Content-Length', str(len(data)))
@@ -239,8 +250,7 @@ def make_handler(editor, port, stop):
             path = parts.path
             try:
                 if method == 'GET' and path == '/':
-                    page = PAGE.format(title=strings.EDITOR_TITLE, note=strings.EDITOR_PAGE_NOTE)
-                    return self._send(200, page, 'text/html')
+                    return self._send(200, PAGE, 'text/html')
                 if method == 'GET' and path == '/api/instance':
                     return self._send(200, editor.instance_document())
                 if method == 'POST' and path == '/api/move':
@@ -256,7 +266,9 @@ def make_handler(editor, port, stop):
                 match = JOB_PATH.fullmatch(path)
                 if match and method == 'GET' and not match.group(2):
                     return self._send(200, editor.job_document(match.group(1)))
-                if match and method == 'POST' and match.group(2):
+                if match and method == 'GET' and match.group(2) == '/report':
+                    return self._send(200, editor.report(match.group(1)), 'text/html')
+                if match and method == 'POST' and match.group(2) == '/cancel':
                     return self._send(200, editor.cancel(match.group(1)))
                 raise RequestError(404, strings.EDITOR_NOT_FOUND)
             except RequestError as exc:
