@@ -22,6 +22,7 @@ P16-T04 (FEATURE CRITICAL: veredicto A/B `fms.layout.verdict`, `comparison.json`
 P16-T05 (FEATURE MEDIUM: `fms compare --html`, informe autónomo `comparison.html`, `src/fms/editor/report.py`) verificada PASS en el ciclo 1 (commit verificado e9dc287); pendiente de merge.
 P16-T06 (FEATURE HIGH: `fms editor`, servidor local `src/fms/editor/server.py`) verificada PASS en el ciclo 1 (commit verificado 5017b19); pendiente de merge.
 P16-T07 (FEATURE MEDIUM: página del editor `src/fms/editor/page.py`, arrastre validado en Python, Compare, panel A/B y ruta `/api/jobs/<id>/report`) verificada PASS en el ciclo 1 (commit verificado 8aa87b6); pendiente de merge.
+P16-T08 (SCIENTIFIC HIGH: demo `docs/demos/P16_DEMO.md`, mover M3 a (16,13) en `two_alviks_high_load` y comparar A/B) verificada PASS en el ciclo 1 (commit verificado 03a2a99); resultado científico INCONCLUSIVE (H16-D: veredicto BEST_KNOWN_WORSE, UB A 1258, UB B 1259, LB 210/210 `machine_window_travel`); pendiente de merge.
 
 Fases cerradas: P11 (P11-GATE DONE, `docs/tasks/P11-GATE_verificacion.md`), P12 (P12-GATE DONE,
 `docs/tasks/P12-GATE_verificacion.md`), P13 (P13-GATE DONE, `docs/tasks/P13-GATE_verificacion.md`) y P14
