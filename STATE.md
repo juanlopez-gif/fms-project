@@ -8,7 +8,8 @@ Resumen corto del estado del proyecto. La fuente de verdad del avance de tareas 
 **P16 — Editor de célula y comparación de layouts** (`docs/phases/P16_EDITOR_COMPARACION.md`): todas sus
 tareas están DONE e integradas en `main` (último merge `d9a9638`, Merge P16-T08). La puerta **P16-GATE** está
 en verificación (informe `docs/tasks/P16-GATE_verificacion.md`); su paso a DONE lo registra el controlador.
-Siguiente fase: **P17 — Políticas de operación** (`docs/phases/P17_POLITICAS_OPERACION.md`). La fase activa
+Fase siguiente en curso: **P17 — Políticas de operación** (`docs/phases/P17_POLITICAS_OPERACION.md`); P17-T01a
+(ADR D-10, `docs/decisions/D-10-politicas-operacion.md`) verificada PASS, pendiente de merge. La fase activa
 la determina el controlador: es la primera cuya tarea de cierre (`PXX-GATE`) no está DONE. Reglas comunes de
 P15–P20 en `AGENTS.md` §13: medir contra lo congelado; las hipótesis no bloquean las puertas.
 
