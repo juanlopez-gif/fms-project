@@ -21,6 +21,7 @@ P16-T00b (FEATURE CRITICAL: cotas certificadas `job_chain_travel` y `machine_win
 P16-T04 (FEATURE CRITICAL: veredicto A/B `fms.layout.verdict`, `comparison.json` schema '2', INV-014 COMPARISON HONESTY) verificada PASS en el ciclo 1 (commit verificado 7f26c4f); pendiente de merge.
 P16-T05 (FEATURE MEDIUM: `fms compare --html`, informe autónomo `comparison.html`, `src/fms/editor/report.py`) verificada PASS en el ciclo 1 (commit verificado e9dc287); pendiente de merge.
 P16-T06 (FEATURE HIGH: `fms editor`, servidor local `src/fms/editor/server.py`) verificada PASS en el ciclo 1 (commit verificado 5017b19); pendiente de merge.
+P16-T07 (FEATURE MEDIUM: página del editor `src/fms/editor/page.py`, arrastre validado en Python, Compare, panel A/B y ruta `/api/jobs/<id>/report`) verificada PASS en el ciclo 1 (commit verificado 8aa87b6); pendiente de merge.
 
 Fases cerradas: P11 (P11-GATE DONE, `docs/tasks/P11-GATE_verificacion.md`), P12 (P12-GATE DONE,
 `docs/tasks/P12-GATE_verificacion.md`), P13 (P13-GATE DONE, `docs/tasks/P13-GATE_verificacion.md`) y P14

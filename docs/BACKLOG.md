@@ -628,3 +628,5 @@ Estado P16-T06 (FEATURE, HIGH): verificada PASS (ciclo 1, commit verificado 5017
 | ID | Estado | Severidad | Descripción | Acción |
 |---|---|---|---|---|
 | P16-T06-NF1 | DISCOVERED | LOW | `Editor.start_compare` (src/fms/editor/server.py:94) llama a `math.isfinite` con un int sin acotar; un `budget_seconds` entero mayor que el máximo de float (p. ej. 10^400) lanza OverflowError sin capturar: el cliente no recibe respuesta y hay traza en stderr; el servidor sigue vivo. | Convertir con float() dentro de un try y responder 400, en una tarea de código. |
+
+Estado P16-T07 (FEATURE, MEDIUM): verificada PASS (ciclo 1, commit verificado 8aa87b6 sobre main 8e93b1c; 6 ficheros, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgos nuevos: ninguno; fuente: verify_c1.md.
