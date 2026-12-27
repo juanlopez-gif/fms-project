@@ -5,28 +5,36 @@ Resumen corto del estado del proyecto. La fuente de verdad del avance de tareas 
 
 ## Fase activa
 
-**P15 — Motor: mejores planes y mejores cotas** (`docs/phases/P15_MOTOR_Y_COTAS.md`): todas sus tareas están
-DONE e integradas en `main` (último merge `ed3f91d`, Merge P15-T14). La puerta **P15-GATE** está verificada
-con PASS en el ciclo 1 (informe `docs/tasks/P15-GATE_verificacion.md`); su paso a DONE lo registra el controlador. La fase activa la determina el controlador: es
-la primera cuya tarea de cierre (`PXX-GATE`) no está DONE.
-
-Fase en curso: **P16** (`docs/phases/P16_EDITOR_COMPARACION.md`). Reglas comunes de P15–P20 en `AGENTS.md`
-§13: medir contra lo congelado; las hipótesis no bloquean las puertas.
-P16-T01 (ADR D-09 del editor local, `docs/decisions/D-09-editor-local.md`) verificada PASS en el ciclo 1; pendiente de merge.
-P16-T02 (`move_machine` y `fms move-machine`, semántica de ADR 0011) verificada PASS en el ciclo 1; pendiente de merge.
-P16-T02b (`move_arm`, `fms move-arm` y regla ARM_SEPARATION en `move_machine`) verificada PASS en el ciclo 1 (commit verificado 42ac2c2); pendiente de merge.
-P16-T03 (`fms compare`, `src/fms/layout/compare.py`, `comparison.json` determinista) verificada PASS en el ciclo 1 (commit verificado da21971); pendiente de merge.
-P16-T00a (BUGFIX CRITICAL: `TRAVEL_DISTANCE` en `spatial.verify`, una sola TOL por MOVE/EMPTY_MOVE) verificada PASS en el ciclo 2 (commit verificado 82a7648); pendiente de merge.
-P16-T00b (FEATURE CRITICAL: cotas certificadas `job_chain_travel` y `machine_window_travel` con viaje mínimo obligatorio) verificada PASS en el ciclo 1 (commit verificado 317333b); pendiente de merge.
-P16-T04 (FEATURE CRITICAL: veredicto A/B `fms.layout.verdict`, `comparison.json` schema '2', INV-014 COMPARISON HONESTY) verificada PASS en el ciclo 1 (commit verificado 7f26c4f); pendiente de merge.
-P16-T05 (FEATURE MEDIUM: `fms compare --html`, informe autónomo `comparison.html`, `src/fms/editor/report.py`) verificada PASS en el ciclo 1 (commit verificado e9dc287); pendiente de merge.
-P16-T06 (FEATURE HIGH: `fms editor`, servidor local `src/fms/editor/server.py`) verificada PASS en el ciclo 1 (commit verificado 5017b19); pendiente de merge.
-P16-T07 (FEATURE MEDIUM: página del editor `src/fms/editor/page.py`, arrastre validado en Python, Compare, panel A/B y ruta `/api/jobs/<id>/report`) verificada PASS en el ciclo 1 (commit verificado 8aa87b6); pendiente de merge.
-P16-T08 (SCIENTIFIC HIGH: demo `docs/demos/P16_DEMO.md`, mover M3 a (16,13) en `two_alviks_high_load` y comparar A/B) verificada PASS en el ciclo 1 (commit verificado 03a2a99); resultado científico INCONCLUSIVE (H16-D: veredicto BEST_KNOWN_WORSE, UB A 1258, UB B 1259, LB 210/210 `machine_window_travel`); pendiente de merge.
+**P16 — Editor de célula y comparación de layouts** (`docs/phases/P16_EDITOR_COMPARACION.md`): todas sus
+tareas están DONE e integradas en `main` (último merge `d9a9638`, Merge P16-T08). La puerta **P16-GATE** está
+en verificación (informe `docs/tasks/P16-GATE_verificacion.md`); su paso a DONE lo registra el controlador.
+Siguiente fase: **P17 — Políticas de operación** (`docs/phases/P17_POLITICAS_OPERACION.md`). La fase activa
+la determina el controlador: es la primera cuya tarea de cierre (`PXX-GATE`) no está DONE. Reglas comunes de
+P15–P20 en `AGENTS.md` §13: medir contra lo congelado; las hipótesis no bloquean las puertas.
 
 Fases cerradas: P11 (P11-GATE DONE, `docs/tasks/P11-GATE_verificacion.md`), P12 (P12-GATE DONE,
-`docs/tasks/P12-GATE_verificacion.md`), P13 (P13-GATE DONE, `docs/tasks/P13-GATE_verificacion.md`) y P14
-(P14-GATE DONE, `docs/tasks/P14-GATE_verificacion.md`).
+`docs/tasks/P12-GATE_verificacion.md`), P13 (P13-GATE DONE, `docs/tasks/P13-GATE_verificacion.md`), P14
+(P14-GATE DONE, `docs/tasks/P14-GATE_verificacion.md`) y P15 (P15-GATE DONE,
+`docs/tasks/P15-GATE_verificacion.md`).
+
+## Tareas de P16 integradas en main (DONE)
+
+| Tarea | Qué dejó |
+|---|---|
+| P16-T00a | `TRAVEL_DISTANCE` en `spatial.verify` (una sola TOL por MOVE/EMPTY_MOVE) |
+| P16-T00b | Cotas certificadas `job_chain_travel` y `machine_window_travel` (viaje mínimo obligatorio) |
+| P16-T01 | ADR D-09 del editor local (`docs/decisions/D-09-editor-local.md`) |
+| P16-T02 | `move_machine` y `fms move-machine` (semántica de ADR 0011) |
+| P16-T02b | `move_arm`, `fms move-arm` y regla ARM_SEPARATION en `move_machine` |
+| P16-T03 | `fms compare` (`src/fms/layout/compare.py`), `comparison.json` determinista |
+| P16-T04 | Veredicto A/B `fms.layout.verdict`, `comparison.json` schema '2', INV-014 COMPARISON HONESTY |
+| P16-T05 | `fms compare --html`: informe autónomo `comparison.html` (`src/fms/editor/report.py`) |
+| P16-T06 | Servidor local `fms editor` (`src/fms/editor/server.py`): solo 127.0.0.1 y token de sesión |
+| P16-T07 | Página del editor (`src/fms/editor/page.py`): arrastre validado en Python, Compare, panel A/B |
+| P16-T08 | Demo `docs/demos/P16_DEMO.md`: M3 → (16, 13) en `two_alviks_high_load` |
+
+Resultado de la demo (copiado de `docs/demos/P16_DEMO.md`, no bloquea la puerta): veredicto
+BEST_KNOWN_WORSE, UB A 1258, UB B 1259, LB 210/210 (`machine_window_travel`); H16-D INCONCLUSIVE.
 
 ## Tareas de P15 integradas en main (DONE)
 
@@ -88,9 +96,12 @@ Hipótesis de P15 (copiadas de `EXPERIMENTS.md`, no bloquean la puerta):
 | P14-T05a | P14-T05a2 | DONE |
 | P15-T00 | P15-T00b | DONE |
 | P15-T03a | P15-T03a2 | DONE |
+| P16-T00 | P16-T00a / P16-T00b | DONE |
 
 ## Resultados clave
 
+- P16: `fms compare` (y `fms editor`, que lanza la misma comparación) escribe `comparison.json` con veredicto
+  (INV-014); "mejora demostrada" solo con `PROVEN_BETTER`. Demo: `docs/demos/P16_DEMO.md` (H16-D INCONCLUSIVE).
 - P15: `results/p15_baseline`, `results/p15_final`, `results/p15_reference`, `results/p15_relaxation_solvers`,
   `results/p15_cores`; tres magnitudes por separado (primer plan válido, mejor plan, cota y brecha). Regenerar:
   `python tools/p15_analysis/regenerate.py <dir nuevo>`. Demo: `docs/demos/P15_DEMO.md`.
