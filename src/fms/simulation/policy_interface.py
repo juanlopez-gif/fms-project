@@ -3,7 +3,8 @@
 A policy is an immutable, named and versioned decision rule of one kind:
 
 - ``pick``: orders the candidate pieces ``(job_id, piece)`` of the observed view;
-- ``vehicle``: orders the candidate options ``(empty-trip duration, vehicle_id)``;
+- ``vehicle``: orders the candidate options ``(empty-trip duration, vehicle_id)``; a vehicle
+  policy declared with ``uses_instance`` receives a delivery request (``delivery_request``);
 - ``replan``: reserved for P17-T04 (registrable, none registered here).
 
 A policy decides only from what it receives: the observed view (``Controller.belief``
@@ -14,6 +15,7 @@ also receives static data of the instance (``static_data``: only ``buffers`` and
 ``machines``), never the jobs or anything about the future. Changing the behaviour of a policy needs a
 new version; an existing version is never modified.
 """
+import math
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Callable
@@ -73,6 +75,29 @@ def static_data(instance):
     return SimpleNamespace(buffers=instance.buffers, machines=instance.machines)
 
 
+def delivery_request(instance, pickup_dock, job, index, unit):
+    """Static delivery request of a pick-up at dock ``pickup_dock`` for piece ``job`` at ``index``.
+
+    ``pickup``: position of the pick-up dock; ``deliveries``: positions of the docks the piece may
+    go to once loaded (the sink dock after the last operation, else the dock of each alternative
+    of ``job.operations[index]``); ``speed``: ``vehicle_id -> profile.speed`` (m/s); ``unit``:
+    seconds per tick. Reads only static instance data; never the router, the engine or a clock."""
+    docks = {d.id: d.position for d in instance.docks}
+    machines = {m.id: m.dock for m in instance.machines}
+    if index == len(job.operations):
+        targets = [instance.layout.sink_dock_id]
+    else:
+        targets = [machines[a.machine_id] for a in job.operations[index].alternatives]
+    return SimpleNamespace(pickup=tuple(docks[pickup_dock]), deliveries=[tuple(docks[d]) for d in targets],
+                           speed={v.id: v.profile.speed for v in instance.vehicles}, unit=unit)
+
+
+def resolve(kind, name, default_name, default):
+    """``default`` (a module attribute read at call time) when ``name`` is ``default_name``, else
+    the registered policy ``(kind, name)``; ``ValueError`` for an unknown name or another kind."""
+    return default if name == default_name else get_policy(kind, name)
+
+
 def record(*policies):
     """Receipt entry ``{kind: {'name', 'version'}}`` of the policies used by a run."""
     return {p.kind: p.describe() for p in policies}
@@ -111,6 +136,28 @@ def _blocking_buffer_first(view, pieces, instance):
     return sorted(pieces, key=lambda item: (0 if blocks(item[1]) else 1, item[1]['ready'], item[0]))
 
 
+def _earliest_completion(view, options, request):
+    """earliest_completion v1: the vehicle estimated to complete the delivery first.
+
+    estimate(vid) = empty_ticks + ceil(min(dist(pickup, d) for d in deliveries) / (speed[vid] * unit)).
+    COUNTS the router's empty trip (``empty_ticks``, which already includes the reservations of
+    stopped vehicles that the router considers) and a straight-line bound of the loaded leg to the
+    nearest delivery dock at the vehicle's speed. IGNORES waits at pick-up and delivery docks, arm
+    services (equal for every candidate), turns, reservations and obstacles of the loaded leg and
+    tabulated ``fleet_transport`` times. Order: (estimate, empty_ticks, vehicle_id) ascending; with
+    equal speeds it equals nearest_free v1. Reads only ``options`` and the static ``request``
+    (``pickup``, ``deliveries``, ``speed``, ``unit``); the view is not read. Inputs are not mutated.
+    """
+    leg = min(math.dist(request.pickup, d) for d in request.deliveries)
+
+    def key(option):
+        empty, vid = option
+        return (empty + math.ceil(leg / (request.speed[vid] * request.unit)), empty, vid)
+
+    return sorted(options, key=key)
+
+
 OLDEST_REQUEST = register(Policy('pick', 'oldest_request', 1, _oldest_request))
 NEAREST_FREE = register(Policy('vehicle', 'nearest_free', 1, _nearest_free))
 BLOCKING_BUFFER_FIRST = register(Policy('pick', 'blocking_buffer_first', 1, _blocking_buffer_first, uses_instance=True))
+EARLIEST_COMPLETION = register(Policy('vehicle', 'earliest_completion', 1, _earliest_completion, uses_instance=True))

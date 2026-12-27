@@ -644,3 +644,5 @@ Estado P17-T01a (DOCUMENTATION, HIGH): verificada PASS (ciclo 1, commit verifica
 Estado P17-T01b (REFACTOR, HIGH): verificada PASS (ciclo 1, commit verificado be7870b sobre main 1386970; 4 ficheros, +181/−5, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgos nuevos: ninguno; fuente: verify_c1.md.
 
 Estado P17-T02 (FEATURE, HIGH): verificada PASS (ciclo 1, commit verificado c75afb4 sobre main dfcc9a5; 5 ficheros, +175/−18, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgos nuevos: ninguno; fuente: verify_c1.md.
+
+Estado P17-T03 (FEATURE, HIGH): verificada PASS (ciclo 1, commit verificado 2176672 sobre main 3bb9868; 5 ficheros, +180/−14, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgos nuevos: ninguno; fuente: verify_c1.md.
