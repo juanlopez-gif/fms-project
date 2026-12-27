@@ -16,7 +16,7 @@ new version; an existing version is never modified.
 """
 from dataclasses import dataclass
 from types import SimpleNamespace
-from typing import Any, Callable
+from typing import Callable
 
 KINDS = ('pick', 'vehicle', 'replan')
 
