@@ -638,3 +638,5 @@ Estado P16-T08 (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado 0
 | P16-GATE-NF1 | DISCOVERED | LOW | `POST /api/compare` del editor valida `budget_seconds` finito y positivo pero sin tope superior (`src/fms/editor/server.py:95-96`): `1e12` se acepta con 202 y lanza un `fms compare` con ese presupuesto. Solo con token, en 127.0.0.1; el trabajo se cancela y muere al cerrar el editor, así que no incumple ningún punto de la GATE (origen P16-T06; fuente: verify_c2.md). | Declarar un máximo de presupuesto (tarea propia; relacionado con P16-T06-NF1). |
 
 Estado P16-GATE (OPERATIONS, CRITICAL): verificada PASS (ciclo 2, commit verificado c81eec1 sobre main d9a9638; 2 ficheros, STATE.md y docs/tasks/P16-GATE_verificacion.md, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgos nuevos: P16-GATE-NF1 (LOW); fuente: verify_c2.md.
+
+Estado P17-T01a (DOCUMENTATION, HIGH): verificada PASS (ciclo 1, commit verificado 48154fb sobre main 2712781; 2 ficheros, +163, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgos nuevos: ninguno; fuente: verify_c1.md.
