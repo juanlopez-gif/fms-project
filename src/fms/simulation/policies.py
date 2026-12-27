@@ -7,6 +7,10 @@ from copy import deepcopy
 from math import dist
 from fms.simulation.engine import Engine,Violation,ticks,loc,validate_event_budget
 from fms.simulation.diagnostics import classify_dispatch_wait
+from fms.simulation.policy_interface import get_policy
+
+# ADR D-10: the serial baseline observes the engine state with latency 0.
+PICK=get_policy('pick','oldest_request');VEHICLE=get_policy('vehicle','nearest_free')
 
 def dispatch(instance,*,code_snapshot='unversioned',max_events=100000):
     validate_event_budget(max_events)
@@ -28,7 +32,7 @@ def dispatch(instance,*,code_snapshot='unversioned',max_events=100000):
             for vid,v in e.state.vehicles.items():
                 duration=e.duration(vid,'empty',v['location'],loc('dock',dock))
                 if v['cargo'] is None and v['mission'] is None and v['active'] is None and t>=v['ready'] and j.load_class in e.vs[vid].compatible_load_classes and duration is not None:options.append((duration,vid))
-            for duration,vid in sorted(options):
+            for duration,vid in VEHICLE(e.state,options):
                 v=e.state.vehicles[vid]
                 if v['location']!=loc('dock',dock):out.append(make('EMPTY_MOVE',None,v['location'],loc('dock',dock),[('vehicle',vid)],duration,vehicle_id=vid));continue
                 points=[instance.layout.source,e.ds[dock].position] if m is None else [e.bs[m.out_buffer].position,e.ds[dock].position]
@@ -76,7 +80,7 @@ def dispatch(instance,*,code_snapshot='unversioned',max_events=100000):
     blockers=[]
     while not all(p['stage']=='DONE' for p in e.state.pieces.values()):
         progressed=False;blockers=[]
-        for jid,p in sorted(e.state.pieces.items(),key=lambda item:(item[1]['ready'],item[0])):
+        for jid,p in PICK(e.state,e.state.pieces.items()):
             for a in candidates(jid):
                 if len(e.trace.events) + 2 > max_events:
                     e.trace.status='BUDGET_EXHAUSTED'
