@@ -640,3 +640,5 @@ Estado P16-T08 (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado 0
 Estado P16-GATE (OPERATIONS, CRITICAL): verificada PASS (ciclo 2, commit verificado c81eec1 sobre main d9a9638; 2 ficheros, STATE.md y docs/tasks/P16-GATE_verificacion.md, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgos nuevos: P16-GATE-NF1 (LOW); fuente: verify_c2.md.
 
 Estado P17-T01a (DOCUMENTATION, HIGH): verificada PASS (ciclo 1, commit verificado 48154fb sobre main 2712781; 2 ficheros, +163, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgos nuevos: ninguno; fuente: verify_c1.md.
+
+Estado P17-T01b (REFACTOR, HIGH): verificada PASS (ciclo 1, commit verificado be7870b sobre main 1386970; 4 ficheros, +181/−5, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgos nuevos: ninguno; fuente: verify_c1.md.

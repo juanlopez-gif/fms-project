@@ -9,11 +9,16 @@ from math import dist, isfinite
 import time
 import ortools
 from fms.simulation.engine import Engine, Violation, ticks, loc, validate_event_budget
+from fms.simulation.policy_interface import get_policy, record
 from fms.routing.graph import build_graph, endpoint_positions
 from fms.routing.reservations import ReservationTable, route, stationary
 from fms.routing.spatial_export import assemble
 from fms.simulation.spacetime_replay import verify_bundle
 from fms.visualization.metrics import bundle_metrics
+
+# ADR D-10: S1 decisions come from named, versioned policies fed with the observed view.
+PICK = get_policy('pick', 'oldest_request')
+VEHICLE = get_policy('vehicle', 'nearest_free')
 
 
 def coordinated_arm_seed(instance,root,max_seconds):
@@ -124,7 +129,7 @@ def _dispatch(instance, *, code_snapshot, root, max_seconds, max_events, admissi
     receipt=dict(status='UNKNOWN',objective=None,movement=None,executable=False,
         cache_hit=False,solver_status=None,best_bound=None,gap=None,metrics=None,
         evidence={},method='local_dispatch',diagnostics=[],decisions=decisions,
-        policy=dict(admission=admission,arms=arms),budget=dict(wall_seconds=max_seconds,max_events=max_events),solver_runtime=0.)
+        policy=dict(admission=admission,arms=arms),policies=record(PICK,VEHICLE),budget=dict(wall_seconds=max_seconds,max_events=max_events),solver_runtime=0.)
     if arms=='coordinated' and max_seconds>0:
         seed=coordinated_arm_seed(instance,root,max(1e-6,deadline-time.monotonic()))
         receipt['coordination_seed']=seed
@@ -189,7 +194,7 @@ def _dispatch(instance, *, code_snapshot, root, max_seconds, max_events, admissi
             for vid,v in view.vehicles.items():
                 duration=e.duration(vid,'empty',v['location'],loc('dock',dock))
                 if v['cargo'] is None and v['mission'] is None and v['active'] is None and t>=v['ready'] and j.load_class in e.vs[vid].compatible_load_classes and duration is not None:options.append((duration,vid))
-            for duration,vid in sorted(options):
+            for duration,vid in VEHICLE(view,options):
                 v=view.vehicles[vid]
                 if v['location']!=loc('dock',dock) or duration>0:out.append(make('EMPTY_MOVE',None,v['location'],loc('dock',dock),[('vehicle',vid)],duration,vehicle_id=vid));continue
                 points=[instance.layout.source,e.ds[dock].position] if m is None else [e.bs[m.out_buffer].position,e.ds[dock].position]
@@ -308,7 +313,7 @@ def _dispatch(instance, *, code_snapshot, root, max_seconds, max_events, admissi
                 tick()
                 if clock()>=deadline:status='TIMEOUT';break
                 progressed=False;blockers=[]
-                pending=sorted(view.pieces.items(),key=lambda item:(item[1]['ready'],item[0])) if view is not None else []
+                pending=PICK(view,view.pieces.items()) if view is not None else []
                 intents=[]
                 for jid,p in pending:
                     for a in candidates(jid):
