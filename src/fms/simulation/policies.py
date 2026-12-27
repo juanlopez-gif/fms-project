@@ -7,13 +7,14 @@ from copy import deepcopy
 from math import dist
 from fms.simulation.engine import Engine,Violation,ticks,loc,validate_event_budget
 from fms.simulation.diagnostics import classify_dispatch_wait
-from fms.simulation.policy_interface import get_policy
+from fms.simulation.policy_interface import get_policy, static_data
 
 # ADR D-10: the serial baseline observes the engine state with latency 0.
 PICK=get_policy('pick','oldest_request');VEHICLE=get_policy('vehicle','nearest_free')
 
-def dispatch(instance,*,code_snapshot='unversioned',max_events=100000):
+def dispatch(instance,*,code_snapshot='unversioned',max_events=100000,pick_policy='oldest_request'):
     validate_event_budget(max_events)
+    pick=PICK if pick_policy=='oldest_request' else get_policy('pick',pick_policy);static=static_data(instance)
     e=Engine(instance,mode='policy',code_snapshot=code_snapshot);counter=0
     def action(kind,jid,origin,dest,resources,duration,**kw):
         nonlocal counter
@@ -80,7 +81,7 @@ def dispatch(instance,*,code_snapshot='unversioned',max_events=100000):
     blockers=[]
     while not all(p['stage']=='DONE' for p in e.state.pieces.values()):
         progressed=False;blockers=[]
-        for jid,p in PICK(e.state,e.state.pieces.items()):
+        for jid,p in pick(e.state,e.state.pieces.items(),instance=static):
             for a in candidates(jid):
                 if len(e.trace.events) + 2 > max_events:
                     e.trace.status='BUDGET_EXHAUSTED'

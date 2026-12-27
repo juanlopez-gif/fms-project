@@ -9,7 +9,7 @@ from math import dist, isfinite
 import time
 import ortools
 from fms.simulation.engine import Engine, Violation, ticks, loc, validate_event_budget
-from fms.simulation.policy_interface import get_policy, record
+from fms.simulation.policy_interface import get_policy, record, static_data
 from fms.routing.graph import build_graph, endpoint_positions
 from fms.routing.reservations import ReservationTable, route, stationary
 from fms.routing.spatial_export import assemble
@@ -67,16 +67,19 @@ WORK_RESERVE = 8
 
 
 def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
-             max_events=100000, admission='local', arms='local', controller=None, work_budget=None):
-    """Local dispatch. With ``work_budget`` (D-04 S1) the deadline is ``work_budget`` units of the
+             max_events=100000, admission='local', arms='local', controller=None, work_budget=None,
+             pick_policy='oldest_request'):
+    """Local dispatch. ``pick_policy`` names the registered pick policy (default ``oldest_request``,
+    the module attribute ``PICK`` read at call time); an unknown name raises ``ValueError``. With ``work_budget`` (D-04 S1) the deadline is ``work_budget`` units of the
     deterministic work clock (``fms.routing.work_budget``) counted from the start of this call, one more
     unit per decision iteration; ``max_seconds`` then decides nothing, graphs are built without the
     cross-run cache and the receipt publishes ``budget = {type, unit, limit, used, max_events}``."""
     if isinstance(max_seconds,bool) or not isfinite(max_seconds) or max_seconds<0:
         raise ValueError('max_seconds must be finite and nonnegative')
+    pick=PICK if pick_policy=='oldest_request' else get_policy('pick',pick_policy)
     if work_budget is None:
         return _dispatch(instance,code_snapshot=code_snapshot,root=root,max_seconds=max_seconds,max_events=max_events,
-                         admission=admission,arms=arms,controller=controller,work=None)
+                         admission=admission,arms=arms,controller=controller,work=None,pick=pick)
     from fms.routing import work_budget as clock
     if isinstance(work_budget,bool) or not isinstance(work_budget,int) or work_budget<=0:
         raise ValueError('work_budget must be a positive integer number of work units')
@@ -85,7 +88,7 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
     with clock.session():
         base=clock.used()
         receipt=_dispatch(instance,code_snapshot=code_snapshot,root=root,max_seconds=max_seconds,max_events=max_events,
-                          admission=admission,arms=arms,controller=controller,work=(clock,base+max(0,work_budget-WORK_RESERVE)))
+                          admission=admission,arms=arms,controller=controller,work=(clock,base+max(0,work_budget-WORK_RESERVE)),pick=pick)
         used=clock.used()-base
     if used>work_budget:
         raise RuntimeError(f'deterministic budget overrun: {used} > {work_budget} work units')
@@ -93,7 +96,7 @@ def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
     return receipt
 
 
-def _dispatch(instance, *, code_snapshot, root, max_seconds, max_events, admission, arms, controller, work):
+def _dispatch(instance, *, code_snapshot, root, max_seconds, max_events, admission, arms, controller, work, pick):
     validate_event_budget(max_events)
     if admission not in {'local','advance'} or arms not in {'local','coordinated'}:
         raise ValueError('unknown admission/arm policy')
@@ -125,11 +128,12 @@ def _dispatch(instance, *, code_snapshot, root, max_seconds, max_events, admissi
         positions=controller.positions;yaws=controller.yaws
 
     m_capacity={b.id:b.capacity for b in instance.buffers}
+    static=static_data(instance)
     seed=None;rank={};selected_arms={};advance_slots={};intent_targets={}
     receipt=dict(status='UNKNOWN',objective=None,movement=None,executable=False,
         cache_hit=False,solver_status=None,best_bound=None,gap=None,metrics=None,
         evidence={},method='local_dispatch',diagnostics=[],decisions=decisions,
-        policy=dict(admission=admission,arms=arms),policies=record(PICK,VEHICLE),budget=dict(wall_seconds=max_seconds,max_events=max_events),solver_runtime=0.)
+        policy=dict(admission=admission,arms=arms),policies=record(pick,VEHICLE),budget=dict(wall_seconds=max_seconds,max_events=max_events),solver_runtime=0.)
     if arms=='coordinated' and max_seconds>0:
         seed=coordinated_arm_seed(instance,root,max(1e-6,deadline-time.monotonic()))
         receipt['coordination_seed']=seed
@@ -313,7 +317,7 @@ def _dispatch(instance, *, code_snapshot, root, max_seconds, max_events, admissi
                 tick()
                 if clock()>=deadline:status='TIMEOUT';break
                 progressed=False;blockers=[]
-                pending=PICK(view,view.pieces.items()) if view is not None else []
+                pending=pick(view,view.pieces.items(),instance=static) if view is not None else []
                 intents=[]
                 for jid,p in pending:
                     for a in candidates(jid):
