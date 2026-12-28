@@ -125,13 +125,17 @@ S1_WORK_BUDGET = 20_000_000
 
 
 def run_strategy(instance, plan, config, strategy, *, max_seconds=10., max_events=100000, code_snapshot=None,
-                 work_budget=None):
+                 work_budget=None, replan=None):
     """Run ``strategy`` ('S0', 'S1', 'S2' or 'S3') on ``instance`` with nominal ``plan`` under ``config``.
 
     S1 runs under a deterministic budget of ``work_budget`` work units (``S1_WORK_BUDGET`` when None);
-    ``max_seconds`` then decides nothing. Returns the unchanged receipt of the strategy plus
-    ``strategy`` and ``strategy_metrics``. Any other value raises ValueError.
+    ``max_seconds`` then decides nothing. ``replan`` (P17-T04: decision cost and triggers, rule v1 of
+    ``fms.simulation.reoptimization``) is passed to S3 only; not None with S0, S1 or S2 raises ValueError.
+    Returns the unchanged receipt of the strategy plus ``strategy`` and ``strategy_metrics``. Any other value
+    raises ValueError.
     """
+    if replan is not None and strategy in ('S0', 'S1', 'S2'):
+        raise ValueError(f'replan only applies to S3, not to {strategy!r}')
     if strategy == 'S0':
         from fms.simulation.plan_execution import run_plan
         receipt = run_plan(instance, plan, config, max_events=max_events, on_deviation='shift')
@@ -144,7 +148,7 @@ def run_strategy(instance, plan, config, strategy, *, max_seconds=10., max_event
         receipt = run_local_repair(instance, plan, config, max_events=max_events)
     elif strategy == 'S3':
         from fms.simulation.reoptimization import run_reoptimization
-        receipt = run_reoptimization(instance, plan, config, max_events=max_events)
+        receipt = run_reoptimization(instance, plan, config, max_events=max_events, replan=replan)
     else:
         raise ValueError(f'unknown strategy {strategy!r}; expected one of {STRATEGIES}')
     receipt['strategy'] = strategy
