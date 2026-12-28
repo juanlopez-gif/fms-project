@@ -2,6 +2,15 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P17-T06a (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado b55d5c7 sobre main c530d0a; 6 ficheros, +916 LOC, 0 desvío de alcance, 0 dependencias). Resultado científico: POSITIVE (H-T06a de diseño). Hallazgos nuevos (DISCOVERED).
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P17-T06a-NF1 | DISCOVERED | MEDIUM | En `instances/stress/two_alviks_high_load.yaml`, con el plan nominal D-02 declarado executable por `fms solve` (FEASIBLE, makespan 1257), S0, S2 y S3 terminan INVALID incluso sin retrasos: `verify_execution` rechaza con `PERTURBATION_HISTORY: observation pose differs from continuous physical history`. El Verificador lo reprodujo sin el runner y con config `{}`: es preexistente en `src/`, no lo causa el runner (fuente: impl_c1.md, verify_c1.md). | Tarea de código para investigar la discrepancia entre plan y ejecución continua antes de la campaña; mientras tanto INVALID se reporta tal cual (INV-011). |
+| P17-T06a-NF2 | DISCOVERED | MEDIUM | Las 4 políticas de S1 terminan en DEADLOCK (con certificado aceptado) en `cell_d05` incluso en nominal, y en DEADLOCK o TIMEOUT en la instancia de carga alta: ninguna S1 ejecutable en el piloto. Si la campaña se comporta igual, H17-1 y H17-2 saldrán INCONCLUSIVE por falta de pares (la regla congelada lo cubre) (fuente: impl_c1.md). | El Decisor debe saberlo antes de lanzar la campaña. |
+| P17-T06a-NF3 | DISCOVERED | LOW | En carga alta, `S1_blocking_nearest` y `S1_blocking_earliest` superan 1800 s de pared aunque S1 corre con presupuesto de trabajo determinista (`S1_WORK_BUDGET`); con oldest_request acaban en DEADLOCK en ~260–320 s. El TIMEOUT es el de pared del runner, no el de S1 (fuente: impl_c1.md). | Valorar un tope de pared por política o ajustar el presupuesto de trabajo. |
+| P17-T06a-NF4 | DISCOVERED | LOW | El coste del peor caso supone 600 s por plan nominal, pero el runner no impone tope de pared al `fms solve` (fuente: verify_c1.md). | Añadir un tope de pared al solve del runner si la campaña lo exige. |
+
 Estado P16-T02 (FEATURE, HIGH): verificada PASS (ciclo 1, commit verificado 971c5e3 sobre main fc5402b; 4 ficheros, +212 LOC, 0 desvío de alcance, 0 dependencias; NOT_APPLICABLE). Hallazgo nuevo (DISCOVERED).
 
 | ID | Estado | Severidad | Descripción | Acción |
