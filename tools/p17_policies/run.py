@@ -36,6 +36,9 @@ RUNNER = 'tools/p17_policies/run.py'
 PILOT_INSTANCES = ('instances/demo/cell_d05.yaml', 'instances/stress/two_alviks_high_load.yaml')
 PILOT_REALIZATIONS = (('nominal', 0), ('delay_high', 0))
 NO_PLAN = 'NO_NOMINAL_PLAN'
+# Sonda del intérprete de los subprocesos: fms del árbol, versiones y content_hash de las instancias.
+PROBE = ('import fms, json, ortools, sys; from fms.cli import load_instance; print(json.dumps([fms.__file__, '
+         'ortools.__version__, sys.version.split()[0], [load_instance(p).content_hash() for p in sys.argv[1:]]]))')
 COST_ORDER = {'S3': 0, 'S1': 1, 'S2': 2, 'S0': 3}
 
 
@@ -330,9 +333,6 @@ def main(argv=None):
     protocol, protocol_sha = load_protocol(tree / args.protocol)
     if protocol.get('protocol_id') != 'p17_policies':
         sys.exit('protocolo inesperado')
-    for inst in protocol['instances']:
-        if sha256_bytes((tree / inst['path']).read_bytes()) != inst['content_hash']:
-            sys.exit(f"content_hash de {inst['path']} no coincide con el protocolo")
     timeout, max_events = protocol['timeout_seconds'], protocol['max_events']
     processes = args.processes or protocol['cost']['processes']
     if not 1 <= processes <= 6:
@@ -341,11 +341,14 @@ def main(argv=None):
     if work_root.is_relative_to(tree) and not work_root.is_relative_to(tree / 'artifacts'):
         sys.exit('WORK debe estar fuera del repositorio o bajo artifacts/')
     env = dict(os.environ, PYTHONPATH=str(tree / 'src'))
-    probe = subprocess.run([args.python, '-c', 'import fms,ortools,sys;print(fms.__file__);print(ortools.__version__);'
-                            'print(sys.version.split()[0])'], cwd=tree, env=env, capture_output=True, text=True)
+    probe = subprocess.run([args.python, '-c', PROBE, *[str(tree / i['path']) for i in protocol['instances']]],
+                           cwd=tree, env=env, capture_output=True, text=True)
     if probe.returncode != 0:
         sys.exit(f'no se pudo importar fms/ortools con {args.python}: {probe.stderr[-300:]}')
-    fms_file, ortools_version, python_version = probe.stdout.split()
+    fms_file, ortools_version, python_version, hashes = json.loads(probe.stdout)
+    for inst, actual in zip(protocol['instances'], hashes):
+        if actual != inst['content_hash']:
+            sys.exit(f"content_hash de {inst['path']} ({actual}) no coincide con el protocolo")
     if (tree / 'src') not in Path(fms_file).resolve().parents:
         sys.exit(f'fms se importa fuera de {tree}/src: {fms_file}')
     runner_sha = sha256_bytes((tree / RUNNER).read_bytes())
