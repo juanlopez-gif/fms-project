@@ -1,0 +1,121 @@
+# P17-T06a: protocolo CONGELADO de la campaña emparejada de políticas de operación (AGENTS.md §13.1, §13.3).
+# Lo ejecuta tools/p17_policies/run.py; lo lanza P17-T06b y lo recoge y analiza P17-T06c.
+# Informe: docs/tasks/P17-T06a_protocolo.md. Piloto: docs/tasks/P17-T06a_piloto/.
+# Configuraciones, umbral 3, periodo 25 y decision_ticks 5 los fija el Decisor en el contrato P17-T06a ANTES de
+# medir, iguales para todas las instancias. Prohibido cambiarlos (o afinar una política a una instancia) después.
+schema_version: '1'
+protocol_id: p17_policies
+frozen_on: '2026-12-27'
+base_commit: c530d0a
+# Batería: EXACTAMENTE la lista `instances` de experiments/p15_baseline.yaml (mismo orden y content_hash).
+instances:
+  - path: instances/stress/two_alviks_high_load.yaml
+    content_hash: de03bfa9de821c80052177802f2f22947bc26c3697dae7ca56874a19587f275f
+  - path: instances/demo/alvik_bottleneck.yaml
+    content_hash: 84d0e23bf19a49b42eb03fc5a18d61ebdc0e8161835b0c7d3c9c2dd57b42650d
+  - path: instances/demo/cell_d05.yaml
+    content_hash: e41abd03bbb83d2190ff7adde3a3193fc04846571412a2804ee00881ebd4bcb9
+  - path: instances/demo/expanded_d05.yaml
+    content_hash: 69eae203d50962c65ebef54fec09bb589119cf08f4d49f867ab71cf342d70cf7
+  - path: instances/tiny/p1_alternatives.yaml
+    content_hash: fc7346e4205040558a658b28cc0823086a75973c02a2f5f974f5cf90b963e34b
+  - path: instances/tiny/p2_competing.yaml
+    content_hash: a8778dbcb70f48e6785bb4c770a34704d721d5cfaae2403ff2aabf712310a350
+  - path: instances/perturbations/portable_cell_d05.json
+    content_hash: fb8fce3535397664e66c29cf99a41c475b0d436eb186f928117a020535352421
+  - path: instances/benchmarks/route_templates_d05.json
+    content_hash: 23ae531ece6ea6b30128dfda50c59638068b71c3504d43457d4cd24b899e8fc6
+realization_seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+# La realización nominal no depende de la semilla: se ejecuta solo con realization_seed 0.
+# delay_low / delay_high: `config` IDÉNTICO al de experiments/p14_campaign_simulation.yaml
+# (simulation.perturbations). config efectivo de una unidad = config de la perturbación + {seed: realization_seed}.
+perturbations:
+  - id: nominal
+    config:
+      realization_key: job_sequence
+  - id: delay_low
+    config:
+      process: {distribution: uniform, minimum: 0, maximum: 2}
+      handling: {distribution: uniform, minimum: 0, maximum: 1}
+      transport: {distribution: uniform, minimum: 0, maximum: 1}
+      realization_key: job_sequence
+  - id: delay_high
+    config:
+      process: {distribution: uniform, minimum: 0, maximum: 6}
+      handling: {distribution: uniform, minimum: 0, maximum: 3}
+      transport: {distribution: uniform, minimum: 0, maximum: 3}
+      realization_key: job_sequence
+# Plan nominal (D-02): `fms solve --profile spatial-portfolio --portfolio-strategy portfolio` con el presupuesto
+# determinista por defecto; uno por instancia, compartido por todas las configuraciones y realizaciones; su
+# sha256 (bytes de plan.json) va en cada fila. S1 decide sin plan (solo lo usa como referencia de
+# strategy_metrics); sin plan nominal utilizable, S0/S2/S3 quedan NO_NOMINAL_PLAN y S1 se ejecuta.
+nominal_plan:
+  profile: spatial-portfolio
+  portfolio_strategy: portfolio
+# Ejecución: S0/S2/S3 con fms.simulation.strategies.run_strategy(instance, plan, config, strategy,
+# max_events=100000[, replan]); S1 con fms.simulation.controller.run(instance, config, max_events=100000,
+# work_budget=S1_WORK_BUDGET, pick_policy, vehicle_policy) + strategy/strategy_metrics como run_strategy.
+max_events: 100000
+# Tope de PARED por ejecución (subproceso). Una ejecución que lo supera es TIMEOUT tal cual; no se sube.
+timeout_seconds: 1800
+configurations:
+  - {id: S1_oldest_nearest, strategy: S1, pick_policy: oldest_request, vehicle_policy: nearest_free}
+  - {id: S1_oldest_earliest, strategy: S1, pick_policy: oldest_request, vehicle_policy: earliest_completion}
+  - {id: S1_blocking_nearest, strategy: S1, pick_policy: blocking_buffer_first, vehicle_policy: nearest_free}
+  - {id: S1_blocking_earliest, strategy: S1, pick_policy: blocking_buffer_first, vehicle_policy: earliest_completion}
+  - {id: S0, strategy: S0}
+  - {id: S2, strategy: S2}
+  - {id: S3_event, strategy: S3, replan: {trigger: event, threshold: 3, decision_ticks: 5}}
+  - {id: S3_periodic, strategy: S3, replan: {trigger: periodic, period: 25, decision_ticks: 5}}
+# Plan de análisis, escrito ANTES de medir (lo aplica P17-T06c; aquí no se evalúa ninguna hipótesis).
+analysis:
+  pairing: >-
+    La unidad emparejada es (instancia, perturbación, semilla de realización): las 8 configuraciones se ejecutan
+    sobre la MISMA realización (mismo config con la misma semilla y realization_key job_sequence) y el mismo plan
+    nominal de la instancia, de modo que cada comparación entre dos configuraciones es una diferencia dentro de la
+    misma unidad.
+  metrics: [makespan, dock_wait, machine_blocked, empty_trips, mission_changes, decision_time]
+  metric_definitions: >-
+    makespan = strategy_metrics.makespan (última entrega D_sink de la traza); dock_wait, machine_blocked,
+    empty_trips (tiempo), mission_changes y decision_time (ticks) = los totales de operation_metrics regla v1
+    (fms.validation.operation_metrics) calculados desde la traza por el comprobador independiente.
+    mission_changes no existe en S1 (sin plan: null) y no entra en comparaciones de S1.
+  incomplete_rows: >-
+    Toda fila se publica con su estado tal cual (FEASIBLE, DEADLOCK, TIMEOUT, ERROR, NO_NOMINAL_PLAN, ...). Un par
+    solo entra en un tamaño de efecto si AMBOS lados son executable (FEASIBLE y verify_execution acepta). Las filas
+    no ejecutables no se imputan ni se cuentan como 0: se informan como recuento por configuración (executable,
+    complete, DEADLOCK, TIMEOUT, otros) y como tasa de pares perdidos de cada comparación.
+  effect_size:
+    method: bootstrap pareado (percentil) de la mediana de la diferencia por unidad emparejada, B minus A
+    confidence: 0.95
+    resamples: 10000
+    rng_seed: 17
+  min_pairs: 10
+  hypotheses:
+    H17-1: >-
+      En S1 con el mismo vehículo (nearest_free y earliest_completion juntos), blocking_buffer_first frente a
+      oldest_request: diferencia pareada de machine_blocked total (blocking menos oldest) sobre las unidades con
+      ambos lados executable. POSITIVE si hay al menos min_pairs pares y el extremo superior del intervalo de la
+      mediana es < 0 (menos bloqueo); NEGATIVE si hay al menos min_pairs pares y el extremo inferior del
+      intervalo es > 0; INCONCLUSIVE en cualquier otro caso (intervalo que contiene 0 o menos de min_pairs
+      pares).
+    H17-2: >-
+      En S1 con la misma recogida (oldest_request y blocking_buffer_first juntos), earliest_completion frente a
+      nearest_free: diferencia pareada de makespan (earliest menos nearest) sobre las unidades con ambos lados
+      executable. POSITIVE si hay al menos min_pairs pares y el extremo superior del intervalo de la mediana es
+      < 0 (menor makespan); NEGATIVE si hay al menos min_pairs pares y el extremo inferior del intervalo es > 0;
+      INCONCLUSIVE en cualquier otro caso (intervalo que contiene 0 o menos de min_pairs pares).
+    H17-3: >-
+      Solo con perturbaciones (delay_low y delay_high), S3_event frente a S0: diferencia pareada de makespan
+      contando el tiempo de decisión (el makespan de S3 ya incluye en la traza simulada los decision_ticks de
+      cada decisión), S3_event menos S0, sobre las unidades con ambos lados executable. POSITIVE si hay al menos
+      min_pairs pares y el extremo superior del intervalo de la mediana es < 0 (mejor makespan); NEGATIVE si hay
+      al menos min_pairs pares y el extremo inferior del intervalo es > 0; INCONCLUSIVE en cualquier otro caso
+      (intervalo que contiene 0 o menos de min_pairs pares).
+# Coste (AGENTS.md §13.3), derivado del piloto P17-T06a (cuenta en docs/tasks/P17-T06a_protocolo.md).
+cost:
+  runs: 1344
+  estimated_total_seconds: 1
+  worst_case_seconds: 1
+  processes: 4
+  peak_memory_mb_per_process: 1024
