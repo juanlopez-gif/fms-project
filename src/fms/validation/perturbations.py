@@ -214,7 +214,7 @@ def _verify_checkpoint(instance, checkpoint, *, include_geometry=False, replay_e
                 q=(t-s['start'])/(s['end']-s['start']);pos=[x+q*(y-x) for x,y in zip(s['start_position'],s['end_position'])]
                 yaw=s['start_yaw']+q*((s['end_yaw']-s['start_yaw']+pi)%(2*pi)-pi);break
             got=raw['poses'][v.id]
-            if any(abs(x-y)>1e-8 for x,y in zip(pos,got['position'])) or abs(yaw-got['yaw'])>1e-8:raise ValueError('checkpoint continuous pose differs')
+            if any(abs(x-y)>1e-8 for x,y in zip(pos,got['position'])) or yaw_differs(yaw,got['yaw']):raise ValueError('checkpoint continuous pose differs')
             completed=[s for s in segments if s['end']<=t and s not in raw['pending_segments']]
             expected_pos=list(completed[-1]['end_position']) if completed else list(v.initial_position)
             expected_yaw=completed[-1]['end_yaw'] if completed else v.initial_yaw
@@ -403,6 +403,14 @@ def check_prefix_geometry(instance,cp):
     return segments
 
 
+def yaw_differs(a,b,tol=1e-8):
+    """True if yaws a and b are different orientations: wrapped angular distance in
+    [-pi, pi) exceeds tol, or the distance is not a finite comparable number (NaN)."""
+    from math import pi,isfinite
+    d=abs(((a-b+pi)%(2*pi))-pi)
+    return not (isfinite(d) and d<=tol)
+
+
 def check_observed_poses(instance,history,pending,segments,config):
     from math import pi
     for o in [r['observation'] for r in history]+pending:
@@ -421,7 +429,7 @@ def check_observed_poses(instance,history,pending,segments,config):
                 yaw=seg['start_yaw']+q*((seg['end_yaw']-seg['start_yaw']+pi)%(2*pi)-pi);break
             pose=o['state']['poses'][v.id]
             validate_pose(pose)
-            if any(abs(x-y)>1e-8 for x,y in zip(position,pose['position'])) or abs(yaw-pose['yaw'])>1e-8:raise ValueError('observation pose differs from continuous physical history')
+            if any(abs(x-y)>1e-8 for x,y in zip(position,pose['position'])) or yaw_differs(yaw,pose['yaw']):raise ValueError('observation pose differs from continuous physical history')
 
 
 def _snapshot_identity(value):
