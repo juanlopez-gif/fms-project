@@ -125,7 +125,6 @@ cost:
   worst_case_seconds: 609600
   processes: 4
   peak_memory_mb_per_process: 2048
-  # Tramos (lanzamiento desacoplado con setsid nohup, reanudable, misma WORK; ver tools/p17_policies/README.md).
-  segments:
-    - {id: others, instances: 7, runs: 1176, estimated_seconds: 20100, worst_case_seconds: 533400}
-    - {id: high_load, instances: 1, runs: 168, estimated_seconds: 37100, worst_case_seconds: 76200}
+# Tramos (lanzamiento desacoplado con setsid nohup, reanudable, misma WORK; ver tools/p17_policies/README.md):
+#   others    = 7 instancias, 1176 ejecuciones, estimado 20100 s, peor caso 533400 s
+#   high_load = two_alviks_high_load, 168 ejecuciones, estimado 37100 s, peor caso 76200 s
