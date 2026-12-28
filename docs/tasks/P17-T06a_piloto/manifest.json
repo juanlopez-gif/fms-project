@@ -1,11 +1,11 @@
 {
-  "commit": "ba73efad0b2f51a52da9c9325b5f10ac52df0392",
+  "commit": "31e958315caa214f9aae20219b111102cb05d0e2",
   "instances": [{"content_hash": "de03bfa9de821c80052177802f2f22947bc26c3697dae7ca56874a19587f275f", "path": "instances/stress/two_alviks_high_load.yaml", "plan_objective": 1257, "plan_sha256": "1e3045897a67a5a8d803903104159d80646aeb2b085207e992b18f67ee05ca92", "plan_status": "FEASIBLE", "solve_exit": 0, "solve_wall_seconds": 62.888, "stderr_tail": "", "usable": true}, {"content_hash": "e41abd03bbb83d2190ff7adde3a3193fc04846571412a2804ee00881ebd4bcb9", "path": "instances/demo/cell_d05.yaml", "plan_objective": 150, "plan_sha256": "59efc1a0748ccf6edd2ff182a2e82d2aed6cbdda56de218de13ef7aa8950dd11", "plan_status": "FEASIBLE", "solve_exit": 0, "solve_wall_seconds": 25.147, "stderr_tail": "", "usable": true}],
   "max_events": 100000,
   "ortools": "9.15.6755",
   "pilot": true,
   "protocol": "experiments/p17_policies.yaml",
-  "protocol_sha256": "e215a227ad876b285a8ba6fcea2cb5c0eed4ccbd8eeac57ee7d0ba274ec1ebfb",
+  "protocol_sha256": "e1ba4469fd6ea0779699daaaee9e7c1479c66b7170697e82c60eb0dff706a672",
   "python": "3.12.3",
   "runner": "tools/p17_policies/run.py",
   "runner_sha256": "8dcd56607cbb78794fef93bacc1fee294a9fdcab28e546fdd816e5bd50b13098",
