@@ -112,10 +112,20 @@ analysis:
       min_pairs pares y el extremo superior del intervalo de la mediana es < 0 (mejor makespan); NEGATIVE si hay
       al menos min_pairs pares y el extremo inferior del intervalo es > 0; INCONCLUSIVE en cualquier otro caso
       (intervalo que contiene 0 o menos de min_pairs pares).
-# Coste (AGENTS.md §13.3), derivado del piloto P17-T06a (cuenta en docs/tasks/P17-T06a_protocolo.md).
+# Coste (AGENTS.md §13.3), derivado del piloto P17-T06a (32 ejecuciones; cuenta en docs/tasks/P17-T06a_protocolo.md).
+# Pared por ejecución en el piloto (4 procesos): media 881,8 s en two_alviks_high_load (6 de 16 en TIMEOUT a 1800 s)
+# y 33,8 s en cell_d05. Regla: la instancia de carga alta a su media del piloto; las otras 7 a 2 x la media de
+# cell_d05 (margen por no medidas). estimated = (168 x 881,8 + 7 x 168 x 2 x 33,8) / 4 + 238 s de planes nominales
+# = 57142 -> 57200 s (~15,9 h). worst = todas las ejecuciones en TIMEOUT: 1344 x 1800 / 4 + 8 x 600 s de planes
+# nominales = 609600 s. Memoria: pico del piloto 1342 MB (ru_maxrss, S2 delay_high en carga alta) -> 2048 MB
+# declarados por proceso; 4 x 2048 = 8192 MB <= 10240.
 cost:
   runs: 1344
-  estimated_total_seconds: 1
-  worst_case_seconds: 1
+  estimated_total_seconds: 57200
+  worst_case_seconds: 609600
   processes: 4
-  peak_memory_mb_per_process: 1024
+  peak_memory_mb_per_process: 2048
+  # Tramos (lanzamiento desacoplado con setsid nohup, reanudable, misma WORK; ver tools/p17_policies/README.md).
+  segments:
+    - {id: others, instances: 7, runs: 1176, estimated_seconds: 20100, worst_case_seconds: 533400}
+    - {id: high_load, instances: 1, runs: 168, estimated_seconds: 37100, worst_case_seconds: 76200}
