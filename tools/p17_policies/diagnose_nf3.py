@@ -15,7 +15,7 @@ decidir distinto en S1? Para cada (instancia, realización):
   llamadas con órdenes distintos en orden creciente, hasta la primera que cambia la traza o hasta
   min(distintas, 10).
 Traza = sha256 del JSON canónico de receipt['actual_trace']['events'] (o de {'error': ...} si run() lanza).
-Salida determinista (sort_keys, indent 1); veredictos por la regla del contrato P17-T09-NF3.
+Salida determinista (sort_keys, indent None, separadores fijos: una sola línea); veredictos por la regla del contrato P17-T09-NF3.
 Solo biblioteca estándar + PyYAML (dependencia de fms) + fms del árbol.
 """
 import argparse
@@ -205,7 +205,7 @@ def main(argv=None):
            'max_counterfactuals': MAX_CF, 'pairs': pairs, 'verdicts': verdicts(pairs)}
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, 'w', encoding='utf-8') as fh:
-        json.dump(doc, fh, sort_keys=True, indent=1)
+        json.dump(doc, fh, sort_keys=True, indent=None, separators=(',', ':'))  # una línea: presupuesto de LOC
         fh.write('\n')
     print(json.dumps(doc['verdicts'], sort_keys=True))
     return 0
