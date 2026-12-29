@@ -437,3 +437,34 @@ python tools/p15_baseline/summarize.py --runs results/p15_final/runs.jsonl --out
 python tools/p15_final/analyze.py --baseline results/p15_baseline/runs.jsonl \
     --final results/p15_final/runs.jsonl --out results/p15_final
 ```
+
+## P17-T06 — Campaña emparejada de políticas de operación (H17-1..3)
+
+Campaña de 1344 ejecuciones (8 instancias × 21 realizaciones × 8 configuraciones) en el commit `a693548`
+(`src_tree` 43e4bd43…), con el protocolo congelado `experiments/p17_policies.yaml` (base_commit c530d0a), OR-Tools
+9.15.6755, Python 3.12.3 y tope de pared de 1800 s. Datos y tablas: `results/p17_policies/` (manifiesto sha256
+`ff719d2d…4467`); informe: `docs/tasks/P17-T06c_analisis.md`. Bootstrap pareado percentil de la mediana de B − A
+(10000 remuestras, 0,95, semilla 17), mínimo 10 pares con ambos lados executable.
+
+| Hipótesis | Comparación (B − A) | Pares executable / unidades | Métrica primaria | Mediana [IC95] |
+|---|---|---|---|---|
+| H17-1 | S1: blocking_buffer_first − oldest_request | 90 / 336 | machine_blocked | 0 [0, 0] |
+| H17-2 | S1: earliest_completion − nearest_free | 90 / 336 | makespan | 0 [0, 0] |
+| H17-3 | S3_event − S0 (con perturbaciones) | 91 / 160 | makespan | 0 [0, 0] |
+
+H17-1: INCONCLUSIVE
+H17-2: INCONCLUSIVE
+H17-3: INCONCLUSIVE
+
+Los tres veredictos salen INCONCLUSIVE porque el intervalo de la mediana es [0, 0]: en los pares con ambos lados
+executable las políticas dan el mismo resultado. La tasa de pares perdidos es 0,7321 en H17-1 y H17-2 (la mayoría
+de los pares de S1 se pierden por DEADLOCK/UNKNOWN) y 0,4313 en H17-3. Los estados no ejecutables (DEADLOCK 363,
+ERROR 91, TIMEOUT 49, UNKNOWN 177, NO_NOMINAL_PLAN 84) se publican tal cual. Amenazas: piloto en c530d0a y campaña
+en a693548 (P17-NF1); los TIMEOUT de pared pueden deberse a ventanas de carga ajena; solo cuentan los pares
+executable. Las hipótesis se publican con el resultado que salió (AGENTS.md §13.2).
+
+### Cómo regenerar
+
+```sh
+python tools/p17_policies/analyze.py --manifest results/p17_policies/manifest.json --out results/p17_policies
+```
