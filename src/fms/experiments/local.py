@@ -136,6 +136,10 @@ def _dispatch(instance, *, code_snapshot, root, max_seconds, max_events, admissi
         cache_hit=False,solver_status=None,best_bound=None,gap=None,metrics=None,
         evidence={},method='local_dispatch',diagnostics=[],decisions=decisions,
         policy=dict(admission=admission,arms=arms),policies=record(pick,vehicle),budget=dict(wall_seconds=max_seconds,max_events=max_events),solver_runtime=0.)
+    if instance.layout.source_dock_id is None or instance.layout.sink_dock_id is None:
+        # INV-011: without explicit source and sink docks no route can be built; declare it, run nothing.
+        receipt.update(status='UNSUPPORTED',diagnostics=['explicit source and sink docks required'],elapsed=time.monotonic()-started)
+        return receipt
     if arms=='coordinated' and max_seconds>0:
         seed=coordinated_arm_seed(instance,root,max(1e-6,deadline-time.monotonic()))
         receipt['coordination_seed']=seed
