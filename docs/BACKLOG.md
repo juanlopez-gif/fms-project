@@ -25,7 +25,7 @@ Estado P17-T06c (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado 
 
 | ID | Estado | Severidad | Descripción | Acción |
 |---|---|---|---|---|
-| P17-T06c-NF1 | DISCOVERED | MEDIUM | 84 filas ERROR (TypeError) en tiny/p1_alternatives, más 84 NO_NOMINAL_PLAN, en la campaña de políticas (fuente: impl_c1.md). | Investigar la causa del TypeError en esa instancia. |
+| P17-T06c-NF1 | VERIFIED_FIXED | MEDIUM | 84 filas ERROR (TypeError) en tiny/p1_alternatives, más 84 NO_NOMINAL_PLAN, en la campaña de políticas (fuente: impl_c1.md). | Corregido por P17-T09a (commit verificado b4f349b, PASS): S1 devuelve UNSUPPORTED («explicit source and sink docks required») sin source/sink dock. Las 84 filas de la campaña siguen como se midieron; no se han regenerado. |
 | P17-T06c-NF2 | DISCOVERED | LOW | 7 filas ERROR (IndexError, raw_hash_map::at) en expanded_d05 (fuente: impl_c1.md). | Investigar el origen del error. |
 | P17-T06c-NF3 | DISCOVERED | LOW | En S1, las 90 diferencias executable de H17-1 y H17-2 son exactamente 0 en makespan, dock_wait, machine_blocked, empty_trips y decision_time; confirmado de forma independiente por el Verificador (P17-T06c-V2-NF1, mismo hecho). | Averiguar si las reglas oldest/blocking y nearest/earliest deciden distinto donde S1 termina, o si la variante no se aplica. |
 
