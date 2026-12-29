@@ -8,8 +8,14 @@ entry (the uncertified analytic relaxation, other scopes or statuses) is ignored
 
 Decision order: NOT_COMPARABLE if anything is missing; else PROVEN_BETTER (UB_B < LB_A), PROVEN_NOT_BETTER
 (LB_B >= UB_A), BEST_KNOWN_BETTER (UB_B < UB_A), BEST_KNOWN_EQUAL (UB_B == UB_A), BEST_KNOWN_WORSE.
+
+Policy comparison (P17-T07a): when any side has ``source == 'policy'`` a stricter rule applies. The certified
+bounds cover plans of the instance validated by the plan validator, not executions under an operation policy,
+so the verdict is never PROVEN_*: NOT_COMPARABLE if anything is missing, else BEST_KNOWN_*. The UB of a policy
+side needs a FEASIBLE execution accepted by verify_execution; its LB is always None (its bounds are ignored).
+The layout rule above is unchanged.
 """
-from fms.editor.strings import DIFFERENCE, MISSING_TEXT, VERDICT_SENTENCES
+from fms.editor.strings import DIFFERENCE, MISSING_TEXT, NOT_PROVEN_TEXT, VERDICT_SENTENCES
 
 OBJECTIVE = 'last_delivery_ticks'
 
@@ -35,6 +41,15 @@ def _lower(side):
     return max(usable) if usable else None
 
 
+def _policy_upper(side):
+    execution = side.get('execution')
+    if (side.get('validated') is True and side.get('status') == 'VALIDATED' and isinstance(execution, dict)
+            and execution.get('executable') is True
+            and execution.get('validation_status') == 'SPATIOTEMPORAL_VALIDATED'):
+        return _ticks(side.get('last_delivery_ticks'))
+    return None
+
+
 def _decide(ub_a, lb_a, ub_b, lb_b):
     if ub_b < lb_a:
         return 'PROVEN_BETTER'
@@ -55,9 +70,42 @@ def _sentence(name, delta, missing):
     return '%s.' % VERDICT_SENTENCES[name]
 
 
+def _policy_verdict(sides):
+    values, missing = {}, set()
+    for label in ('A', 'B'):
+        side = sides[label]
+        if side.get('source') == 'policy':
+            ub, lb = _policy_upper(side), None
+        else:
+            ub, lb = _upper(side), _lower(side)
+        if ub is None:
+            missing.add(label + '_NO_VALIDATED_PLAN')
+        if ub is not None and lb is not None and lb > ub:
+            missing.add(label + '_BOUND_ABOVE_PLAN')
+        values['ub_' + label.lower()], values['lb_' + label.lower()] = ub, lb
+    for key, code in (('order_hash', 'ORDER_NOT_SAME'), ('model_hash', 'MODEL_NOT_SAME')):
+        a, b = sides['A'].get(key), sides['B'].get(key)
+        if not (isinstance(a, str) and isinstance(b, str) and a == b):
+            missing.add(code)
+    missing = sorted(missing)
+    ub_a, ub_b = values['ub_a'], values['ub_b']
+    delta = ub_a - ub_b if ub_a is not None and ub_b is not None else None
+    if missing:
+        name = 'NOT_COMPARABLE'
+    else:
+        name = 'BEST_KNOWN_BETTER' if ub_b < ub_a else 'BEST_KNOWN_EQUAL' if ub_b == ub_a else 'BEST_KNOWN_WORSE'
+    why = ['BOUND_DOES_NOT_COVER_POLICY']
+    sentence = ' '.join([_sentence(name, delta, missing)] + [NOT_PROVEN_TEXT[code] for code in why])
+    return dict(verdict=name, sentence=sentence, **values, delta_ticks=delta, missing=missing, why_not_proven=why)
+
+
 def verdict(comparison):
-    """Verdict dict with keys verdict, sentence, ub_a, lb_a, ub_b, lb_b, delta_ticks, missing."""
+    """Verdict dict with keys verdict, sentence, ub_a, lb_a, ub_b, lb_b, delta_ticks, missing.
+
+    A policy comparison (any side with source 'policy') adds why_not_proven and is never PROVEN_*."""
     sides = comparison['sides']
+    if any(side.get('source') == 'policy' for side in (sides['A'], sides['B'])):
+        return _policy_verdict(sides)
     values, missing = {}, set()
     for label in ('A', 'B'):
         side = sides[label]

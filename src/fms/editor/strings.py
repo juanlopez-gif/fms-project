@@ -22,6 +22,13 @@ MISSING_TEXT = {
     'MODEL_NOT_SAME': 'the model (time, policies, transport, vehicles) is not known to be the same on both sides',
 }
 
+# Why a policy comparison (P17-T07a) is never PROVEN_*: appended to the verdict sentence.
+NOT_PROVEN_TEXT = {
+    'BOUND_DOES_NOT_COVER_POLICY': ('Not provable: the certified lower bounds cover plans of the instance validated '
+                                    'by the plan validator, not executions under an operation policy, so this '
+                                    'comparison cannot be PROVEN.'),
+}
+
 # Comparison report (P16-T05): every interface text of comparison.html.
 REPORT_TITLE = 'Layout comparison'
 REPORT_VERDICT_HEADING = 'Verdict'
@@ -51,6 +58,13 @@ REPORT_ANIMATION_TITLE = 'Animation of layout %s'
 REPORT_ANIMATION_MISSING = 'The animation of this plan is not available'
 REPORT_PLAN_HASH = 'Plan hash'
 REPORT_DIFFERENCE_LABEL = 'Difference'
+# Policy comparison in the report (P17-T07a).
+REPORT_POLICIES_HEADING = 'Operation policies'
+REPORT_POLICY_SIDE = 'Pick policy: %s (version %s); vehicle policy: %s (version %s)'
+REPORT_POLICY_EXECUTION = 'Nominal S1 execution: %s; independent execution check: %s'
+REPORT_PLAN_SIDE_NO_POLICY = 'Plan from the solver (no operation policy)'
+REPORT_POLICY_NO_ANIMATION = 'No animation for a side executed under an operation policy'
+REPORT_NOT_PROVEN_HEADING = 'Why this comparison is not proven'
 
 # Local editor server (P16-T06): page and error texts.
 EDITOR_TITLE = 'FMS layout editor'

@@ -48,6 +48,11 @@ def _verdict_block(verdict_doc):
     if missing:
         items = ''.join('<li>%s</li>' % _text(strings.MISSING_TEXT.get(code, code)) for code in missing)
         parts.append('<p>%s</p><ul>%s</ul>' % (_text(strings.REPORT_MISSING_HEADING), items))
+    why = verdict_doc.get('why_not_proven') or []
+    if why:
+        items = ''.join('<li data-why="%s">%s</li>' % (_text(code), _text(strings.NOT_PROVEN_TEXT.get(code, code)))
+                        for code in why)
+        parts.append('<p>%s</p><ul>%s</ul>' % (_text(strings.REPORT_NOT_PROVEN_HEADING), items))
     parts.append('</div>')
     return ''.join(parts)
 
@@ -76,10 +81,28 @@ def _bounds_table(label, side):
     return '%s<table>%s%s</table>' % (title, head, rows)
 
 
+def _policy_block(label, side):
+    title = '<h3>%s</h3>' % _text(strings.REPORT_SIDE_LABEL % label)
+    if side.get('source') != 'policy':
+        return '%s<p>%s</p>' % (title, _text(strings.REPORT_PLAN_SIDE_NO_POLICY))
+    policy = side.get('policy') or {}
+    pick, vehicle = policy.get('pick') or {}, policy.get('vehicle') or {}
+    execution = side.get('execution') or {}
+    return '%s<p data-policy="%s">%s</p><p>%s</p>' % (
+        title, label, _text(strings.REPORT_POLICY_SIDE % (pick.get('name'), pick.get('version'), vehicle.get('name'),
+                                                          vehicle.get('version'))),
+        _text(strings.REPORT_POLICY_EXECUTION % (execution.get('status'), execution.get('validation_status'))))
+
+
 def _animation_block(label, side, animation):
     parts = ['<div data-animation="%s"><h3>%s</h3>' % (label, _text(strings.REPORT_ANIMATION_TITLE % label))]
     plan = side.get('plan')
-    if side.get('validated') and plan:
+    if side.get('source') == 'policy':
+        parts.append('<p>%s</p>' % _text(strings.REPORT_POLICY_NO_ANIMATION))
+        if not side.get('validated'):
+            items = ''.join('<li>%s</li>' % _text(reason) for reason in side.get('reasons') or [])
+            parts.append('<p>%s</p><ul>%s</ul>' % (_text(strings.REPORT_REASONS_HEADING), items))
+    elif side.get('validated') and plan:
         parts.append('<p>%s: <code>%s</code></p>' % (_text(strings.REPORT_PLAN_HASH), _text(plan['plan_hash'])))
         if animation:
             parts.append('<iframe title="%s" srcdoc="%s"></iframe>' % (
@@ -107,5 +130,8 @@ def render_report(document, animations):
         '<section><h2>%s</h2>%s</section>' % (_text(strings.REPORT_ANIMATIONS_HEADING), ''.join(
             _animation_block(label, sides[label], (animations or {}).get(label)) for label in LABELS)),
     ]
+    if any(sides[label].get('source') == 'policy' for label in LABELS):
+        body.insert(2, '<section><h2>%s</h2>%s</section>' % (_text(strings.REPORT_POLICIES_HEADING), ''.join(
+            _policy_block(label, sides[label]) for label in LABELS)))
     return ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>%s</title><style>%s</style></head>'
             '<body>%s</body></html>\n' % (title, STYLE, ''.join(body)))
