@@ -1,0 +1,146 @@
+{
+  "bootstrap": {
+    "confidence": 0.95,
+    "resamples": 10000,
+    "rng_seed": 17
+  },
+  "comparisons": {
+    "H17-1": {
+      "lost_pair_rate": 0.7321428571428571,
+      "metrics": {
+        "decision_time": {
+          "ci_high": 0.0,
+          "ci_low": 0.0,
+          "median": 0.0,
+          "n": 90
+        },
+        "dock_wait": {
+          "ci_high": 0.0,
+          "ci_low": 0.0,
+          "median": 0.0,
+          "n": 90
+        },
+        "empty_trips": {
+          "ci_high": 0.0,
+          "ci_low": 0.0,
+          "median": 0.0,
+          "n": 90
+        },
+        "machine_blocked": {
+          "ci_high": 0.0,
+          "ci_low": 0.0,
+          "median": 0.0,
+          "n": 90
+        },
+        "makespan": {
+          "ci_high": 0.0,
+          "ci_low": 0.0,
+          "median": 0.0,
+          "n": 90
+        },
+        "mission_changes": {
+          "ci_high": null,
+          "ci_low": null,
+          "median": null,
+          "n": 0
+        }
+      },
+      "pairs_executable": 90,
+      "primary_metric": "machine_blocked",
+      "units": 336,
+      "verdict": "INCONCLUSIVE"
+    },
+    "H17-2": {
+      "lost_pair_rate": 0.7321428571428571,
+      "metrics": {
+        "decision_time": {
+          "ci_high": 0.0,
+          "ci_low": 0.0,
+          "median": 0.0,
+          "n": 90
+        },
+        "dock_wait": {
+          "ci_high": 0.0,
+          "ci_low": 0.0,
+          "median": 0.0,
+          "n": 90
+        },
+        "empty_trips": {
+          "ci_high": 0.0,
+          "ci_low": 0.0,
+          "median": 0.0,
+          "n": 90
+        },
+        "machine_blocked": {
+          "ci_high": 0.0,
+          "ci_low": 0.0,
+          "median": 0.0,
+          "n": 90
+        },
+        "makespan": {
+          "ci_high": 0.0,
+          "ci_low": 0.0,
+          "median": 0.0,
+          "n": 90
+        },
+        "mission_changes": {
+          "ci_high": null,
+          "ci_low": null,
+          "median": null,
+          "n": 0
+        }
+      },
+      "pairs_executable": 90,
+      "primary_metric": "makespan",
+      "units": 336,
+      "verdict": "INCONCLUSIVE"
+    },
+    "H17-3": {
+      "lost_pair_rate": 0.43125,
+      "metrics": {
+        "decision_time": {
+          "ci_high": 15,
+          "ci_low": 0,
+          "median": 0,
+          "n": 91
+        },
+        "dock_wait": {
+          "ci_high": 0,
+          "ci_low": 0,
+          "median": 0,
+          "n": 91
+        },
+        "empty_trips": {
+          "ci_high": 0,
+          "ci_low": 0,
+          "median": 0,
+          "n": 91
+        },
+        "machine_blocked": {
+          "ci_high": 0,
+          "ci_low": 0,
+          "median": 0,
+          "n": 91
+        },
+        "makespan": {
+          "ci_high": 0,
+          "ci_low": 0,
+          "median": 0,
+          "n": 91
+        },
+        "mission_changes": {
+          "ci_high": 0,
+          "ci_low": 0,
+          "median": 0,
+          "n": 91
+        }
+      },
+      "pairs_executable": 91,
+      "primary_metric": "makespan",
+      "units": 160,
+      "verdict": "INCONCLUSIVE"
+    }
+  },
+  "manifest_sha256": "ff719d2d92c883bde791bea68eb22cf4096c54cd2454df67bfeedd26e0754467",
+  "schema": "p17-analysis-v1"
+}

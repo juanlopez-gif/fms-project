@@ -2,6 +2,14 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P17-T06c (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado 4d44c4d sobre main dda86e6; 11 ficheros, +2934, 0 desvío de alcance, 0 dependencias). Resultado científico: INCONCLUSIVE (H17-1, H17-2 y H17-3 INCONCLUSIVE; mediana 0, IC95 [0,0]). Hallazgos nuevos (DISCOVERED); ninguno lo causa este cambio; fuente: impl_c1.md y verify_c1.2.md.
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P17-T06c-NF1 | DISCOVERED | MEDIUM | 84 filas ERROR (TypeError) en tiny/p1_alternatives, más 84 NO_NOMINAL_PLAN, en la campaña de políticas (fuente: impl_c1.md). | Investigar la causa del TypeError en esa instancia. |
+| P17-T06c-NF2 | DISCOVERED | LOW | 7 filas ERROR (IndexError, raw_hash_map::at) en expanded_d05 (fuente: impl_c1.md). | Investigar el origen del error. |
+| P17-T06c-NF3 | DISCOVERED | LOW | En S1, las 90 diferencias executable de H17-1 y H17-2 son exactamente 0 en makespan, dock_wait, machine_blocked, empty_trips y decision_time; confirmado de forma independiente por el Verificador (P17-T06c-V2-NF1, mismo hecho). | Averiguar si las reglas oldest/blocking y nearest/earliest deciden distinto donde S1 termina, o si la variante no se aplica. |
+
 Estado P17-T06b2 (OPERATIONS, HIGH): verificada PASS (ciclo 1, commit verificado f210519 sobre main a693548; 1 fichero, +81 sobre main, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgos nuevos: ninguno; sin movimientos de ciclo de vida; fuente: verify_c1.md.
 
 Estado P17-NF1 (BUGFIX, CRITICAL): verificada PASS (ciclo 1, commit verificado cfd23a2 sobre main 47492f0; 2 ficheros, +66 LOC netas, 0 desvío de alcance, 0 dependencias; NOT_APPLICABLE). Movimiento de ciclo de vida: P17-T06a-NF1 pasa a VERIFIED_FIXED (el comprobador acepta yaw equivalentes módulo 2π; AC1–AC5 PASS; pasará a CLOSED al integrarse). Hallazgos nuevos (DISCOVERED) en la tabla.

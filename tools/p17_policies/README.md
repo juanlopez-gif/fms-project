@@ -72,3 +72,16 @@ lanza por tramos que caben en una sesión con `--instances` (misma `WORK`): cada
 parcial y el último, sin `--instances`, junta las 1344 filas sin repetir ninguna. Para un lanzamiento desacoplado:
 `setsid nohup python tools/p17_policies/run.py ... > log 2>&1 &` y guardar el PID; cada ejecución tiene sesión
 propia y se mata por grupo al superar el tope.
+
+## Análisis (P17-T06c)
+
+`analyze.py` (solo biblioteca estándar, no importa `fms`) calcula, desde el manifiesto de la campaña, los recuentos
+por configuración, las comparaciones emparejadas de H17-1..3 y los intervalos bootstrap del plan congelado
+(`experiments/p17_policies.yaml`, `analysis`). Salida determinista. Regeneración desde la raíz del árbol:
+
+```sh
+python tools/p17_policies/analyze.py --manifest results/p17_policies/manifest.json --out results/p17_policies
+```
+
+Escribe `counts.csv`, `pairs.csv`, `effects.json` y `analysis.md` en `--out` (`manifest.json` es la copia sin
+cambios del manifiesto de la campaña P17-T06b).
