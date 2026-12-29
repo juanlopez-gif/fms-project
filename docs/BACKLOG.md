@@ -2,6 +2,13 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P17-T07a (FEATURE, CRITICAL): verificada PASS (ciclo 1, commit verificado 81fca29 sobre main 05b6b53; 7 ficheros, +429 −14). Resultado científico: NOT_APPLICABLE. Hallazgos nuevos (DISCOVERED); ninguno lo causa este cambio; fuente: verify_c1.md.
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P17-T07a-NF1 | DISCOVERED | LOW | Worktrees ajenos aún registrados: /tmp/t05base, /tmp/t05patch, /tmp/val-dry-rqesh3ia/wt (AGENTS.md §5 prohíbe permanentes). | Retirarlos con una tarea de operaciones. |
+| P17-T07a-NF2 | DISCOVERED | LOW | Informe HTML de política: rótulos «Layout comparison»/«Animation of layout B» genéricos y `--budget-seconds` obligatorio en política contra política sin que nadie resuelva. | Candidato a P17-T07b. |
+
 Estado P17-T06c (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado 4d44c4d sobre main dda86e6; 11 ficheros, +2934, 0 desvío de alcance, 0 dependencias). Resultado científico: INCONCLUSIVE (H17-1, H17-2 y H17-3 INCONCLUSIVE; mediana 0, IC95 [0,0]). Hallazgos nuevos (DISCOVERED); ninguno lo causa este cambio; fuente: impl_c1.md y verify_c1.2.md.
 
 | ID | Estado | Severidad | Descripción | Acción |

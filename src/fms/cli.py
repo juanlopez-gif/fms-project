@@ -264,6 +264,8 @@ def _main(argv=None):
     compare_parser.add_argument("--budget-seconds", type=float, required=True, help="same wall budget for both sides")
     compare_parser.add_argument("--out", type=Path, required=True, help="new or empty directory")
     compare_parser.add_argument("--html", action="store_true", help="also write a self-contained comparison.html (P16-T05)")
+    compare_parser.add_argument("--policy-a", help="PICK:VEHICLE: A = --a executed with nominal S1 under these policies (needs --policy-b) (P17-T07a)")
+    compare_parser.add_argument("--policy-b", help="PICK:VEHICLE: B = --a executed with nominal S1 under these policies; excludes --b and --move-machine (P17-T07a)")
     editor_parser = commands.add_parser("editor", help="local layout editor on 127.0.0.1 with a session token (P16-T06)")
     editor_parser.add_argument("instance", type=Path, help="instance file (never modified)")
     editor_parser.add_argument("--out", type=Path, required=True, help="new or empty directory; the only place written")
@@ -350,7 +352,8 @@ def _main(argv=None):
         elif args.command == "compare":
             from fms.layout.compare import compare
             document, code = compare(args.a, args.out, args.budget_seconds, b_path=args.b, move_machine_id=args.move_machine,
-                                     x=args.x, y=args.y, root=args.root, html=args.html)
+                                     x=args.x, y=args.y, root=args.root, html=args.html,
+                                     policy_a=args.policy_a, policy_b=args.policy_b)
             print(json.dumps(dict(comparison=str(args.out / "comparison.json"),
                                   A=document["sides"]["A"]["status"], B=document["sides"]["B"]["status"],
                                   verdict=document["verdict"]["verdict"])))
