@@ -119,7 +119,8 @@ def _animation_block(label, side, animation):
 def render_report(document, animations):
     """HTML text of the comparison report; ``animations`` maps 'A'/'B' to the animation page text or None."""
     sides, verdict_doc = document['sides'], document['verdict']
-    title = _text(strings.REPORT_TITLE)
+    is_policy = any(sides[label].get('source') == 'policy' for label in LABELS)
+    title = _text(strings.REPORT_POLICY_TITLE if is_policy else strings.REPORT_TITLE)
     body = [
         '<h1>%s</h1>' % title,
         '<section><h2>%s</h2>%s</section>' % (_text(strings.REPORT_VERDICT_HEADING), _verdict_block(verdict_doc)),
@@ -130,7 +131,7 @@ def render_report(document, animations):
         '<section><h2>%s</h2>%s</section>' % (_text(strings.REPORT_ANIMATIONS_HEADING), ''.join(
             _animation_block(label, sides[label], (animations or {}).get(label)) for label in LABELS)),
     ]
-    if any(sides[label].get('source') == 'policy' for label in LABELS):
+    if is_policy:
         body.insert(2, '<section><h2>%s</h2>%s</section>' % (_text(strings.REPORT_POLICIES_HEADING), ''.join(
             _policy_block(label, sides[label]) for label in LABELS)))
     return ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>%s</title><style>%s</style></head>'

@@ -9,11 +9,14 @@ import html
 import json
 
 from fms.editor import strings
+from fms.layout.compare import PICK_POLICIES, VEHICLE_POLICIES
 
 TEXT_KEYS = ('EDITOR_PAGE_NOTE', 'EDITOR_PLAN_HEADING', 'EDITOR_PLAN_HINT', 'EDITOR_RESET', 'EDITOR_COMPARE',
              'EDITOR_BUDGET_LABEL', 'EDITOR_CANCEL', 'EDITOR_AB_HEADING', 'EDITOR_MOVE_ACCEPTED',
              'EDITOR_MOVE_REJECTED', 'EDITOR_MOVE_ERROR', 'EDITOR_RESET_DONE', 'EDITOR_JOB_STARTED',
-             'EDITOR_JOB_STATE', 'EDITOR_JOB_ERROR', 'EDITOR_REPORT_TITLE', 'EDITOR_LEGEND')
+             'EDITOR_JOB_STATE', 'EDITOR_JOB_ERROR', 'EDITOR_REPORT_TITLE', 'EDITOR_LEGEND',
+             'EDITOR_POLICY_A_LABEL', 'EDITOR_POLICY_B_LABEL', 'EDITOR_POLICY_NONE_A', 'EDITOR_POLICY_NONE_B',
+             'EDITOR_POLICY_HELP')
 
 STYLE = """
 body{font-family:sans-serif;margin:1em;color:#222}
@@ -183,8 +186,10 @@ function watch() {
 
 compareButton.addEventListener('click', () => {
   const budget = Number(document.getElementById('budget').value);
+  const policyA = document.getElementById('policy-a').value || null;
+  const policyB = document.getElementById('policy-b').value || null;
   reportBox.innerHTML = '';
-  api('POST', '/api/compare', {budget_seconds: budget}).then(r => {
+  api('POST', '/api/compare', {budget_seconds: budget, policy_a: policyA, policy_b: policyB}).then(r => {
     if (r.status !== 202) {
       jobStatus.textContent = T.EDITOR_JOB_ERROR + ' ' + (r.body.error || r.status);
       return;
@@ -212,8 +217,11 @@ BODY = """<!DOCTYPE html>
 <div id="move-status" role="status"></div>
 <div id="controls"><button type="button" id="reset">{reset}</button>
 <label>{budget_label} <input type="number" id="budget" min="0.1" step="0.1" value="5"></label>
+<label>{policy_a_label} <select id="policy-a">{options_a}</select></label>
+<label>{policy_b_label} <select id="policy-b">{options_b}</select></label>
 <button type="button" id="compare">{compare}</button>
 <button type="button" id="cancel" disabled>{cancel}</button> <span id="job-status"></span></div>
+<p class="hint">{policy_help}</p>
 <section id="ab-panel"><h2>{ab_heading}</h2><div id="report"></div></section>
 <script>{script}</script></body></html>
 """
@@ -224,6 +232,13 @@ def _texts_json():
     return json.dumps(texts, ensure_ascii=True).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
 
 
+def _options(none_label):
+    e = lambda s: html.escape(s, quote=True)  # noqa: E731
+    combos = ['%s:%s' % (pick, vehicle) for pick in PICK_POLICIES for vehicle in VEHICLE_POLICIES]
+    return ''.join('<option value="%s">%s</option>' % (e(value), e(label))
+                   for value, label in [('', none_label)] + [(c, c) for c in combos])
+
+
 def render_page():
     """Return the editor page (str). It is the same for every request of a session."""
     e = lambda s: html.escape(s, quote=True)  # noqa: E731
@@ -232,4 +247,8 @@ def render_page():
                        legend=e(strings.EDITOR_LEGEND), reset=e(strings.EDITOR_RESET),
                        budget_label=e(strings.EDITOR_BUDGET_LABEL), compare=e(strings.EDITOR_COMPARE),
                        cancel=e(strings.EDITOR_CANCEL), ab_heading=e(strings.EDITOR_AB_HEADING),
+                       policy_a_label=e(strings.EDITOR_POLICY_A_LABEL),
+                       policy_b_label=e(strings.EDITOR_POLICY_B_LABEL), policy_help=e(strings.EDITOR_POLICY_HELP),
+                       options_a=_options(strings.EDITOR_POLICY_NONE_A),
+                       options_b=_options(strings.EDITOR_POLICY_NONE_B),
                        script=SCRIPT.replace('__TEXTS__', _texts_json()))

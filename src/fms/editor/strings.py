@@ -31,6 +31,7 @@ NOT_PROVEN_TEXT = {
 
 # Comparison report (P16-T05): every interface text of comparison.html.
 REPORT_TITLE = 'Layout comparison'
+REPORT_POLICY_TITLE = 'Policy comparison (same layout)'
 REPORT_VERDICT_HEADING = 'Verdict'
 REPORT_METRICS_HEADING = 'Metrics'
 REPORT_BOUNDS_HEADING = 'Lower bounds'
@@ -97,3 +98,14 @@ EDITOR_JOB_STATE = 'Comparison state: %s (exit code %s)'
 EDITOR_JOB_ERROR = 'The comparison could not start:'
 EDITOR_REPORT_TITLE = 'Comparison report'
 EDITOR_JOB_NOT_DONE = 'the comparison has not finished successfully; no report'
+
+# Policy comparison (P17-T07b): same layout, another operating policy as side B (and optionally A).
+EDITOR_BAD_POLICY = 'policy_a and policy_b must be PICK:VEHICLE strings accepted by fms compare, and policy_a needs policy_b: %s'
+EDITOR_POLICY_NEEDS_ORIGINAL = ('a policy comparison uses the original layout; the layout is edited, '
+                                'reset it first')
+EDITOR_POLICY_A_LABEL = 'Policy for A'
+EDITOR_POLICY_B_LABEL = 'Policy for B'
+EDITOR_POLICY_NONE_A = 'solver plan (no policy)'
+EDITOR_POLICY_NONE_B = 'edited layout (no policy)'
+EDITOR_POLICY_HELP = ('Choose a policy for B to compare operating policies on the original layout; '
+                      'leave it empty to compare the original and the edited layout.')

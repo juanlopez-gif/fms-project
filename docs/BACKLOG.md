@@ -2,6 +2,8 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P17-T07b (FEATURE, MEDIUM): verificada PASS (ciclo 1, commit verificado 82e5824 sobre main b81821d; 5 ficheros, +193 −8). Resultado científico: NOT_APPLICABLE. Hallazgos nuevos: ninguno; fuente: verify_c1.md. P17-T07a-NF1 y NF2 siguen DISCOVERED (el informe del Verificador no los trata).
+
 Estado P17-T07a (FEATURE, CRITICAL): verificada PASS (ciclo 1, commit verificado 81fca29 sobre main 05b6b53; 7 ficheros, +429 −14). Resultado científico: NOT_APPLICABLE. Hallazgos nuevos (DISCOVERED); ninguno lo causa este cambio; fuente: verify_c1.md.
 
 | ID | Estado | Severidad | Descripción | Acción |
