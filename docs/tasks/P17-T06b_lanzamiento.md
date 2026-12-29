@@ -59,3 +59,23 @@ d. La campaña no publica nada hasta P17-T06c.
 ## Oráculo
 
 ORACLE PASS (campaign launched: pid 772933, commit a693548fd3269ef253290b774d6233efba386a33)
+
+## Cierre de la campaña
+
+Hora de fin (mtime del manifiesto): 2026-12-29T01:35:29Z. Inicio: 2026-12-28T13:07:55Z. Duración total: 44854 s (12 h 27 min 34 s), frente al estimado de 57200 s (sin valorarla).
+
+Salida literal del oráculo de cierre:
+
+ORACLE PASS (campaign finished: 1344 rows, manifest sha256 ff719d2d92c883bde791bea68eb22cf4096c54cd2454df67bfeedd26e0754467)
+status counts: DEADLOCK=363, ERROR=91, FEASIBLE=580, NO_NOMINAL_PLAN=84, TIMEOUT=49, UNKNOWN=177
+
+Recuento de estados tal cual (sin analizar): DEADLOCK 363, ERROR 91, FEASIBLE 580, NO_NOMINAL_PLAN 84, TIMEOUT 49, UNKNOWN 177. Planes nominales no utilizables ya anotados: tiny/p1_alternatives → NO_NOMINAL_PLAN.
+
+Ventanas de carga ajena durante la campaña (amenaza a la validez (b)), según los mtime de `impl_c1.md`, `verify_c1.md`, `check_full.log`, `contract_defect.md` de P17-T06b y `contract.json` de P17-T06b2:
+- Verificación de P17-T06b: ≈13:19–13:24Z del 28-dic.
+- Suite completa del controlador: ≈13:24–14:24Z (cortada a los 3600 s; `check_full.log`).
+- Sesión del Implementador del ciclo 2 y del Decisor: ≈14:24–14:28Z (`contract_defect.md` 14:25Z, `contract.json` de P17-T06b2 14:27Z; el contrato preveía hasta ≈14:45Z).
+
+Las filas guardadas en esas ventanas (mtime de `work/43e4bd43750b61dd138909e92c89bf1ae5fd44bb/rows/*.json`) pueden tener TIMEOUT de pared inducidos por la carga. P17-T06c debe declararlo; aquí no se repite ni se corrige ninguna fila.
+
+El cierre se hizo en P17-T06b2 porque P17-T06b no pudo cerrarse con la campaña viva (suite completa del controlador agotada por la CPU saturada).
