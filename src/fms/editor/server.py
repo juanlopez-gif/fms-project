@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from fms.editor import strings
 from fms.editor.page import render_page
+from fms.layout.compare import parse_policy
 from fms.layout.move import move_arm, move_machine
 
 HOST = '127.0.0.1'
@@ -91,21 +92,46 @@ class Editor:
         return self.instance_document()
 
     # jobs ---------------------------------------------------------------------------------------------
+    @staticmethod
+    def _policies(body):
+        """(policy_a, policy_b) from the optional body keys; RequestError 400 on anything parse_policy rejects."""
+        values = []
+        for key in ('policy_a', 'policy_b'):
+            value = body.get(key)
+            if value is not None:
+                try:
+                    parse_policy(value, key)
+                except ValueError as exc:
+                    raise RequestError(400, strings.EDITOR_BAD_POLICY % exc)
+            values.append(value)
+        if values[0] is not None and values[1] is None:
+            raise RequestError(400, strings.EDITOR_BAD_POLICY % 'policy_a without policy_b')
+        return values[0], values[1]
+
     def start_compare(self, body):
         budget = body.get('budget_seconds') if type(body) is dict else None
         if not _number(budget) or not math.isfinite(budget) or budget <= 0:
             raise RequestError(400, strings.EDITOR_BAD_BUDGET)
+        policy_a, policy_b = self._policies(body)
         with self.lock:
             if any(job.state == RUNNING for job in self.jobs.values()):
                 raise RequestError(409, strings.EDITOR_JOB_RUNNING)
+            if policy_b is not None and self.current.content_hash() != self.original.content_hash():
+                raise RequestError(409, strings.EDITOR_POLICY_NEEDS_ORIGINAL)
             job_id = secrets.token_hex(16)
             job_dir = self.out / 'jobs' / job_id
             job_dir.mkdir(parents=True)
-            layout = job_dir / 'layout_b.json'
-            layout.write_text(json.dumps(self.current.model_dump(mode='json'), indent=2))
             compare_out = job_dir / 'compare'
-            argv = [sys.executable, '-m', 'fms.cli', 'compare', '--a', str(self.instance_path), '--b', str(layout),
-                    '--budget-seconds', repr(float(budget)), '--out', str(compare_out), '--html']
+            argv = [sys.executable, '-m', 'fms.cli', 'compare', '--a', str(self.instance_path)]
+            if policy_b is None:
+                layout = job_dir / 'layout_b.json'
+                layout.write_text(json.dumps(self.current.model_dump(mode='json'), indent=2))
+                argv += ['--b', str(layout)]
+            else:
+                if policy_a is not None:
+                    argv += ['--policy-a', policy_a]
+                argv += ['--policy-b', policy_b]
+            argv += ['--budget-seconds', repr(float(budget)), '--out', str(compare_out), '--html']
             (job_dir / 'command.json').write_text(json.dumps(dict(argv=argv), indent=2))
             log = open(job_dir / 'compare.log', 'wb')
             try:
