@@ -1,0 +1,4535 @@
+{
+ "max_counterfactuals": 10,
+ "pairs": [
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_blocking_nearest",
+   "calls_multi_a": 45,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": true,
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "kind": "pick",
+   "perturbation": "nominal",
+   "policy_calls_a": 45,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "FEASIBLE",
+   "status_b": "FEASIBLE",
+   "trace_digest_a": "cd6f47b1b8efdb53ec94348910d88c0bcfbbec87decc2a504285bfec4d166a2f",
+   "trace_digest_a_repeat": "cd6f47b1b8efdb53ec94348910d88c0bcfbbec87decc2a504285bfec4d166a2f",
+   "trace_digest_b": "cd6f47b1b8efdb53ec94348910d88c0bcfbbec87decc2a504285bfec4d166a2f"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_oldest_earliest",
+   "calls_multi_a": 0,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": true,
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "kind": "vehicle",
+   "perturbation": "nominal",
+   "policy_calls_a": 78,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "FEASIBLE",
+   "status_b": "FEASIBLE",
+   "trace_digest_a": "cd6f47b1b8efdb53ec94348910d88c0bcfbbec87decc2a504285bfec4d166a2f",
+   "trace_digest_a_repeat": "cd6f47b1b8efdb53ec94348910d88c0bcfbbec87decc2a504285bfec4d166a2f",
+   "trace_digest_b": "cd6f47b1b8efdb53ec94348910d88c0bcfbbec87decc2a504285bfec4d166a2f"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_blocking_nearest",
+   "calls_multi_a": 45,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": false,
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "kind": "pick",
+   "perturbation": "delay_high",
+   "policy_calls_a": 45,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "UNKNOWN",
+   "status_b": "UNKNOWN",
+   "trace_digest_a": "b2c10f04db1f87f16d074893287b8e58f7cb107d9705294f1b073c26a9b609ea",
+   "trace_digest_a_repeat": "b2c10f04db1f87f16d074893287b8e58f7cb107d9705294f1b073c26a9b609ea",
+   "trace_digest_b": "b2c10f04db1f87f16d074893287b8e58f7cb107d9705294f1b073c26a9b609ea"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_oldest_earliest",
+   "calls_multi_a": 0,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": false,
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "kind": "vehicle",
+   "perturbation": "delay_high",
+   "policy_calls_a": 80,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "UNKNOWN",
+   "status_b": "UNKNOWN",
+   "trace_digest_a": "b2c10f04db1f87f16d074893287b8e58f7cb107d9705294f1b073c26a9b609ea",
+   "trace_digest_a_repeat": "b2c10f04db1f87f16d074893287b8e58f7cb107d9705294f1b073c26a9b609ea",
+   "trace_digest_b": "b2c10f04db1f87f16d074893287b8e58f7cb107d9705294f1b073c26a9b609ea"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_blocking_nearest",
+   "calls_multi_a": 53,
+   "calls_order_differs_a": 10,
+   "consistent": true,
+   "counterfactuals": [
+    {
+     "call": 9,
+     "real_choice": false
+    },
+    {
+     "call": 21,
+     "real_choice": true
+    }
+   ],
+   "counterfactuals_complete": true,
+   "decisions_equal": false,
+   "deterministic": true,
+   "differing_calls": [
+    {
+     "call": 9,
+     "n_candidates": 6,
+     "order_a": [
+      "J1",
+      "J4",
+      "J2",
+      "J5",
+      "J3",
+      "J0"
+     ],
+     "order_b": [
+      "J0",
+      "J1",
+      "J4",
+      "J2",
+      "J5",
+      "J3"
+     ]
+    },
+    {
+     "call": 21,
+     "n_candidates": 6,
+     "order_a": [
+      "J4",
+      "J2",
+      "J5",
+      "J1",
+      "J3",
+      "J0"
+     ],
+     "order_b": [
+      "J0",
+      "J4",
+      "J2",
+      "J5",
+      "J1",
+      "J3"
+     ]
+    },
+    {
+     "call": 22,
+     "n_candidates": 6,
+     "order_a": [
+      "J4",
+      "J2",
+      "J5",
+      "J1",
+      "J0",
+      "J3"
+     ],
+     "order_b": [
+      "J0",
+      "J3",
+      "J4",
+      "J2",
+      "J5",
+      "J1"
+     ]
+    },
+    {
+     "call": 23,
+     "n_candidates": 6,
+     "order_a": [
+      "J4",
+      "J2",
+      "J5",
+      "J1",
+      "J3",
+      "J0"
+     ],
+     "order_b": [
+      "J3",
+      "J4",
+      "J2",
+      "J5",
+      "J1",
+      "J0"
+     ]
+    },
+    {
+     "call": 35,
+     "n_candidates": 6,
+     "order_a": [
+      "J2",
+      "J5",
+      "J3",
+      "J4",
+      "J1",
+      "J0"
+     ],
+     "order_b": [
+      "J0",
+      "J2",
+      "J5",
+      "J3",
+      "J4",
+      "J1"
+     ]
+    },
+    {
+     "call": 36,
+     "n_candidates": 6,
+     "order_a": [
+      "J2",
+      "J5",
+      "J3",
+      "J4",
+      "J0",
+      "J1"
+     ],
+     "order_b": [
+      "J0",
+      "J1",
+      "J2",
+      "J5",
+      "J3",
+      "J4"
+     ]
+    },
+    {
+     "call": 37,
+     "n_candidates": 6,
+     "order_a": [
+      "J2",
+      "J5",
+      "J3",
+      "J4",
+      "J1",
+      "J0"
+     ],
+     "order_b": [
+      "J1",
+      "J2",
+      "J5",
+      "J3",
+      "J4",
+      "J0"
+     ]
+    },
+    {
+     "call": 49,
+     "n_candidates": 6,
+     "order_a": [
+      "J2",
+      "J5",
+      "J4",
+      "J0",
+      "J3",
+      "J1"
+     ],
+     "order_b": [
+      "J1",
+      "J2",
+      "J5",
+      "J4",
+      "J0",
+      "J3"
+     ]
+    },
+    {
+     "call": 50,
+     "n_candidates": 6,
+     "order_a": [
+      "J2",
+      "J5",
+      "J4",
+      "J0",
+      "J1",
+      "J3"
+     ],
+     "order_b": [
+      "J1",
+      "J3",
+      "J2",
+      "J5",
+      "J4",
+      "J0"
+     ]
+    },
+    {
+     "call": 51,
+     "n_candidates": 6,
+     "order_a": [
+      "J2",
+      "J5",
+      "J4",
+      "J0",
+      "J3",
+      "J1"
+     ],
+     "order_b": [
+      "J3",
+      "J2",
+      "J5",
+      "J4",
+      "J0",
+      "J1"
+     ]
+    }
+   ],
+   "feasible_both": false,
+   "instance": "instances/demo/cell_d05.yaml",
+   "kind": "pick",
+   "perturbation": "nominal",
+   "policy_calls_a": 53,
+   "real_choice": true,
+   "realization_seed": 0,
+   "status_a": "DEADLOCK",
+   "status_b": "DEADLOCK",
+   "trace_digest_a": "d8ccd49fbb0e71fa72993c58153ca230320d2f1a0f1a4b6d7e7cc2a069e5bd50",
+   "trace_digest_a_repeat": "d8ccd49fbb0e71fa72993c58153ca230320d2f1a0f1a4b6d7e7cc2a069e5bd50",
+   "trace_digest_b": "bf5501eef3b624943da56655430e96eb890379d8a3f7aaa50966902ec43203b6"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_oldest_earliest",
+   "calls_multi_a": 11,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": false,
+   "instance": "instances/demo/cell_d05.yaml",
+   "kind": "vehicle",
+   "perturbation": "nominal",
+   "policy_calls_a": 164,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "DEADLOCK",
+   "status_b": "DEADLOCK",
+   "trace_digest_a": "d8ccd49fbb0e71fa72993c58153ca230320d2f1a0f1a4b6d7e7cc2a069e5bd50",
+   "trace_digest_a_repeat": "d8ccd49fbb0e71fa72993c58153ca230320d2f1a0f1a4b6d7e7cc2a069e5bd50",
+   "trace_digest_b": "d8ccd49fbb0e71fa72993c58153ca230320d2f1a0f1a4b6d7e7cc2a069e5bd50"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_blocking_nearest",
+   "calls_multi_a": 53,
+   "calls_order_differs_a": 10,
+   "consistent": true,
+   "counterfactuals": [
+    {
+     "call": 9,
+     "real_choice": false
+    },
+    {
+     "call": 21,
+     "real_choice": true
+    }
+   ],
+   "counterfactuals_complete": true,
+   "decisions_equal": false,
+   "deterministic": true,
+   "differing_calls": [
+    {
+     "call": 9,
+     "n_candidates": 6,
+     "order_a": [
+      "J1",
+      "J4",
+      "J2",
+      "J5",
+      "J3",
+      "J0"
+     ],
+     "order_b": [
+      "J0",
+      "J1",
+      "J4",
+      "J2",
+      "J5",
+      "J3"
+     ]
+    },
+    {
+     "call": 21,
+     "n_candidates": 6,
+     "order_a": [
+      "J4",
+      "J2",
+      "J5",
+      "J1",
+      "J3",
+      "J0"
+     ],
+     "order_b": [
+      "J0",
+      "J4",
+      "J2",
+      "J5",
+      "J1",
+      "J3"
+     ]
+    },
+    {
+     "call": 22,
+     "n_candidates": 6,
+     "order_a": [
+      "J4",
+      "J2",
+      "J5",
+      "J1",
+      "J0",
+      "J3"
+     ],
+     "order_b": [
+      "J0",
+      "J3",
+      "J4",
+      "J2",
+      "J5",
+      "J1"
+     ]
+    },
+    {
+     "call": 23,
+     "n_candidates": 6,
+     "order_a": [
+      "J4",
+      "J2",
+      "J5",
+      "J1",
+      "J3",
+      "J0"
+     ],
+     "order_b": [
+      "J3",
+      "J4",
+      "J2",
+      "J5",
+      "J1",
+      "J0"
+     ]
+    },
+    {
+     "call": 35,
+     "n_candidates": 6,
+     "order_a": [
+      "J2",
+      "J5",
+      "J3",
+      "J4",
+      "J1",
+      "J0"
+     ],
+     "order_b": [
+      "J0",
+      "J2",
+      "J5",
+      "J3",
+      "J4",
+      "J1"
+     ]
+    },
+    {
+     "call": 36,
+     "n_candidates": 6,
+     "order_a": [
+      "J2",
+      "J5",
+      "J3",
+      "J4",
+      "J0",
+      "J1"
+     ],
+     "order_b": [
+      "J0",
+      "J1",
+      "J2",
+      "J5",
+      "J3",
+      "J4"
+     ]
+    },
+    {
+     "call": 37,
+     "n_candidates": 6,
+     "order_a": [
+      "J2",
+      "J5",
+      "J3",
+      "J4",
+      "J1",
+      "J0"
+     ],
+     "order_b": [
+      "J1",
+      "J2",
+      "J5",
+      "J3",
+      "J4",
+      "J0"
+     ]
+    },
+    {
+     "call": 49,
+     "n_candidates": 6,
+     "order_a": [
+      "J2",
+      "J5",
+      "J4",
+      "J0",
+      "J3",
+      "J1"
+     ],
+     "order_b": [
+      "J1",
+      "J2",
+      "J5",
+      "J4",
+      "J0",
+      "J3"
+     ]
+    },
+    {
+     "call": 50,
+     "n_candidates": 6,
+     "order_a": [
+      "J2",
+      "J5",
+      "J4",
+      "J0",
+      "J1",
+      "J3"
+     ],
+     "order_b": [
+      "J1",
+      "J3",
+      "J2",
+      "J5",
+      "J4",
+      "J0"
+     ]
+    },
+    {
+     "call": 51,
+     "n_candidates": 6,
+     "order_a": [
+      "J2",
+      "J5",
+      "J4",
+      "J0",
+      "J3",
+      "J1"
+     ],
+     "order_b": [
+      "J3",
+      "J2",
+      "J5",
+      "J4",
+      "J0",
+      "J1"
+     ]
+    }
+   ],
+   "feasible_both": false,
+   "instance": "instances/demo/cell_d05.yaml",
+   "kind": "pick",
+   "perturbation": "delay_high",
+   "policy_calls_a": 53,
+   "real_choice": true,
+   "realization_seed": 0,
+   "status_a": "DEADLOCK",
+   "status_b": "DEADLOCK",
+   "trace_digest_a": "de8d8c88e53aa876d2f733d554aac0189e10b0c651cd855005e5383745ddbd5f",
+   "trace_digest_a_repeat": "de8d8c88e53aa876d2f733d554aac0189e10b0c651cd855005e5383745ddbd5f",
+   "trace_digest_b": "4180191d8f37affc4d415d3d96062453da3c16d177665802f21eb27a96ddc99d"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_oldest_earliest",
+   "calls_multi_a": 11,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": false,
+   "instance": "instances/demo/cell_d05.yaml",
+   "kind": "vehicle",
+   "perturbation": "delay_high",
+   "policy_calls_a": 164,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "DEADLOCK",
+   "status_b": "DEADLOCK",
+   "trace_digest_a": "de8d8c88e53aa876d2f733d554aac0189e10b0c651cd855005e5383745ddbd5f",
+   "trace_digest_a_repeat": "de8d8c88e53aa876d2f733d554aac0189e10b0c651cd855005e5383745ddbd5f",
+   "trace_digest_b": "de8d8c88e53aa876d2f733d554aac0189e10b0c651cd855005e5383745ddbd5f"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_blocking_nearest",
+   "calls_multi_a": 128,
+   "calls_order_differs_a": 89,
+   "consistent": true,
+   "counterfactuals": [
+    {
+     "call": 21,
+     "real_choice": true
+    }
+   ],
+   "counterfactuals_complete": true,
+   "decisions_equal": false,
+   "deterministic": true,
+   "differing_calls": [
+    {
+     "call": 21,
+     "n_candidates": 12,
+     "order_a": [
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J3",
+      "J6",
+      "J9",
+      "J1",
+      "J0"
+     ],
+     "order_b": [
+      "J0",
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J3",
+      "J6",
+      "J9",
+      "J1"
+     ]
+    },
+    {
+     "call": 22,
+     "n_candidates": 12,
+     "order_a": [
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J6",
+      "J9",
+      "J1",
+      "J0",
+      "J3"
+     ],
+     "order_b": [
+      "J0",
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J6",
+      "J9",
+      "J1",
+      "J3"
+     ]
+    },
+    {
+     "call": 23,
+     "n_candidates": 12,
+     "order_a": [
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J1",
+      "J0",
+      "J3",
+      "J6"
+     ],
+     "order_b": [
+      "J0",
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J1",
+      "J3",
+      "J6"
+     ]
+    },
+    {
+     "call": 24,
+     "n_candidates": 12,
+     "order_a": [
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J1",
+      "J0",
+      "J3",
+      "J6",
+      "J9"
+     ],
+     "order_b": [
+      "J0",
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J1",
+      "J3",
+      "J6",
+      "J9"
+     ]
+    },
+    {
+     "call": 25,
+     "n_candidates": 12,
+     "order_a": [
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J1",
+      "J0",
+      "J3",
+      "J6",
+      "J9"
+     ],
+     "order_b": [
+      "J0",
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J1",
+      "J3",
+      "J6",
+      "J9"
+     ]
+    },
+    {
+     "call": 26,
+     "n_candidates": 12,
+     "order_a": [
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J3",
+      "J6",
+      "J9",
+      "J1"
+     ],
+     "order_b": [
+      "J0",
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J3",
+      "J6",
+      "J9",
+      "J1"
+     ]
+    },
+    {
+     "call": 27,
+     "n_candidates": 12,
+     "order_a": [
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J3",
+      "J6",
+      "J9",
+      "J1"
+     ],
+     "order_b": [
+      "J0",
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J3",
+      "J6",
+      "J9",
+      "J1"
+     ]
+    },
+    {
+     "call": 28,
+     "n_candidates": 12,
+     "order_a": [
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J3",
+      "J6",
+      "J9",
+      "J1",
+      "J10"
+     ],
+     "order_b": [
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J3",
+      "J6",
+      "J9",
+      "J1",
+      "J10"
+     ]
+    },
+    {
+     "call": 29,
+     "n_candidates": 12,
+     "order_a": [
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J3",
+      "J6",
+      "J9",
+      "J1",
+      "J10"
+     ],
+     "order_b": [
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J3",
+      "J6",
+      "J9",
+      "J1",
+      "J10"
+     ]
+    },
+    {
+     "call": 31,
+     "n_candidates": 12,
+     "order_a": [
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J6",
+      "J9",
+      "J1",
+      "J10",
+      "J0",
+      "J3"
+     ],
+     "order_b": [
+      "J3",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J6",
+      "J9",
+      "J1",
+      "J10",
+      "J0"
+     ]
+    },
+    {
+     "call": 32,
+     "n_candidates": 12,
+     "order_a": [
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J1",
+      "J10",
+      "J0",
+      "J3",
+      "J6"
+     ],
+     "order_b": [
+      "J3",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J1",
+      "J10",
+      "J0",
+      "J6"
+     ]
+    },
+    {
+     "call": 33,
+     "n_candidates": 12,
+     "order_a": [
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J1",
+      "J10",
+      "J0",
+      "J3",
+      "J6",
+      "J9"
+     ],
+     "order_b": [
+      "J3",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J1",
+      "J10",
+      "J0",
+      "J6",
+      "J9"
+     ]
+    },
+    {
+     "call": 34,
+     "n_candidates": 12,
+     "order_a": [
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J10",
+      "J0",
+      "J3",
+      "J6",
+      "J9",
+      "J1"
+     ],
+     "order_b": [
+      "J3",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J10",
+      "J0",
+      "J6",
+      "J9",
+      "J1"
+     ]
+    },
+    {
+     "call": 35,
+     "n_candidates": 12,
+     "order_a": [
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J3",
+      "J6",
+      "J9",
+      "J1",
+      "J10"
+     ],
+     "order_b": [
+      "J3",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J6",
+      "J9",
+      "J1",
+      "J10"
+     ]
+    },
+    {
+     "call": 36,
+     "n_candidates": 12,
+     "order_a": [
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J3",
+      "J6",
+      "J9",
+      "J1",
+      "J10"
+     ],
+     "order_b": [
+      "J3",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J6",
+      "J9",
+      "J1",
+      "J10"
+     ]
+    },
+    {
+     "call": 37,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J3",
+      "J6",
+      "J9",
+      "J1",
+      "J10",
+      "J4"
+     ],
+     "order_b": [
+      "J3",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J6",
+      "J9",
+      "J1",
+      "J10",
+      "J4"
+     ]
+    },
+    {
+     "call": 39,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J9",
+      "J1",
+      "J10",
+      "J4",
+      "J3",
+      "J6"
+     ],
+     "order_b": [
+      "J6",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J9",
+      "J1",
+      "J10",
+      "J4",
+      "J3"
+     ]
+    },
+    {
+     "call": 40,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J1",
+      "J10",
+      "J4",
+      "J3",
+      "J6",
+      "J9"
+     ],
+     "order_b": [
+      "J6",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J1",
+      "J10",
+      "J4",
+      "J3",
+      "J9"
+     ]
+    },
+    {
+     "call": 41,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J1",
+      "J4",
+      "J3",
+      "J6",
+      "J9",
+      "J10"
+     ],
+     "order_b": [
+      "J6",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J1",
+      "J4",
+      "J3",
+      "J9",
+      "J10"
+     ]
+    },
+    {
+     "call": 42,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J1",
+      "J4",
+      "J6",
+      "J9",
+      "J10",
+      "J3"
+     ],
+     "order_b": [
+      "J6",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J1",
+      "J4",
+      "J9",
+      "J10",
+      "J3"
+     ]
+    },
+    {
+     "call": 44,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J1",
+      "J4",
+      "J10",
+      "J3",
+      "J6",
+      "J9"
+     ],
+     "order_b": [
+      "J9",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J1",
+      "J4",
+      "J10",
+      "J3",
+      "J6"
+     ]
+    },
+    {
+     "call": 45,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J1"
+     ],
+     "order_b": [
+      "J9",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J10",
+      "J3",
+      "J6",
+      "J1"
+     ]
+    },
+    {
+     "call": 46,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J3",
+      "J6",
+      "J9",
+      "J1",
+      "J10"
+     ],
+     "order_b": [
+      "J9",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J3",
+      "J6",
+      "J1",
+      "J10"
+     ]
+    },
+    {
+     "call": 47,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J6",
+      "J9",
+      "J1",
+      "J10",
+      "J3"
+     ],
+     "order_b": [
+      "J9",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J6",
+      "J1",
+      "J10",
+      "J3"
+     ]
+    },
+    {
+     "call": 48,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J9",
+      "J1",
+      "J10",
+      "J3",
+      "J6"
+     ],
+     "order_b": [
+      "J9",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J1",
+      "J10",
+      "J3",
+      "J6"
+     ]
+    },
+    {
+     "call": 49,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J4",
+      "J9",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J0"
+     ],
+     "order_b": [
+      "J9",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J4",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J0"
+     ]
+    },
+    {
+     "call": 50,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J0",
+      "J4"
+     ],
+     "order_b": [
+      "J9",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J0",
+      "J4"
+     ]
+    },
+    {
+     "call": 51,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J0",
+      "J4"
+     ],
+     "order_b": [
+      "J9",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J0",
+      "J4"
+     ]
+    },
+    {
+     "call": 52,
+     "n_candidates": 12,
+     "order_a": [
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J0",
+      "J4",
+      "J7"
+     ],
+     "order_b": [
+      "J9",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J0",
+      "J4",
+      "J7"
+     ]
+    },
+    {
+     "call": 53,
+     "n_candidates": 12,
+     "order_a": [
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J10",
+      "J3",
+      "J6",
+      "J0",
+      "J4",
+      "J7",
+      "J1"
+     ],
+     "order_b": [
+      "J9",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J10",
+      "J3",
+      "J6",
+      "J0",
+      "J4",
+      "J7",
+      "J1"
+     ]
+    },
+    {
+     "call": 54,
+     "n_candidates": 12,
+     "order_a": [
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J3",
+      "J6",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10"
+     ],
+     "order_b": [
+      "J9",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J3",
+      "J6",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10"
+     ]
+    },
+    {
+     "call": 55,
+     "n_candidates": 12,
+     "order_a": [
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J6",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J3"
+     ],
+     "order_b": [
+      "J9",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J6",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J3"
+     ]
+    },
+    {
+     "call": 56,
+     "n_candidates": 12,
+     "order_a": [
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J3",
+      "J6"
+     ],
+     "order_b": [
+      "J9",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J3",
+      "J6"
+     ]
+    },
+    {
+     "call": 63,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J1"
+     ],
+     "order_b": [
+      "J1",
+      "J2",
+      "J5",
+      "J8",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J11"
+     ]
+    },
+    {
+     "call": 64,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J1",
+      "J10"
+     ],
+     "order_b": [
+      "J1",
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J11"
+     ]
+    },
+    {
+     "call": 65,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J1",
+      "J10",
+      "J3"
+     ],
+     "order_b": [
+      "J1",
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J3"
+     ]
+    },
+    {
+     "call": 66,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J1",
+      "J10",
+      "J3",
+      "J6"
+     ],
+     "order_b": [
+      "J1",
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J3",
+      "J6"
+     ]
+    },
+    {
+     "call": 67,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J9"
+     ],
+     "order_b": [
+      "J1",
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J3",
+      "J6",
+      "J9"
+     ]
+    },
+    {
+     "call": 68,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J4",
+      "J7",
+      "J11",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0"
+     ],
+     "order_b": [
+      "J1",
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J4",
+      "J7",
+      "J11",
+      "J3",
+      "J6",
+      "J9",
+      "J0"
+     ]
+    },
+    {
+     "call": 69,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J7",
+      "J11",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4"
+     ],
+     "order_b": [
+      "J1",
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J7",
+      "J11",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4"
+     ]
+    },
+    {
+     "call": 70,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7"
+     ],
+     "order_b": [
+      "J1",
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7"
+     ]
+    },
+    {
+     "call": 71,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7"
+     ],
+     "order_b": [
+      "J1",
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7"
+     ]
+    },
+    {
+     "call": 72,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J1"
+     ],
+     "order_b": [
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J1"
+     ]
+    },
+    {
+     "call": 73,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J1"
+     ],
+     "order_b": [
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J1"
+     ]
+    },
+    {
+     "call": 75,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J3"
+     ],
+     "order_b": [
+      "J3",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10"
+     ]
+    },
+    {
+     "call": 76,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J3",
+      "J6"
+     ],
+     "order_b": [
+      "J3",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J6"
+     ]
+    },
+    {
+     "call": 77,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J9"
+     ],
+     "order_b": [
+      "J3",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J6",
+      "J9"
+     ]
+    },
+    {
+     "call": 78,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0"
+     ],
+     "order_b": [
+      "J3",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J6",
+      "J9",
+      "J0"
+     ]
+    },
+    {
+     "call": 79,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J7",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4"
+     ],
+     "order_b": [
+      "J3",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J7",
+      "J1",
+      "J10",
+      "J6",
+      "J9",
+      "J0",
+      "J4"
+     ]
+    },
+    {
+     "call": 80,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7"
+     ],
+     "order_b": [
+      "J3",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J1",
+      "J10",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7"
+     ]
+    }
+   ],
+   "feasible_both": false,
+   "instance": "instances/demo/expanded_d05.yaml",
+   "kind": "pick",
+   "perturbation": "nominal",
+   "policy_calls_a": 128,
+   "real_choice": true,
+   "realization_seed": 0,
+   "status_a": "DEADLOCK",
+   "status_b": "DEADLOCK",
+   "trace_digest_a": "7acc40e2be5e53379a044db3ad6a72f42f3768241cb28625297b5f2aa30213df",
+   "trace_digest_a_repeat": "7acc40e2be5e53379a044db3ad6a72f42f3768241cb28625297b5f2aa30213df",
+   "trace_digest_b": "8a20c27673c06a158da0831c4263357a2be184b5b4221880e786d74f34e2fac0"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_oldest_earliest",
+   "calls_multi_a": 93,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": false,
+   "instance": "instances/demo/expanded_d05.yaml",
+   "kind": "vehicle",
+   "perturbation": "nominal",
+   "policy_calls_a": 750,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "DEADLOCK",
+   "status_b": "DEADLOCK",
+   "trace_digest_a": "7acc40e2be5e53379a044db3ad6a72f42f3768241cb28625297b5f2aa30213df",
+   "trace_digest_a_repeat": "7acc40e2be5e53379a044db3ad6a72f42f3768241cb28625297b5f2aa30213df",
+   "trace_digest_b": "7acc40e2be5e53379a044db3ad6a72f42f3768241cb28625297b5f2aa30213df"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_blocking_nearest",
+   "calls_multi_a": 128,
+   "calls_order_differs_a": 89,
+   "consistent": true,
+   "counterfactuals": [
+    {
+     "call": 21,
+     "real_choice": true
+    }
+   ],
+   "counterfactuals_complete": true,
+   "decisions_equal": false,
+   "deterministic": true,
+   "differing_calls": [
+    {
+     "call": 21,
+     "n_candidates": 12,
+     "order_a": [
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J3",
+      "J6",
+      "J9",
+      "J1",
+      "J0"
+     ],
+     "order_b": [
+      "J0",
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J3",
+      "J6",
+      "J9",
+      "J1"
+     ]
+    },
+    {
+     "call": 22,
+     "n_candidates": 12,
+     "order_a": [
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J6",
+      "J9",
+      "J1",
+      "J0",
+      "J3"
+     ],
+     "order_b": [
+      "J0",
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J6",
+      "J9",
+      "J1",
+      "J3"
+     ]
+    },
+    {
+     "call": 23,
+     "n_candidates": 12,
+     "order_a": [
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J1",
+      "J0",
+      "J3",
+      "J6"
+     ],
+     "order_b": [
+      "J0",
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J1",
+      "J3",
+      "J6"
+     ]
+    },
+    {
+     "call": 24,
+     "n_candidates": 12,
+     "order_a": [
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J1",
+      "J0",
+      "J3",
+      "J6",
+      "J9"
+     ],
+     "order_b": [
+      "J0",
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J1",
+      "J3",
+      "J6",
+      "J9"
+     ]
+    },
+    {
+     "call": 25,
+     "n_candidates": 12,
+     "order_a": [
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J1",
+      "J0",
+      "J3",
+      "J6",
+      "J9"
+     ],
+     "order_b": [
+      "J0",
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J1",
+      "J3",
+      "J6",
+      "J9"
+     ]
+    },
+    {
+     "call": 26,
+     "n_candidates": 12,
+     "order_a": [
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J3",
+      "J6",
+      "J9",
+      "J1"
+     ],
+     "order_b": [
+      "J0",
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J3",
+      "J6",
+      "J9",
+      "J1"
+     ]
+    },
+    {
+     "call": 27,
+     "n_candidates": 12,
+     "order_a": [
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J3",
+      "J6",
+      "J9",
+      "J1"
+     ],
+     "order_b": [
+      "J0",
+      "J10",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J3",
+      "J6",
+      "J9",
+      "J1"
+     ]
+    },
+    {
+     "call": 28,
+     "n_candidates": 12,
+     "order_a": [
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J3",
+      "J6",
+      "J9",
+      "J1",
+      "J10"
+     ],
+     "order_b": [
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J3",
+      "J6",
+      "J9",
+      "J1",
+      "J10"
+     ]
+    },
+    {
+     "call": 29,
+     "n_candidates": 12,
+     "order_a": [
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J3",
+      "J6",
+      "J9",
+      "J1",
+      "J10"
+     ],
+     "order_b": [
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J3",
+      "J6",
+      "J9",
+      "J1",
+      "J10"
+     ]
+    },
+    {
+     "call": 31,
+     "n_candidates": 12,
+     "order_a": [
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J6",
+      "J9",
+      "J1",
+      "J10",
+      "J0",
+      "J3"
+     ],
+     "order_b": [
+      "J3",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J6",
+      "J9",
+      "J1",
+      "J10",
+      "J0"
+     ]
+    },
+    {
+     "call": 32,
+     "n_candidates": 12,
+     "order_a": [
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J1",
+      "J10",
+      "J0",
+      "J3",
+      "J6"
+     ],
+     "order_b": [
+      "J3",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J1",
+      "J10",
+      "J0",
+      "J6"
+     ]
+    },
+    {
+     "call": 33,
+     "n_candidates": 12,
+     "order_a": [
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J1",
+      "J10",
+      "J0",
+      "J3",
+      "J6",
+      "J9"
+     ],
+     "order_b": [
+      "J3",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J1",
+      "J10",
+      "J0",
+      "J6",
+      "J9"
+     ]
+    },
+    {
+     "call": 34,
+     "n_candidates": 12,
+     "order_a": [
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J10",
+      "J0",
+      "J3",
+      "J6",
+      "J9",
+      "J1"
+     ],
+     "order_b": [
+      "J3",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J10",
+      "J0",
+      "J6",
+      "J9",
+      "J1"
+     ]
+    },
+    {
+     "call": 35,
+     "n_candidates": 12,
+     "order_a": [
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J3",
+      "J6",
+      "J9",
+      "J1",
+      "J10"
+     ],
+     "order_b": [
+      "J3",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J6",
+      "J9",
+      "J1",
+      "J10"
+     ]
+    },
+    {
+     "call": 36,
+     "n_candidates": 12,
+     "order_a": [
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J3",
+      "J6",
+      "J9",
+      "J1",
+      "J10"
+     ],
+     "order_b": [
+      "J3",
+      "J4",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J6",
+      "J9",
+      "J1",
+      "J10"
+     ]
+    },
+    {
+     "call": 37,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J3",
+      "J6",
+      "J9",
+      "J1",
+      "J10",
+      "J4"
+     ],
+     "order_b": [
+      "J3",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J6",
+      "J9",
+      "J1",
+      "J10",
+      "J4"
+     ]
+    },
+    {
+     "call": 39,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J9",
+      "J1",
+      "J10",
+      "J4",
+      "J3",
+      "J6"
+     ],
+     "order_b": [
+      "J6",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J9",
+      "J1",
+      "J10",
+      "J4",
+      "J3"
+     ]
+    },
+    {
+     "call": 40,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J1",
+      "J10",
+      "J4",
+      "J3",
+      "J6",
+      "J9"
+     ],
+     "order_b": [
+      "J6",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J1",
+      "J10",
+      "J4",
+      "J3",
+      "J9"
+     ]
+    },
+    {
+     "call": 41,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J1",
+      "J4",
+      "J3",
+      "J6",
+      "J9",
+      "J10"
+     ],
+     "order_b": [
+      "J6",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J1",
+      "J4",
+      "J3",
+      "J9",
+      "J10"
+     ]
+    },
+    {
+     "call": 42,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J1",
+      "J4",
+      "J6",
+      "J9",
+      "J10",
+      "J3"
+     ],
+     "order_b": [
+      "J6",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J1",
+      "J4",
+      "J9",
+      "J10",
+      "J3"
+     ]
+    },
+    {
+     "call": 44,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J1",
+      "J4",
+      "J10",
+      "J3",
+      "J6",
+      "J9"
+     ],
+     "order_b": [
+      "J9",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J1",
+      "J4",
+      "J10",
+      "J3",
+      "J6"
+     ]
+    },
+    {
+     "call": 45,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J1"
+     ],
+     "order_b": [
+      "J9",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J10",
+      "J3",
+      "J6",
+      "J1"
+     ]
+    },
+    {
+     "call": 46,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J3",
+      "J6",
+      "J9",
+      "J1",
+      "J10"
+     ],
+     "order_b": [
+      "J9",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J3",
+      "J6",
+      "J1",
+      "J10"
+     ]
+    },
+    {
+     "call": 47,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J6",
+      "J9",
+      "J1",
+      "J10",
+      "J3"
+     ],
+     "order_b": [
+      "J9",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J6",
+      "J1",
+      "J10",
+      "J3"
+     ]
+    },
+    {
+     "call": 48,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J9",
+      "J1",
+      "J10",
+      "J3",
+      "J6"
+     ],
+     "order_b": [
+      "J9",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J1",
+      "J10",
+      "J3",
+      "J6"
+     ]
+    },
+    {
+     "call": 49,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J4",
+      "J9",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J0"
+     ],
+     "order_b": [
+      "J9",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J4",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J0"
+     ]
+    },
+    {
+     "call": 50,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J0",
+      "J4"
+     ],
+     "order_b": [
+      "J9",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J0",
+      "J4"
+     ]
+    },
+    {
+     "call": 51,
+     "n_candidates": 12,
+     "order_a": [
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J0",
+      "J4"
+     ],
+     "order_b": [
+      "J9",
+      "J7",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J0",
+      "J4"
+     ]
+    },
+    {
+     "call": 52,
+     "n_candidates": 12,
+     "order_a": [
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J0",
+      "J4",
+      "J7"
+     ],
+     "order_b": [
+      "J9",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J0",
+      "J4",
+      "J7"
+     ]
+    },
+    {
+     "call": 53,
+     "n_candidates": 12,
+     "order_a": [
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J10",
+      "J3",
+      "J6",
+      "J0",
+      "J4",
+      "J7",
+      "J1"
+     ],
+     "order_b": [
+      "J9",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J10",
+      "J3",
+      "J6",
+      "J0",
+      "J4",
+      "J7",
+      "J1"
+     ]
+    },
+    {
+     "call": 54,
+     "n_candidates": 12,
+     "order_a": [
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J3",
+      "J6",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10"
+     ],
+     "order_b": [
+      "J9",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J3",
+      "J6",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10"
+     ]
+    },
+    {
+     "call": 55,
+     "n_candidates": 12,
+     "order_a": [
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J6",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J3"
+     ],
+     "order_b": [
+      "J9",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J6",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J3"
+     ]
+    },
+    {
+     "call": 56,
+     "n_candidates": 12,
+     "order_a": [
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J3",
+      "J6"
+     ],
+     "order_b": [
+      "J9",
+      "J11",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J3",
+      "J6"
+     ]
+    },
+    {
+     "call": 63,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J1"
+     ],
+     "order_b": [
+      "J1",
+      "J2",
+      "J5",
+      "J8",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J11"
+     ]
+    },
+    {
+     "call": 64,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J1",
+      "J10"
+     ],
+     "order_b": [
+      "J1",
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J11"
+     ]
+    },
+    {
+     "call": 65,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J1",
+      "J10",
+      "J3"
+     ],
+     "order_b": [
+      "J1",
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J3"
+     ]
+    },
+    {
+     "call": 66,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J1",
+      "J10",
+      "J3",
+      "J6"
+     ],
+     "order_b": [
+      "J1",
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J3",
+      "J6"
+     ]
+    },
+    {
+     "call": 67,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J9"
+     ],
+     "order_b": [
+      "J1",
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J0",
+      "J4",
+      "J7",
+      "J11",
+      "J3",
+      "J6",
+      "J9"
+     ]
+    },
+    {
+     "call": 68,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J4",
+      "J7",
+      "J11",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0"
+     ],
+     "order_b": [
+      "J1",
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J4",
+      "J7",
+      "J11",
+      "J3",
+      "J6",
+      "J9",
+      "J0"
+     ]
+    },
+    {
+     "call": 69,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J7",
+      "J11",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4"
+     ],
+     "order_b": [
+      "J1",
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J7",
+      "J11",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4"
+     ]
+    },
+    {
+     "call": 70,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7"
+     ],
+     "order_b": [
+      "J1",
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7"
+     ]
+    },
+    {
+     "call": 71,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7"
+     ],
+     "order_b": [
+      "J1",
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7"
+     ]
+    },
+    {
+     "call": 72,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J1"
+     ],
+     "order_b": [
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J1"
+     ]
+    },
+    {
+     "call": 73,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J1"
+     ],
+     "order_b": [
+      "J10",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J1"
+     ]
+    },
+    {
+     "call": 75,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J3"
+     ],
+     "order_b": [
+      "J3",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10"
+     ]
+    },
+    {
+     "call": 76,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J3",
+      "J6"
+     ],
+     "order_b": [
+      "J3",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J9",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J6"
+     ]
+    },
+    {
+     "call": 77,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J9"
+     ],
+     "order_b": [
+      "J3",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J0",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J6",
+      "J9"
+     ]
+    },
+    {
+     "call": 78,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0"
+     ],
+     "order_b": [
+      "J3",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J4",
+      "J7",
+      "J1",
+      "J10",
+      "J6",
+      "J9",
+      "J0"
+     ]
+    },
+    {
+     "call": 79,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J7",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4"
+     ],
+     "order_b": [
+      "J3",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J7",
+      "J1",
+      "J10",
+      "J6",
+      "J9",
+      "J0",
+      "J4"
+     ]
+    },
+    {
+     "call": 80,
+     "n_candidates": 12,
+     "order_a": [
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J1",
+      "J10",
+      "J3",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7"
+     ],
+     "order_b": [
+      "J3",
+      "J2",
+      "J5",
+      "J8",
+      "J11",
+      "J1",
+      "J10",
+      "J6",
+      "J9",
+      "J0",
+      "J4",
+      "J7"
+     ]
+    }
+   ],
+   "feasible_both": false,
+   "instance": "instances/demo/expanded_d05.yaml",
+   "kind": "pick",
+   "perturbation": "delay_high",
+   "policy_calls_a": 128,
+   "real_choice": true,
+   "realization_seed": 0,
+   "status_a": "DEADLOCK",
+   "status_b": "DEADLOCK",
+   "trace_digest_a": "6515f2540a25dfb0b6bdd8cc6ac782e6b4d285567cd8d00b740f111b994f9fcb",
+   "trace_digest_a_repeat": "6515f2540a25dfb0b6bdd8cc6ac782e6b4d285567cd8d00b740f111b994f9fcb",
+   "trace_digest_b": "801e88f91f9ba7dd578e9f8062467c55ea4fcfba8ac91d3f588d63f69fe8853b"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_oldest_earliest",
+   "calls_multi_a": 93,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": false,
+   "instance": "instances/demo/expanded_d05.yaml",
+   "kind": "vehicle",
+   "perturbation": "delay_high",
+   "policy_calls_a": 750,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "DEADLOCK",
+   "status_b": "DEADLOCK",
+   "trace_digest_a": "6515f2540a25dfb0b6bdd8cc6ac782e6b4d285567cd8d00b740f111b994f9fcb",
+   "trace_digest_a_repeat": "6515f2540a25dfb0b6bdd8cc6ac782e6b4d285567cd8d00b740f111b994f9fcb",
+   "trace_digest_b": "6515f2540a25dfb0b6bdd8cc6ac782e6b4d285567cd8d00b740f111b994f9fcb"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_blocking_nearest",
+   "calls_multi_a": 1,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": false,
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "kind": "pick",
+   "perturbation": "nominal",
+   "policy_calls_a": 1,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "ERROR",
+   "status_b": "ERROR",
+   "trace_digest_a": "bca9ce74dccbd1c0512dbb1eaf2456b825fffdc7331bba9d221cdce1f56d188b",
+   "trace_digest_a_repeat": "bca9ce74dccbd1c0512dbb1eaf2456b825fffdc7331bba9d221cdce1f56d188b",
+   "trace_digest_b": "bca9ce74dccbd1c0512dbb1eaf2456b825fffdc7331bba9d221cdce1f56d188b"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_oldest_earliest",
+   "calls_multi_a": 0,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": false,
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "kind": "vehicle",
+   "perturbation": "nominal",
+   "policy_calls_a": 0,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "ERROR",
+   "status_b": "ERROR",
+   "trace_digest_a": "bca9ce74dccbd1c0512dbb1eaf2456b825fffdc7331bba9d221cdce1f56d188b",
+   "trace_digest_a_repeat": "bca9ce74dccbd1c0512dbb1eaf2456b825fffdc7331bba9d221cdce1f56d188b",
+   "trace_digest_b": "bca9ce74dccbd1c0512dbb1eaf2456b825fffdc7331bba9d221cdce1f56d188b"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_blocking_nearest",
+   "calls_multi_a": 1,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": false,
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "kind": "pick",
+   "perturbation": "delay_high",
+   "policy_calls_a": 1,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "ERROR",
+   "status_b": "ERROR",
+   "trace_digest_a": "bca9ce74dccbd1c0512dbb1eaf2456b825fffdc7331bba9d221cdce1f56d188b",
+   "trace_digest_a_repeat": "bca9ce74dccbd1c0512dbb1eaf2456b825fffdc7331bba9d221cdce1f56d188b",
+   "trace_digest_b": "bca9ce74dccbd1c0512dbb1eaf2456b825fffdc7331bba9d221cdce1f56d188b"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_oldest_earliest",
+   "calls_multi_a": 0,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": false,
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "kind": "vehicle",
+   "perturbation": "delay_high",
+   "policy_calls_a": 0,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "ERROR",
+   "status_b": "ERROR",
+   "trace_digest_a": "bca9ce74dccbd1c0512dbb1eaf2456b825fffdc7331bba9d221cdce1f56d188b",
+   "trace_digest_a_repeat": "bca9ce74dccbd1c0512dbb1eaf2456b825fffdc7331bba9d221cdce1f56d188b",
+   "trace_digest_b": "bca9ce74dccbd1c0512dbb1eaf2456b825fffdc7331bba9d221cdce1f56d188b"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_blocking_nearest",
+   "calls_multi_a": 32,
+   "calls_order_differs_a": 8,
+   "consistent": true,
+   "counterfactuals": [
+    {
+     "call": 13,
+     "real_choice": false
+    },
+    {
+     "call": 14,
+     "real_choice": false
+    },
+    {
+     "call": 19,
+     "real_choice": false
+    },
+    {
+     "call": 20,
+     "real_choice": false
+    },
+    {
+     "call": 26,
+     "real_choice": false
+    },
+    {
+     "call": 27,
+     "real_choice": false
+    },
+    {
+     "call": 28,
+     "real_choice": false
+    },
+    {
+     "call": 29,
+     "real_choice": false
+    }
+   ],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [
+    {
+     "call": 13,
+     "n_candidates": 3,
+     "order_a": [
+      "j2",
+      "j3",
+      "j1"
+     ],
+     "order_b": [
+      "j1",
+      "j2",
+      "j3"
+     ]
+    },
+    {
+     "call": 14,
+     "n_candidates": 3,
+     "order_a": [
+      "j3",
+      "j1",
+      "j2"
+     ],
+     "order_b": [
+      "j1",
+      "j3",
+      "j2"
+     ]
+    },
+    {
+     "call": 19,
+     "n_candidates": 3,
+     "order_a": [
+      "j3",
+      "j1",
+      "j2"
+     ],
+     "order_b": [
+      "j2",
+      "j3",
+      "j1"
+     ]
+    },
+    {
+     "call": 20,
+     "n_candidates": 3,
+     "order_a": [
+      "j1",
+      "j2",
+      "j3"
+     ],
+     "order_b": [
+      "j2",
+      "j1",
+      "j3"
+     ]
+    },
+    {
+     "call": 26,
+     "n_candidates": 3,
+     "order_a": [
+      "j1",
+      "j2",
+      "j3"
+     ],
+     "order_b": [
+      "j3",
+      "j1",
+      "j2"
+     ]
+    },
+    {
+     "call": 27,
+     "n_candidates": 3,
+     "order_a": [
+      "j1",
+      "j3",
+      "j2"
+     ],
+     "order_b": [
+      "j3",
+      "j1",
+      "j2"
+     ]
+    },
+    {
+     "call": 28,
+     "n_candidates": 3,
+     "order_a": [
+      "j1",
+      "j3",
+      "j2"
+     ],
+     "order_b": [
+      "j3",
+      "j1",
+      "j2"
+     ]
+    },
+    {
+     "call": 29,
+     "n_candidates": 3,
+     "order_a": [
+      "j1",
+      "j3",
+      "j2"
+     ],
+     "order_b": [
+      "j3",
+      "j1",
+      "j2"
+     ]
+    }
+   ],
+   "feasible_both": true,
+   "instance": "instances/tiny/p2_competing.yaml",
+   "kind": "pick",
+   "perturbation": "nominal",
+   "policy_calls_a": 32,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "FEASIBLE",
+   "status_b": "FEASIBLE",
+   "trace_digest_a": "3fbb8eb0b030d206325cd48696cba6897607b98aa9d6cbb90b2777f2b5bdf55a",
+   "trace_digest_a_repeat": "3fbb8eb0b030d206325cd48696cba6897607b98aa9d6cbb90b2777f2b5bdf55a",
+   "trace_digest_b": "3fbb8eb0b030d206325cd48696cba6897607b98aa9d6cbb90b2777f2b5bdf55a"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_oldest_earliest",
+   "calls_multi_a": 0,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": true,
+   "instance": "instances/tiny/p2_competing.yaml",
+   "kind": "vehicle",
+   "perturbation": "nominal",
+   "policy_calls_a": 35,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "FEASIBLE",
+   "status_b": "FEASIBLE",
+   "trace_digest_a": "3fbb8eb0b030d206325cd48696cba6897607b98aa9d6cbb90b2777f2b5bdf55a",
+   "trace_digest_a_repeat": "3fbb8eb0b030d206325cd48696cba6897607b98aa9d6cbb90b2777f2b5bdf55a",
+   "trace_digest_b": "3fbb8eb0b030d206325cd48696cba6897607b98aa9d6cbb90b2777f2b5bdf55a"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_blocking_nearest",
+   "calls_multi_a": 1,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": false,
+   "instance": "instances/tiny/p2_competing.yaml",
+   "kind": "pick",
+   "perturbation": "delay_high",
+   "policy_calls_a": 1,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "UNKNOWN",
+   "status_b": "UNKNOWN",
+   "trace_digest_a": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "trace_digest_a_repeat": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "trace_digest_b": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_oldest_earliest",
+   "calls_multi_a": 0,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": false,
+   "instance": "instances/tiny/p2_competing.yaml",
+   "kind": "vehicle",
+   "perturbation": "delay_high",
+   "policy_calls_a": 3,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "UNKNOWN",
+   "status_b": "UNKNOWN",
+   "trace_digest_a": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "trace_digest_a_repeat": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "trace_digest_b": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_blocking_nearest",
+   "calls_multi_a": 0,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": true,
+   "instance": "instances/perturbations/portable_cell_d05.json",
+   "kind": "pick",
+   "perturbation": "nominal",
+   "policy_calls_a": 9,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "FEASIBLE",
+   "status_b": "FEASIBLE",
+   "trace_digest_a": "153cc3238899b7bb0e3ae459cafe0969f13efcd02ff242f05f84bbe7144a1ee2",
+   "trace_digest_a_repeat": "153cc3238899b7bb0e3ae459cafe0969f13efcd02ff242f05f84bbe7144a1ee2",
+   "trace_digest_b": "153cc3238899b7bb0e3ae459cafe0969f13efcd02ff242f05f84bbe7144a1ee2"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_oldest_earliest",
+   "calls_multi_a": 0,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": true,
+   "instance": "instances/perturbations/portable_cell_d05.json",
+   "kind": "vehicle",
+   "perturbation": "nominal",
+   "policy_calls_a": 2,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "FEASIBLE",
+   "status_b": "FEASIBLE",
+   "trace_digest_a": "153cc3238899b7bb0e3ae459cafe0969f13efcd02ff242f05f84bbe7144a1ee2",
+   "trace_digest_a_repeat": "153cc3238899b7bb0e3ae459cafe0969f13efcd02ff242f05f84bbe7144a1ee2",
+   "trace_digest_b": "153cc3238899b7bb0e3ae459cafe0969f13efcd02ff242f05f84bbe7144a1ee2"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_blocking_nearest",
+   "calls_multi_a": 0,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": true,
+   "instance": "instances/perturbations/portable_cell_d05.json",
+   "kind": "pick",
+   "perturbation": "delay_high",
+   "policy_calls_a": 9,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "FEASIBLE",
+   "status_b": "FEASIBLE",
+   "trace_digest_a": "ff05c189892e2c8f1e6eb4df09c30b36d919c5686c75bf06b814fe1d8a8742a2",
+   "trace_digest_a_repeat": "ff05c189892e2c8f1e6eb4df09c30b36d919c5686c75bf06b814fe1d8a8742a2",
+   "trace_digest_b": "ff05c189892e2c8f1e6eb4df09c30b36d919c5686c75bf06b814fe1d8a8742a2"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_oldest_earliest",
+   "calls_multi_a": 0,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": true,
+   "instance": "instances/perturbations/portable_cell_d05.json",
+   "kind": "vehicle",
+   "perturbation": "delay_high",
+   "policy_calls_a": 2,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "FEASIBLE",
+   "status_b": "FEASIBLE",
+   "trace_digest_a": "ff05c189892e2c8f1e6eb4df09c30b36d919c5686c75bf06b814fe1d8a8742a2",
+   "trace_digest_a_repeat": "ff05c189892e2c8f1e6eb4df09c30b36d919c5686c75bf06b814fe1d8a8742a2",
+   "trace_digest_b": "ff05c189892e2c8f1e6eb4df09c30b36d919c5686c75bf06b814fe1d8a8742a2"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_blocking_nearest",
+   "calls_multi_a": 26,
+   "calls_order_differs_a": 3,
+   "consistent": true,
+   "counterfactuals": [
+    {
+     "call": 10,
+     "real_choice": true
+    }
+   ],
+   "counterfactuals_complete": true,
+   "decisions_equal": false,
+   "deterministic": true,
+   "differing_calls": [
+    {
+     "call": 10,
+     "n_candidates": 2,
+     "order_a": [
+      "J1",
+      "J0"
+     ],
+     "order_b": [
+      "J0",
+      "J1"
+     ]
+    },
+    {
+     "call": 15,
+     "n_candidates": 2,
+     "order_a": [
+      "J0",
+      "J1"
+     ],
+     "order_b": [
+      "J1",
+      "J0"
+     ]
+    },
+    {
+     "call": 23,
+     "n_candidates": 2,
+     "order_a": [
+      "J0",
+      "J1"
+     ],
+     "order_b": [
+      "J1",
+      "J0"
+     ]
+    }
+   ],
+   "feasible_both": true,
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "kind": "pick",
+   "perturbation": "nominal",
+   "policy_calls_a": 26,
+   "real_choice": true,
+   "realization_seed": 0,
+   "status_a": "FEASIBLE",
+   "status_b": "FEASIBLE",
+   "trace_digest_a": "b0a199ed78f5584d826f4dbbae76c6e14865b2d03e153738bc5d686e6601a5b9",
+   "trace_digest_a_repeat": "b0a199ed78f5584d826f4dbbae76c6e14865b2d03e153738bc5d686e6601a5b9",
+   "trace_digest_b": "83a813a9a3d2dcdd8a55cccb07d696978f8e79c20985c7ea257dc8cca6a20cdb"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_oldest_earliest",
+   "calls_multi_a": 0,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": true,
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "kind": "vehicle",
+   "perturbation": "nominal",
+   "policy_calls_a": 12,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "FEASIBLE",
+   "status_b": "FEASIBLE",
+   "trace_digest_a": "b0a199ed78f5584d826f4dbbae76c6e14865b2d03e153738bc5d686e6601a5b9",
+   "trace_digest_a_repeat": "b0a199ed78f5584d826f4dbbae76c6e14865b2d03e153738bc5d686e6601a5b9",
+   "trace_digest_b": "b0a199ed78f5584d826f4dbbae76c6e14865b2d03e153738bc5d686e6601a5b9"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_blocking_nearest",
+   "calls_multi_a": 19,
+   "calls_order_differs_a": 2,
+   "consistent": true,
+   "counterfactuals": [
+    {
+     "call": 10,
+     "real_choice": true
+    }
+   ],
+   "counterfactuals_complete": true,
+   "decisions_equal": false,
+   "deterministic": true,
+   "differing_calls": [
+    {
+     "call": 10,
+     "n_candidates": 2,
+     "order_a": [
+      "J1",
+      "J0"
+     ],
+     "order_b": [
+      "J0",
+      "J1"
+     ]
+    },
+    {
+     "call": 15,
+     "n_candidates": 2,
+     "order_a": [
+      "J0",
+      "J1"
+     ],
+     "order_b": [
+      "J1",
+      "J0"
+     ]
+    }
+   ],
+   "feasible_both": false,
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "kind": "pick",
+   "perturbation": "delay_high",
+   "policy_calls_a": 19,
+   "real_choice": true,
+   "realization_seed": 0,
+   "status_a": "UNKNOWN",
+   "status_b": "UNKNOWN",
+   "trace_digest_a": "897b8414bef3f5fb1df30cf7fd279061718513433a4efca7efdf66b261c6aa8d",
+   "trace_digest_a_repeat": "897b8414bef3f5fb1df30cf7fd279061718513433a4efca7efdf66b261c6aa8d",
+   "trace_digest_b": "5eedbc2ddfc833c649d9eb2b27e1745334f62a13b0688a66fd2fa8b6191b0c07"
+  },
+  {
+   "a_configuration": "S1_oldest_nearest",
+   "b_configuration": "S1_oldest_earliest",
+   "calls_multi_a": 0,
+   "calls_order_differs_a": 0,
+   "consistent": true,
+   "counterfactuals": [],
+   "counterfactuals_complete": true,
+   "decisions_equal": true,
+   "deterministic": true,
+   "differing_calls": [],
+   "feasible_both": false,
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "kind": "vehicle",
+   "perturbation": "delay_high",
+   "policy_calls_a": 11,
+   "real_choice": false,
+   "realization_seed": 0,
+   "status_a": "UNKNOWN",
+   "status_b": "UNKNOWN",
+   "trace_digest_a": "897b8414bef3f5fb1df30cf7fd279061718513433a4efca7efdf66b261c6aa8d",
+   "trace_digest_a_repeat": "897b8414bef3f5fb1df30cf7fd279061718513433a4efca7efdf66b261c6aa8d",
+   "trace_digest_b": "897b8414bef3f5fb1df30cf7fd279061718513433a4efca7efdf66b261c6aa8d"
+  }
+ ],
+ "protocol": "experiments/p17_policies.yaml",
+ "protocol_sha256": "e1ba4469fd6ea0779699daaaee9e7c1479c66b7170697e82c60eb0dff706a672",
+ "schema": "p17-nf3-diagnosis-v1",
+ "verdicts": {
+  "NF3": "UNEXPLAINED",
+  "pick": "REAL_CHOICE",
+  "vehicle": "NO_REAL_CHOICE"
+ }
+}
