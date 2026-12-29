@@ -2,6 +2,14 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P17-T09-NF3 (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado 6d90803 sobre main 820019a; 4 ficheros, +379, 0 desvío de alcance). Resultado científico NEGATIVO respecto a H-NF3 (no se obtiene BATTERY_LIMITATION): NF3-PICK REAL_CHOICE (cell_d05, expanded_d05, route_templates_d05, ambas realizaciones), NF3-VEHICLE NO_REAL_CHOICE (0 órdenes distintos en 14/14 parejas: velocidad única por instancia, earliest_completion ordena igual que nearest_free), NF3 UNEXPLAINED (28/28 deterministas y coherentes, sin CODE_DEFECT; en route_templates_d05 nominal la llamada 10 cambia la traza con makespan 34 en ambas variantes). P17-T06c-NF3 sigue DISCOVERED (diagnóstico UNEXPLAINED, no se cierra). Fuente: verify_c1.md.
+
+| ID | Estado | Severidad | Descripción | Acción |
+|---|---|---|---|---|
+| P17-T09-NF3-NF1 | DISCOVERED | LOW | route_templates_d05 nominal: blocking_buffer_first cambia decisiones (traza distinta, run_digest 7ff71359… / a77537aa…) sin cambiar ninguna métrica H17-1 (makespan 34 en ambas). | Explicarlo en P17-T06d. |
+| P17-T09-NF3-NF2 | DISCOVERED | MEDIUM | H17-2 no puede mostrar efecto con la batería congelada: velocidad única por instancia ⇒ earliest_completion v1 ordena igual que nearest_free v1 (14/14 parejas sin órdenes distintos). | Decidir si la batería necesita instancias con velocidades heterogéneas (P17-T06d). |
+| P17-T09-NF3-NF3 | DISCOVERED | LOW | La suite completa tarda más de una hora en una máquina de 4 CPU; no cabe en un único comando de espera. | Valorar partir la suite o paralelizarla. |
+
 Estado P17-T08 (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado 1850d98 sobre main 2418296; 1 fichero, docs/demos/P17_DEMO.md, +124, 0 desvío de alcance). Resultado científico INCONCLUSIVE: H17-1 INCONCLUSIVE (90 pares executable); carga alta sin pares comparables (21 DEADLOCK contra 21 TIMEOUT de pared); en vivo BEST_KNOWN_EQUAL 232/232. Hallazgos nuevos: ninguno (conocido: `fms compare` con lado de política no tiene tope de pared y en carga alta no termina en 19 min); fuente: verify_c1.md.
 
 Estado P17-T07b (FEATURE, MEDIUM): verificada PASS (ciclo 1, commit verificado 82e5824 sobre main b81821d; 5 ficheros, +193 −8). Resultado científico: NOT_APPLICABLE. Hallazgos nuevos: ninguno; fuente: verify_c1.md. P17-T07a-NF1 y NF2 siguen DISCOVERED (el informe del Verificador no los trata).
