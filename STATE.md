@@ -13,6 +13,8 @@ Fase siguiente en curso: **P17 — Políticas de operación** (`docs/phases/P17_
 la determina el controlador: es la primera cuya tarea de cierre (`PXX-GATE`) no está DONE. Reglas comunes de
 P15–P20 en `AGENTS.md` §13: medir contra lo congelado; las hipótesis no bloquean las puertas.
 
+Estado P17-T09-NF3 (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado 6d90803 sobre main 820019a; 4 ficheros, +379, 0 desvío de alcance, 0 dependencias), pendiente de merge. Resultado científico NEGATIVO respecto a H-NF3 (no se obtiene BATTERY_LIMITATION): NF3-PICK REAL_CHOICE (cell_d05, expanded_d05, route_templates_d05, ambas realizaciones), NF3-VEHICLE NO_REAL_CHOICE (0 órdenes distintos en 14/14 parejas: velocidad única por instancia, earliest_completion ordena igual que nearest_free), NF3 UNEXPLAINED (28/28 deterministas y coherentes, sin CODE_DEFECT; en route_templates_d05 nominal la llamada 10 cambia la traza con makespan 34 en ambas variantes).
+
 Fases cerradas: P11 (P11-GATE DONE, `docs/tasks/P11-GATE_verificacion.md`), P12 (P12-GATE DONE,
 `docs/tasks/P12-GATE_verificacion.md`), P13 (P13-GATE DONE, `docs/tasks/P13-GATE_verificacion.md`), P14
 (P14-GATE DONE, `docs/tasks/P14-GATE_verificacion.md`) y P15 (P15-GATE DONE,

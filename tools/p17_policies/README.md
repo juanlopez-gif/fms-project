@@ -85,3 +85,16 @@ python tools/p17_policies/analyze.py --manifest results/p17_policies/manifest.js
 
 Escribe `counts.csv`, `pairs.csv`, `effects.json` y `analysis.md` en `--out` (`manifest.json` es la copia sin
 cambios del manifiesto de la campaña P17-T06b).
+
+## Diagnóstico P17-T09-NF3 (`diagnose_nf3.py`)
+
+Comprueba si las variantes S1 llegan a decidir distinto (hallazgo P17-T06c-NF3): espía de `oldest_request` /
+`nearest_free` que registra en cada llamada el orden de `blocking_buffer_first` / `earliest_completion` sobre la
+misma vista, contrafactuales (una sola llamada cambiada) y trazas de A y B. Informe:
+`docs/tasks/P17-T09-NF3_diagnostico.md`; resultado: `results/p17_policies/nf3_diagnosis.json`.
+
+```sh
+# desde la raíz del árbol, con PYTHONPATH=<árbol>/src
+python tools/p17_policies/diagnose_nf3.py --out results/p17_policies/nf3_diagnosis.json [--processes 3] \
+    [--instances PATH,...] [--realizations nominal:0,delay_high:0]
+```
