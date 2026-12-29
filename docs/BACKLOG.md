@@ -2,6 +2,8 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P17-T06b2 (OPERATIONS, HIGH): verificada PASS (ciclo 1, commit verificado f210519 sobre main a693548; 1 fichero, +81 sobre main, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgos nuevos: ninguno; sin movimientos de ciclo de vida; fuente: verify_c1.md.
+
 Estado P17-NF1 (BUGFIX, CRITICAL): verificada PASS (ciclo 1, commit verificado cfd23a2 sobre main 47492f0; 2 ficheros, +66 LOC netas, 0 desvío de alcance, 0 dependencias; NOT_APPLICABLE). Movimiento de ciclo de vida: P17-T06a-NF1 pasa a VERIFIED_FIXED (el comprobador acepta yaw equivalentes módulo 2π; AC1–AC5 PASS; pasará a CLOSED al integrarse). Hallazgos nuevos (DISCOVERED) en la tabla.
 
 Estado P17-T06a (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado b55d5c7 sobre main c530d0a; 6 ficheros, +916 LOC, 0 desvío de alcance, 0 dependencias). Resultado científico: POSITIVE (H-T06a de diseño). Hallazgos nuevos (DISCOVERED).
