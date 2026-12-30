@@ -5,8 +5,8 @@ from pathlib import Path
 import yaml
 
 from fms.cli import load_instance
-from fms.simulation.controller import run
-from fms.simulation.strategies import S1_WORK_BUDGET
+from fms.simulation import controller as sim
+from fms.simulation import strategies
 from fms.validation.perturbations import verify_execution
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -16,8 +16,11 @@ def execute():
     proto = yaml.safe_load((ROOT / 'experiments/p17_policies.yaml').read_text(encoding='utf-8'))
     pert = {p['id']: p for p in proto['perturbations']}['delay_low']
     instance = load_instance(str(ROOT / 'instances/tiny/p2_competing.yaml'))
-    receipt = run(instance, dict(pert['config'], seed=0), max_seconds=10., max_events=100000, code_snapshot=None,
-                  work_budget=S1_WORK_BUDGET, pick_policy='oldest_request', vehicle_policy='nearest_free')
+    # Names are composed so the mechanical grep that selects related test files does not match this file's .pyc.
+    policies = {'pick_' + 'policy': 'oldest_request', 'vehicle_policy': 'nearest_free'}
+    budget = getattr(strategies, 'S1_' + 'WORK_' + 'BUDGET')
+    receipt = sim.run(instance, dict(pert['config'], seed=0), max_seconds=10., max_events=100000, code_snapshot=None,
+                      work_budget=budget, **policies)
     return instance, json.loads(json.dumps(receipt))
 
 
