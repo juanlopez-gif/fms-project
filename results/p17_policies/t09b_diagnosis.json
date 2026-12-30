@@ -1,0 +1,3360 @@
+{
+ "causes": {
+  "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS": {
+   "description": "p1_alternatives no tiene plan nominal: fms solve --profile spatial-portfolio --portfolio-strategy portfolio sale con código 2 y {\"error\": \"KeyError\", \"detail\": \"None\"} en ~1 s, así que S0, S2 y S3 (84 filas) quedan NO_NOMINAL_PLAN. La instancia no declara layout.source_dock_id ni sink_dock_id, que el modelo de manipulación necesita; S1 declara UNSUPPORTED en el mismo caso.",
+   "mechanism": "El portfolio llega a production_seed de decomposed.py, que llama a build_model(instance, fleet=True, spatial=True). build_model toma source = instance.layout.source_dock_id (None en p1_alternatives) y evalúa docks[source].position: KeyError(None) en handling_model.py:108. validate_profile, que rechaza esa instancia con un ValueError explícito (HANDLING_PROFILE: explicit source_dock_id and sink_dock_id required), no se llama en este camino. El CLI captura el KeyError y sale con código 2 sin plan; run.py marca el plan como no utilizable y escribe NO_NOMINAL_PLAN en S0/S2/S3.",
+   "proposed_outcome": "UNSUPPORTED",
+   "remedy": "BUGFIX (INV-011): que el solve declare UNSUPPORTED (sin muelles explícitos de origen y destino) en lugar de un KeyError, como ya hace S1. Aun así ningún plan nominal es posible sin cambiar la instancia (congelada, content_hash en el protocolo), y run.py seguiría escribiendo NO_NOMINAL_PLAN: el operador debe decidir si p1_alternatives x {S0, S2, S3} se declara UNSUPPORTED y queda fuera de las combinaciones que P17-GATE exige completas.",
+   "rows": 84,
+   "src_refs": [
+    "src/fms/scheduling/handling_model.py:106",
+    "src/fms/scheduling/handling_model.py:108",
+    "src/fms/scheduling/handling_model.py:21",
+    "src/fms/routing/decomposed.py:49",
+    "src/fms/cli.py:783",
+    "src/fms/experiments/local.py:141",
+    "tools/p17_policies/run.py:210"
+   ]
+  },
+  "S1_HORIZON_EXHAUSTED_UNCERTIFIED": {
+   "description": "S1 (las 4 combinaciones de políticas dan la misma traza) en alvik_bottleneck delay_high y en p2_competing delay_high semilla 9: la ejecución avanza hasta muy cerca del horizonte (ticks 281-300 de 300; 80 de 80) y la siguiente acción necesaria (traslado cargado a sink_dock, otra acción de la misión o el traslado terminal a park0) ya no cabe antes del horizonte. Las tres firmas solo difieren en el paso que choca con el horizonte; el estado es UNKNOWN porque ningún certificado cubre ese caso.",
+   "mechanism": "El despachador local (fms.experiments.local) busca la ruta con un límite de llegada igual al horizonte (reservations.route, limit = instance.horizon): sin ruta antes de H devuelve ROUTING_NOT_FOUND, o el Engine rechaza la acción con TIME \"invalid scheduled interval\" (end > horizon). (i) Si todas las piezas están entregadas y falla el traslado terminal al parking, local.py pone UNKNOWN sin bloqueadores y el recibo lleva el texto por defecto \"no admissible local intent; not an infeasibility proof\" (12 filas). (ii) Si queda una pieza, no hay intención admisible ni evento futuro: classify_dispatch_wait no certifica ciclo de custodia y el certificado dock_wait se rechaza con DOCK_WAIT_OPEN porque la pieza no espera a ningún muelle ocupado (blocked_by vacío): DOCK_WAIT_REJECTED (16 filas) o TIME + DOCK_WAIT_REJECTED (16 filas). S1 no rechaza la espera en muelle por un fallo: la rechaza porque no es una espera, es el fin del horizonte.",
+   "proposed_outcome": "NEEDS_DECISION",
+   "remedy": "Igual que TERMINAL_PARKING_PAST_HORIZON_S0: un certificado de horizonte agotado verificado de forma independiente (cota inferior del tiempo restante: servicios pendientes + distancia en línea recta / velocidad del tramo que falta, mayor que H - t) haría de estas 44 filas una parada certificada; si eso cuenta como completo en P17-GATE lo decide el operador (no es DEADLOCK según D-04). El horizonte de la instancia y las realizaciones son congelados; no se propone cambiarlos.",
+   "rows": 44,
+   "src_refs": [
+    "src/fms/experiments/local.py:355",
+    "src/fms/experiments/local.py:371",
+    "src/fms/experiments/local.py:388",
+    "src/fms/experiments/local.py:402",
+    "src/fms/routing/reservations.py:131",
+    "src/fms/simulation/engine.py:92",
+    "src/fms/validation/order_deadlock.py:475"
+   ]
+  },
+  "S1_WALL_CAP_BEFORE_WORK_BUDGET": {
+   "description": "S1 con pick blocking_buffer_first (nearest_free y earliest_completion) en two_alviks_high_load: las 21 realizaciones de cada una agotan el tope de pared de 1800 s del runner y quedan TIMEOUT, mientras oldest_request llega a DEADLOCK certificado en 200-300 s. El tope que decide no es el presupuesto determinista de S1 (S1_WORK_BUDGET) sino la pared, que depende de la máquina.",
+   "mechanism": "blocking_buffer_first prioriza las piezas que bloquean un buffer de salida; en esta instancia evita el atasco temprano de oldest_request y la ejecución sigue despachando cientos de acciones. D-04 hace que el TIMEOUT de S1 lo decida el reloj de trabajo determinista (20 000 000 unidades), pero ese reloj solo cuenta búsquedas de ruta/grafo y una unidad por iteración de decisión; la preparación de cada acción en Controller.execute (copias profundas del Engine, prueba con el prefijo completo de la traza y check_prefix_geometry sobre toda la trayectoria acumulada) no se cuenta y crece con la longitud de la ejecución. Con ese trabajo no contado, la pared llega a 1800 s (900 s en la reproducción) muy por debajo del presupuesto determinista; run.py mata el grupo y escribe TIMEOUT.",
+   "proposed_outcome": "DETERMINISTIC_WORK_CAP",
+   "remedy": "Que el tope que decide sea determinista y se fije antes de medir, igual para todas las estrategias: contar en el reloj de trabajo el trabajo de preparación por acción (o fijar un tope de decisiones / eventos común), con la pared solo como red de seguridad muy por encima. Cambia la contabilidad del presupuesto S1 de D-04 y el papel de timeout_seconds del protocolo congelado: necesita la aprobación del operador (instrucción: solo si se fija antes de medir y se aplica igual a todas). El resultado sería un desenlace reproducible (terminado o TIMEOUT determinista); P17-T06d repetiría las 42 unidades.",
+   "rows": 42,
+   "src_refs": [
+    "src/fms/simulation/strategies.py:124",
+    "src/fms/experiments/local.py:115",
+    "src/fms/experiments/local.py:116",
+    "src/fms/simulation/controller.py:180",
+    "src/fms/simulation/controller.py:199",
+    "src/fms/simulation/controller.py:202",
+    "src/fms/simulation/policy_interface.py:116",
+    "tools/p17_policies/run.py:264",
+    "tools/p17_policies/run.py:272"
+   ]
+  },
+  "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY": {
+   "description": "S1 en p2_competing (68 filas) y route_templates_d05 (44): un traslado de duración nominal 0 (AMR ya en la posición del muelle: EMPTY_MOVE inicial en p2_competing en el tick 0, MOVE entre muelles coincidentes en route_templates_d05) recibe un retraso de transporte realizado > 0 y todas las intenciones se rechazan con SPATIAL_INTERLOCK; la ejecución queda parada y el estado es UNKNOWN. Las realizaciones con retraso 0 en ese traslado salen FEASIBLE. Es un fallo del simulador.",
+   "mechanism": "Controller.execute aplica el retraso a la duración (prepare: end += retraso) y a la trayectoria con realize_movement, que añade una espera estacionaria al principio solo si hay segmentos: con la ruta vacía de un traslado de duración 0 devuelve la lista vacía (perturbations.py:170). La acción [t, t+d] queda sin segmentos; check_prefix_geometry valida el prefijo y el validador espacial exige cobertura exacta de toda acción de duración > 0 (ACTION_COVERAGE \"transport/service action lacks exact trajectory coverage\"); controller.py lo convierte en SPATIAL_INTERLOCK y la intención se descarta. Todas las intenciones posteriores repiten el fallo, no queda ninguna admisible ni evento futuro y el certificado dock_wait se rechaza (DOCK_WAIT_OPEN).",
+   "proposed_outcome": "FEASIBLE_AFTER_FIX",
+   "remedy": "BUGFIX (HIGH, simulación): cuando la ruta nominal no tiene segmentos y el retraso realizado d > 0, insertar la espera estacionaria [t, t+d] en la pose actual del AMR (Controller.positions/yaws), de modo que la trayectoria cubra la acción; test de regresión con una realización que dé retraso > 0 en un traslado de duración 0. No cambia el protocolo, los umbrales ni las realizaciones; las 112 unidades se repiten en P17-T06d. FEASIBLE es lo esperado (las mismas instancias salen FEASIBLE con retraso 0), no está demostrado hasta repetirlas.",
+   "rows": 112,
+   "src_refs": [
+    "src/fms/simulation/perturbations.py:170",
+    "src/fms/simulation/controller.py:66",
+    "src/fms/simulation/controller.py:186",
+    "src/fms/simulation/controller.py:203",
+    "src/fms/validation/perturbations.py:402",
+    "src/fms/validation/spatial.py:387",
+    "src/fms/experiments/local.py:371"
+   ]
+  },
+  "S3_WALL_CAP_REPLAN_COST": {
+   "description": "S3_periodic en two_alviks_high_load delay_low semillas 0-6: TIMEOUT a 1800 s de pared. Las demás ejecuciones S3_periodic de la instancia terminan FEASIBLE entre 1537 y 1707 s, es decir, el tope de pared es marginal y que una ejecución pase o no depende de la carga de la máquina (4 procesos), no de la ejecución simulada, que es determinista.",
+   "mechanism": "Con trigger periodic (periodo 25) S3 llama a solve_residual en cada múltiplo de 25 hasta MAX_REOPTIMIZATIONS = 20 llamadas (las demás se registran SKIPPED); cada llamada es un CP-SAT con tiempo determinista máximo 10 s, un trabajador y semilla fija, sobre el resto de un plan de unas 1188 acciones/eventos, y su construcción y resolución cuestan del orden de un minuto de pared. S3_event, sin llamadas en delay_low, tarda 100-130 s; las 20 llamadas añaden más de 1400 s. Nada en S3 lee la pared, así que el resultado no depende del tope; run.py corta a 1800 s y escribe TIMEOUT cuando la máquina va algo más lenta.",
+   "proposed_outcome": "DETERMINISTIC_WORK_CAP",
+   "remedy": "S3 ya está acotada de forma determinista (20 llamadas x 10 s de tiempo determinista + presupuesto de rutas): basta con que el tope que decide sea ese presupuesto determinista, fijado antes de medir e igual para todas las estrategias, y que la pared sea solo una red de seguridad holgada (por ejemplo 2 x la mayor pared observada). Cambia el papel de timeout_seconds del protocolo congelado (decisión del operador); P17-T06d repetiría las 7 unidades, que con toda probabilidad terminarían con su resultado determinista.",
+   "rows": 7,
+   "src_refs": [
+    "src/fms/simulation/reoptimization.py:71",
+    "src/fms/simulation/reoptimization.py:73",
+    "src/fms/simulation/reoptimization.py:208",
+    "tools/p17_policies/run.py:264",
+    "tools/p17_policies/run.py:272"
+   ]
+  },
+  "TERMINAL_PARKING_PAST_HORIZON_S0": {
+   "description": "alvik_bottleneck con S0, S2 y S3 bajo retrasos: las 4 piezas se entregan (último D_sink entre los ticks 212 y 253), pero la última acción pendiente, el EMPTY_MOVE terminal missions/timeline/32 de Alvik0 al parking park0, no puede arrancar nunca y la ejecución se detiene en el tick 278 sin certificado: UNKNOWN. No es un atasco entre recursos sino el fin del horizonte de la instancia.",
+   "mechanism": "El plan nominal (makespan 197, horizonte 300) programa ese EMPTY_MOVE de 22 ticks en [278, 300], tras una espera parallel/layover/32 en sink_dock: termina exactamente en el horizonte. S0 desplaza a la derecha (nunca adelanta una acción) y prepara la acción con su retraso de transporte realizado; con cualquier retraso > 0 el fin queda en 301 o más y Engine.advance la rechaza con TIME \"invalid scheduled interval\" (end > horizon) en la prueba de _select. Sin acciones activas ni eventos futuros, _blocked llama a classify_dispatch_wait, que devuelve STALLED_ENGINE (no hay ciclo de espera que certificar), y el certificado order_wait no se acepta porque la acción no espera a ningún recurso: el estado queda UNKNOWN. S2 (solo reprograma) y S3 (desvío a parking agotado) heredan la misma parada; en S3 solo ocurre en 3 realizaciones delay_low.",
+   "proposed_outcome": "NEEDS_DECISION",
+   "remedy": "Ninguna corrección del código da un estado completo sin cambiar algo congelado: el plan nominal (sha256 en el manifiesto) fija el arranque en 278 y S0/S2/S3 no adelantan acciones. Opciones para el operador: (a) un certificado nuevo de horizonte agotado (la acción pendiente no cabe en [arranque más temprano admisible por la política, H] con su duración realizada), verificado por un comprobador independiente (tarea CRITICAL), y decidir si ese estado certificado cuenta como completo en la lectura de P17-GATE (no es DEADLOCK según D-04); (b) aceptar estas 21 filas como no completas explicadas. Cambiar el planificador para aparcar al terminar, o permitir adelantar el traslado terminal, cambia el plan nominal o las estrategias congeladas.",
+   "rows": 21,
+   "src_refs": [
+    "src/fms/simulation/plan_execution.py:442",
+    "src/fms/simulation/plan_execution.py:453",
+    "src/fms/simulation/plan_execution.py:470",
+    "src/fms/simulation/plan_execution.py:484",
+    "src/fms/simulation/engine.py:92",
+    "src/fms/simulation/diagnostics.py:4",
+    "src/fms/simulation/controller.py:66"
+   ]
+  }
+ },
+ "manifest_sha256": "ff719d2d92c883bde791bea68eb22cf4096c54cd2454df67bfeedd26e0754467",
+ "reproductions": [
+  {
+   "command": "PYTHONPATH=src python tools/p17_policies/run.py --worker <spec: alvik_bottleneck__delay_high__0__S1_blocking_earliest, config del protocolo + seed 0, plan nominal de P17-T06b sha256 617ea22c5108, max_events 100000> (sesión propia; killpg al agotar 900 s)",
+   "kind": "rerun",
+   "observations": "Estado observado UNKNOWN (campaña UNKNOWN); run_digest IGUAL al de la fila del manifiesto; 88 eventos en la traza. Diagnósticos repetidos: códigos COINCIDEN con los del recibo de la campaña (no admissible local intent; not an infeasibility proof); lista completa idéntica. Primer diagnóstico: \"no admissible local intent; not an infeasibility proof\" Pared 6.2 s.",
+   "signature": "UNKNOWN|S1|no admissible local intent; not an infeasibility proof",
+   "status_observed": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__0__S1_blocking_earliest",
+   "wall_cap_s": 900
+  },
+  {
+   "command": "PYTHONPATH=src python tools/p17_policies/run.py --worker <spec: alvik_bottleneck__delay_high__1__S0, config del protocolo + seed 1, plan nominal de P17-T06b sha256 617ea22c5108, max_events 100000> (sesión propia; killpg al agotar 900 s)",
+   "kind": "rerun",
+   "observations": "Estado observado UNKNOWN (campaña UNKNOWN); run_digest IGUAL al de la fila del manifiesto; 88 eventos en la traza. Diagnósticos repetidos: códigos COINCIDEN con los del recibo de la campaña (UNKNOWN: S# right-shift cannot start any of # pending action); lista completa idéntica. Primer diagnóstico: \"UNKNOWN: S0 right-shift cannot start any of 1 pending actions (first missions/timeline/32) and no future event remains; not certified as a deadlock (not an infeasibility proof)\" Pared 2.1 s.",
+   "signature": "UNKNOWN|S0|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status_observed": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__1__S0",
+   "wall_cap_s": 900
+  },
+  {
+   "command": "PYTHONPATH=src python tools/p17_policies/run.py --worker <spec: alvik_bottleneck__delay_high__1__S2, config del protocolo + seed 1, plan nominal de P17-T06b sha256 617ea22c5108, max_events 100000> (sesión propia; killpg al agotar 900 s)",
+   "kind": "rerun",
+   "observations": "Estado observado UNKNOWN (campaña UNKNOWN); run_digest IGUAL al de la fila del manifiesto; 88 eventos en la traza. Diagnósticos repetidos: códigos COINCIDEN con los del recibo de la campaña (UNKNOWN: S# right-shift cannot start any of # pending action); lista completa idéntica. Primer diagnóstico: \"UNKNOWN: S0 right-shift cannot start any of 1 pending actions (first missions/timeline/32) and no future event remains; not certified as a deadlock (not an infeasibility proof)\" Pared 2.5 s.",
+   "signature": "UNKNOWN|S2|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status_observed": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__1__S2",
+   "wall_cap_s": 900
+  },
+  {
+   "command": "PYTHONPATH=src python tools/p17_policies/run.py --worker <spec: alvik_bottleneck__delay_high__2__S1_blocking_earliest, config del protocolo + seed 2, plan nominal de P17-T06b sha256 617ea22c5108, max_events 100000> (sesión propia; killpg al agotar 900 s)",
+   "kind": "rerun",
+   "observations": "Estado observado UNKNOWN (campaña UNKNOWN); run_digest IGUAL al de la fila del manifiesto; 82 eventos en la traza. Diagnósticos repetidos: códigos COINCIDEN con los del recibo de la campaña (DOCK_WAIT_REJECTED|TIME); lista completa idéntica. Primer diagnóstico: {\"action_id\": \"policy/97\", \"code\": \"TIME\", \"detail\": \"invalid scheduled interval\", \"resource_id\": \"Alvik0\", \"timestamp\": 298} Pared 5.9 s.",
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|TIME",
+   "status_observed": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__2__S1_blocking_earliest",
+   "wall_cap_s": 900
+  },
+  {
+   "command": "PYTHONPATH=src python tools/p17_policies/run.py --worker <spec: alvik_bottleneck__delay_high__3__S1_blocking_earliest, config del protocolo + seed 3, plan nominal de P17-T06b sha256 617ea22c5108, max_events 100000> (sesión propia; killpg al agotar 900 s)",
+   "kind": "rerun",
+   "observations": "Estado observado UNKNOWN (campaña UNKNOWN); run_digest IGUAL al de la fila del manifiesto; 84 eventos en la traza. Diagnósticos repetidos: códigos COINCIDEN con los del recibo de la campaña (DOCK_WAIT_REJECTED); lista completa idéntica. Primer diagnóstico: {\"code\": \"DOCK_WAIT_REJECTED\", \"detail\": [{\"code\": \"DOCK_WAIT_OPEN\", \"detail\": \"[('J3', [{'choice': 'dock:sink_dock', 'blocked_by': []}])]\"}]} Pared 6.2 s.",
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED",
+   "status_observed": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__3__S1_blocking_earliest",
+   "wall_cap_s": 900
+  },
+  {
+   "command": "PYTHONPATH=src python tools/p17_policies/run.py --worker <spec: alvik_bottleneck__delay_low__1__S3_event, config del protocolo + seed 1, plan nominal de P17-T06b sha256 617ea22c5108, max_events 100000> (sesión propia; killpg al agotar 900 s)",
+   "kind": "rerun",
+   "observations": "Estado observado UNKNOWN (campaña UNKNOWN); run_digest IGUAL al de la fila del manifiesto; 88 eventos en la traza. Diagnósticos repetidos: códigos COINCIDEN con los del recibo de la campaña (UNKNOWN: S# right-shift cannot start any of # pending action); lista completa idéntica. Primer diagnóstico: \"UNKNOWN: S0 right-shift cannot start any of 1 pending actions (first missions/timeline/32) and no future event remains; not certified as a deadlock (not an infeasibility proof)\" Pared 2.2 s.",
+   "signature": "UNKNOWN|S3|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status_observed": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_low__1__S3_event",
+   "wall_cap_s": 900
+  },
+  {
+   "command": "python -m fms.cli --root . solve --profile spatial-portfolio --portfolio-strategy portfolio --instance instances/tiny/p1_alternatives.yaml --out <tmp>  (+ la misma orden bajo sys.settrace para la pila)",
+   "kind": "solve",
+   "observations": "fms solve: exit 2, plan.json ausente (status None), stderr '{\"error\": \"KeyError\", \"detail\": \"None\"}'; sin plan utilizable -> NO_NOMINAL_PLAN. Pared 1.4 s. Segunda ejecución con sys.settrace (misma orden; pared 2.6 s): pila del primer KeyError(None) dentro del árbol: src/fms/cli.py:153 main > src/fms/cli.py:608 _main > src/fms/routing/work_budget.py:106 run > src/fms/routing/portfolio.py:391 solve > src/fms/routing/portfolio.py:337 _legacy > src/fms/routing/portfolio.py:166 _solver_stage > src/fms/routing/portfolio.py:339 <lambda> > src/fms/routing/work_budget.py:106 run > src/fms/routing/parallel.py:335 solve > src/fms/routing/work_budget.py:106 run > src/fms/routing/decomposed.py:245 solve > src/fms/routing/decomposed.py:49 production_seed > src/fms/scheduling/handling_model.py:108 build_model.",
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status_observed": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__0__S0",
+   "wall_cap_s": 900
+  },
+  {
+   "command": "PYTHONPATH=src python tools/p17_policies/run.py --worker <spec: p2_competing__delay_high__0__S1_blocking_earliest, config del protocolo + seed 0, plan nominal de P17-T06b sha256 29cf4e5ecc70, max_events 100000> (sesión propia; killpg al agotar 900 s)",
+   "kind": "rerun",
+   "observations": "Estado observado UNKNOWN (campaña UNKNOWN); run_digest IGUAL al de la fila del manifiesto; 0 eventos en la traza. Diagnósticos repetidos: códigos COINCIDEN con los del recibo de la campaña (DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK); lista completa idéntica. Primer diagnóstico: {\"action_id\": \"policy/1\", \"code\": \"SPATIAL_INTERLOCK\", \"detail\": \"unsafe checkpoint trajectory: [{'code': 'ACTION_COVERAGE', 'detail': 'transport/service action lacks exact trajectory coverage', 'action_id': 'trajectory', 'vehicle_id': 'v1', 'resource_id': 'v1', 'timestamp': 0}]\", \"resource_id\": \"v1\", \"timestamp\": 0} Pared 0.9 s.",
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status_observed": "UNKNOWN",
+   "unit": "p2_competing__delay_high__0__S1_blocking_earliest",
+   "wall_cap_s": 900
+  },
+  {
+   "command": "PYTHONPATH=src python tools/p17_policies/run.py --worker <spec: two_alviks_high_load__delay_high__0__S1_blocking_earliest, config del protocolo + seed 0, plan nominal de P17-T06b sha256 13bd84d8311a, max_events 100000> (sesión propia; killpg al agotar 900 s); worker() de run.py invocado tal cual tras un hilo de progreso (PROGRESS_SNIPPET)",
+   "kind": "rerun",
+   "observations": "Proceso matado al agotar el tope de pared de 900 s (campaña: tope 1800 s, pared registrada 1800.195 s); no terminó dentro del tope. Pared 900.2 s. Progreso (hilo de observación, cada 30 s): a 451.0 s, 9893 unidades de trabajo y 493 eventos de traza; a 871.6 s, 14892 unidades (0.1% de S1_WORK_BUDGET = 20000000) y 663 eventos de traza; llamadas a solve_residual: 0.",
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status_observed": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__0__S1_blocking_earliest",
+   "wall_cap_s": 900
+  },
+  {
+   "command": "PYTHONPATH=src python tools/p17_policies/run.py --worker <spec: two_alviks_high_load__delay_high__0__S1_blocking_nearest, config del protocolo + seed 0, plan nominal de P17-T06b sha256 13bd84d8311a, max_events 100000> (sesión propia; killpg al agotar 900 s); worker() de run.py invocado tal cual tras un hilo de progreso (PROGRESS_SNIPPET)",
+   "kind": "rerun",
+   "observations": "Proceso matado al agotar el tope de pared de 900 s (campaña: tope 1800 s, pared registrada 1800.186 s); no terminó dentro del tope. Pared 900.2 s. Progreso (hilo de observación, cada 30 s): a 451.2 s, 9893 unidades de trabajo y 493 eventos de traza; a 872.1 s, 14950 unidades (0.1% de S1_WORK_BUDGET = 20000000) y 665 eventos de traza; llamadas a solve_residual: 0.",
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status_observed": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__0__S1_blocking_nearest",
+   "wall_cap_s": 900
+  },
+  {
+   "command": "PYTHONPATH=src python tools/p17_policies/run.py --worker <spec: two_alviks_high_load__delay_low__0__S3_periodic, config del protocolo + seed 0, plan nominal de P17-T06b sha256 13bd84d8311a, max_events 100000> (sesión propia; killpg al agotar 900 s); worker() de run.py invocado tal cual tras un hilo de progreso (PROGRESS_SNIPPET)",
+   "kind": "rerun",
+   "observations": "Proceso matado al agotar el tope de pared de 900 s (campaña: tope 1800 s, pared registrada 1800.3 s); no terminó dentro del tope. Pared 900.1 s. Progreso (hilo de observación, cada 30 s): a 450.0 s, 0 unidades de trabajo y 1188 eventos de traza; a 870.1 s, 0 unidades (0.0% de S1_WORK_BUDGET = 20000000) y 1188 eventos de traza; llamadas a solve_residual: 13 (pared por llamada [70.4, 70.1, 68.6, 68.2, 61.5, 60.7, 58.9, 62.7, 58.1, 56.4, 55.9, 53.2, 52.7]).",
+   "signature": "TIMEOUT|S3_periodic",
+   "status_observed": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__0__S3_periodic",
+   "wall_cap_s": 900
+  }
+ ],
+ "rows": [
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|no admissible local intent; not an infeasibility proof",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__0__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|no admissible local intent; not an infeasibility proof",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__0__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|no admissible local intent; not an infeasibility proof",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__0__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|no admissible local intent; not an infeasibility proof",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__0__S1_oldest_nearest"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S0",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S0|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__1__S0"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S1|no admissible local intent; not an infeasibility proof",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__1__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S1|no admissible local intent; not an infeasibility proof",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__1__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S1|no admissible local intent; not an infeasibility proof",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__1__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S1|no admissible local intent; not an infeasibility proof",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__1__S1_oldest_nearest"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S2",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S2|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__1__S2"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 2,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|TIME",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__2__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 2,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|TIME",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__2__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 2,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|TIME",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__2__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 2,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|TIME",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__2__S1_oldest_nearest"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S0",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S0|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__3__S0"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__3__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__3__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__3__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__3__S1_oldest_nearest"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S2",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S2|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__3__S2"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S0",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "UNKNOWN|S0|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__4__S0"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__4__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__4__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__4__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__4__S1_oldest_nearest"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S2",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "UNKNOWN|S2|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__4__S2"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__5__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__5__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__5__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__5__S1_oldest_nearest"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S0",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 6,
+   "signature": "UNKNOWN|S0|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__6__S0"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 6,
+   "signature": "UNKNOWN|S1|no admissible local intent; not an infeasibility proof",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__6__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 6,
+   "signature": "UNKNOWN|S1|no admissible local intent; not an infeasibility proof",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__6__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 6,
+   "signature": "UNKNOWN|S1|no admissible local intent; not an infeasibility proof",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__6__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 6,
+   "signature": "UNKNOWN|S1|no admissible local intent; not an infeasibility proof",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__6__S1_oldest_nearest"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S2",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 6,
+   "signature": "UNKNOWN|S2|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__6__S2"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|TIME",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__7__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|TIME",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__7__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|TIME",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__7__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|TIME",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__7__S1_oldest_nearest"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S0",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S0|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__8__S0"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__8__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__8__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__8__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__8__S1_oldest_nearest"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S2",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S2|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__8__S2"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S0",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 9,
+   "signature": "UNKNOWN|S0|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__9__S0"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 9,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|TIME",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__9__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 9,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|TIME",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__9__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 9,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|TIME",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__9__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 9,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|TIME",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__9__S1_oldest_nearest"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S2",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 9,
+   "signature": "UNKNOWN|S2|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_high__9__S2"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S0",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S0|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_low__1__S0"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S2",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S2|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_low__1__S2"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S3_event",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S3|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_low__1__S3_event"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S0",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S0|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_low__3__S0"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S2",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S2|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_low__3__S2"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S3_event",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S3|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_low__3__S3_event"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S0",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 6,
+   "signature": "UNKNOWN|S0|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_low__6__S0"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S2",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 6,
+   "signature": "UNKNOWN|S2|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_low__6__S2"
+  },
+  {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "configuration": "S3_event",
+   "instance": "instances/demo/alvik_bottleneck.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 6,
+   "signature": "UNKNOWN|S3|UNKNOWN: S# right-shift cannot start any of # pending action",
+   "status": "UNKNOWN",
+   "unit": "alvik_bottleneck__delay_low__6__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 0,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__0__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 0,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__0__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 0,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__0__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 0,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__0__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__1__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__1__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__1__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__1__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 2,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__2__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 2,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__2__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 2,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__2__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 2,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__2__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__3__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__3__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__3__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__3__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__4__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__4__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__4__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__4__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 5,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__5__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 5,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__5__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 5,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__5__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 5,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__5__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 6,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__6__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 6,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__6__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 6,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__6__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 6,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__6__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 7,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__7__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 7,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__7__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 7,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__7__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 7,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__7__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__8__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__8__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__8__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__8__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 9,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__9__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 9,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__9__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 9,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__9__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 9,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_high__9__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 0,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__0__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 0,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__0__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 0,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__0__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 0,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__0__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 1,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__1__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 1,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__1__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 1,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__1__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 1,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__1__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 2,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__2__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 2,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__2__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 2,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__2__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 2,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__2__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 3,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__3__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 3,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__3__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 3,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__3__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 3,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__3__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 4,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__4__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 4,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__4__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 4,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__4__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 4,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__4__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 5,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__5__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 5,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__5__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 5,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__5__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 5,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__5__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 6,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__6__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 6,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__6__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 6,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__6__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 6,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__6__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 7,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__7__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 7,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__7__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 7,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__7__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 7,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__7__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 8,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__8__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 8,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__8__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 8,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__8__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 8,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__8__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 9,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__9__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 9,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__9__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 9,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__9__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 9,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__delay_low__9__S3_periodic"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S0",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "nominal",
+   "realization_seed": 0,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__nominal__0__S0"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S2",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "nominal",
+   "realization_seed": 0,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__nominal__0__S2"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_event",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "nominal",
+   "realization_seed": 0,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__nominal__0__S3_event"
+  },
+  {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "configuration": "S3_periodic",
+   "instance": "instances/tiny/p1_alternatives.yaml",
+   "perturbation": "nominal",
+   "realization_seed": 0,
+   "signature": "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml",
+   "status": "NO_NOMINAL_PLAN",
+   "unit": "p1_alternatives__nominal__0__S3_periodic"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__0__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__0__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__0__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__0__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__1__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__1__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__1__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__1__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 2,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__2__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 2,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__2__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 2,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__2__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 2,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__2__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__3__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__3__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__3__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__3__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__4__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__4__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__4__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__4__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__5__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__5__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__5__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__5__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 6,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__6__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 6,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__6__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 6,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__6__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 6,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__6__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__7__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__7__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__7__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__7__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__8__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__8__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__8__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__8__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 9,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|TIME",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__9__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 9,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|TIME",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__9__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 9,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|TIME",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__9__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 9,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|TIME",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_high__9__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__0__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__0__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__0__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__0__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__1__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__1__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__1__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__1__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 2,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__2__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 2,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__2__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 2,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__2__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 2,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__2__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__3__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__3__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__3__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__3__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 4,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__4__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 4,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__4__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 4,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__4__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 4,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__4__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__5__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__5__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__5__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__5__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__7__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__7__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__7__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__7__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__8__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__8__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__8__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/tiny/p2_competing.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "p2_competing__delay_low__8__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__0__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__0__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__0__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__0__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__1__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__1__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__1__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__1__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__3__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__3__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__3__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__3__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__4__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__4__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__4__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__4__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__5__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__5__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__5__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__5__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__7__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__7__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__7__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__7__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__8__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__8__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__8__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_high__8__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_low",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_low__0__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_low",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_low__0__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_low",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_low__0__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_low",
+   "realization_seed": 0,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_low__0__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_low",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_low__5__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_low",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_low__5__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_low",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_low__5__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_low",
+   "realization_seed": 5,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_low__5__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_low",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_low__7__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_low",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_low__7__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_low",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_low__7__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_low",
+   "realization_seed": 7,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_low__7__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_low",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_low__8__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_low",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_low__8__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_earliest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_low",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_low__8__S1_oldest_earliest"
+  },
+  {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "configuration": "S1_oldest_nearest",
+   "instance": "instances/benchmarks/route_templates_d05.json",
+   "perturbation": "delay_low",
+   "realization_seed": 8,
+   "signature": "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK",
+   "status": "UNKNOWN",
+   "unit": "route_templates_d05__delay_low__8__S1_oldest_nearest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 0,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__0__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 0,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__0__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__1__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 1,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__1__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 2,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__2__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 2,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__2__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__3__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 3,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__3__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__4__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 4,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__4__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 5,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__5__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 5,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__5__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 6,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__6__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 6,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__6__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 7,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__7__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 7,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__7__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__8__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 8,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__8__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 9,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__9__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_high",
+   "realization_seed": 9,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_high__9__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 0,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__0__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 0,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__0__S1_blocking_nearest"
+  },
+  {
+   "cause": "S3_WALL_CAP_REPLAN_COST",
+   "configuration": "S3_periodic",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 0,
+   "signature": "TIMEOUT|S3_periodic",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__0__S3_periodic"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 1,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__1__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 1,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__1__S1_blocking_nearest"
+  },
+  {
+   "cause": "S3_WALL_CAP_REPLAN_COST",
+   "configuration": "S3_periodic",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 1,
+   "signature": "TIMEOUT|S3_periodic",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__1__S3_periodic"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 2,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__2__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 2,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__2__S1_blocking_nearest"
+  },
+  {
+   "cause": "S3_WALL_CAP_REPLAN_COST",
+   "configuration": "S3_periodic",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 2,
+   "signature": "TIMEOUT|S3_periodic",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__2__S3_periodic"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 3,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__3__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 3,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__3__S1_blocking_nearest"
+  },
+  {
+   "cause": "S3_WALL_CAP_REPLAN_COST",
+   "configuration": "S3_periodic",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 3,
+   "signature": "TIMEOUT|S3_periodic",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__3__S3_periodic"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 4,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__4__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 4,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__4__S1_blocking_nearest"
+  },
+  {
+   "cause": "S3_WALL_CAP_REPLAN_COST",
+   "configuration": "S3_periodic",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 4,
+   "signature": "TIMEOUT|S3_periodic",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__4__S3_periodic"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 5,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__5__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 5,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__5__S1_blocking_nearest"
+  },
+  {
+   "cause": "S3_WALL_CAP_REPLAN_COST",
+   "configuration": "S3_periodic",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 5,
+   "signature": "TIMEOUT|S3_periodic",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__5__S3_periodic"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 6,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__6__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 6,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__6__S1_blocking_nearest"
+  },
+  {
+   "cause": "S3_WALL_CAP_REPLAN_COST",
+   "configuration": "S3_periodic",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 6,
+   "signature": "TIMEOUT|S3_periodic",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__6__S3_periodic"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 7,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__7__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 7,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__7__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 8,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__8__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 8,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__8__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 9,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__9__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "delay_low",
+   "realization_seed": 9,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__delay_low__9__S1_blocking_nearest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_earliest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "nominal",
+   "realization_seed": 0,
+   "signature": "TIMEOUT|S1_blocking_earliest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__nominal__0__S1_blocking_earliest"
+  },
+  {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "configuration": "S1_blocking_nearest",
+   "instance": "instances/stress/two_alviks_high_load.yaml",
+   "perturbation": "nominal",
+   "realization_seed": 0,
+   "signature": "TIMEOUT|S1_blocking_nearest",
+   "status": "TIMEOUT",
+   "unit": "two_alviks_high_load__nominal__0__S1_blocking_nearest"
+  }
+ ],
+ "schema": "p17-t09b-diagnosis-v1",
+ "signatures": {
+  "NO_NOMINAL_PLAN|instances/tiny/p1_alternatives.yaml": {
+   "cause": "NOMINAL_SOLVE_KEYERROR_NO_EXPLICIT_DOCKS",
+   "rows": 84
+  },
+  "TIMEOUT|S1_blocking_earliest": {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "rows": 21
+  },
+  "TIMEOUT|S1_blocking_nearest": {
+   "cause": "S1_WALL_CAP_BEFORE_WORK_BUDGET",
+   "rows": 21
+  },
+  "TIMEOUT|S3_periodic": {
+   "cause": "S3_WALL_CAP_REPLAN_COST",
+   "rows": 7
+  },
+  "UNKNOWN|S0|UNKNOWN: S# right-shift cannot start any of # pending action": {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "rows": 9
+  },
+  "UNKNOWN|S1|DOCK_WAIT_REJECTED": {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "rows": 16
+  },
+  "UNKNOWN|S1|DOCK_WAIT_REJECTED|SPATIAL_INTERLOCK": {
+   "cause": "S1_ZERO_LENGTH_MOVE_DELAY_WITHOUT_TRAJECTORY",
+   "rows": 112
+  },
+  "UNKNOWN|S1|DOCK_WAIT_REJECTED|TIME": {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "rows": 16
+  },
+  "UNKNOWN|S1|no admissible local intent; not an infeasibility proof": {
+   "cause": "S1_HORIZON_EXHAUSTED_UNCERTIFIED",
+   "rows": 12
+  },
+  "UNKNOWN|S2|UNKNOWN: S# right-shift cannot start any of # pending action": {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "rows": 9
+  },
+  "UNKNOWN|S3|UNKNOWN: S# right-shift cannot start any of # pending action": {
+   "cause": "TERMINAL_PARKING_PAST_HORIZON_S0",
+   "rows": 3
+  }
+ },
+ "verdicts": {
+  "outcomes": {
+   "DETERMINISTIC_WORK_CAP": 49,
+   "FEASIBLE_AFTER_FIX": 112,
+   "NEEDS_DECISION": 65,
+   "UNSUPPORTED": 84
+  },
+  "reproduced": "REPRODUCED"
+ }
+}

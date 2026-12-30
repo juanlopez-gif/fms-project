@@ -98,3 +98,17 @@ misma vista, contrafactuales (una sola llamada cambiada) y trazas de A y B. Info
 python tools/p17_policies/diagnose_nf3.py --out results/p17_policies/nf3_diagnosis.json [--processes 3] \
     [--instances PATH,...] [--realizations nominal:0,delay_high:0]
 ```
+
+## Diagnóstico P17-T09b (`diagnose_t09b.py`)
+
+Causa por firma de las ejecuciones UNKNOWN, TIMEOUT y NO_NOMINAL_PLAN del manifiesto (informe:
+`docs/tasks/P17-T09b_diagnostico.md`; resultado: `results/p17_policies/t09b_diagnosis.json`).
+
+```sh
+# desde la raíz del árbol; RECIBOS = directorio receipts/ de la campaña P17-T06b
+python3 -I tools/p17_policies/diagnose_t09b.py --receipts RECIBOS --out results/p17_policies/t09b_diagnosis.json
+# reproducciones (fms del árbol, ≤ 3 procesos, tope de pared 900 s cada una; ~16 min)
+PYTHONPATH=src python tools/p17_policies/diagnose_t09b.py --receipts RECIBOS --out JSON --reproduce [--processes N]
+```
+
+Sin `--reproduce` solo usa la biblioteca estándar y conserva las reproducciones del `--out` existente.
