@@ -403,6 +403,20 @@ def _violations(instance, residual, prefix_ids):
     return bad
 
 
+def _solve(m, max_deterministic_time, seed, presolve):
+    """``(solver, status name)``; ``(exception text, None)`` if CP-SAT raises its internal IndexError."""
+    solver = cp_model.CpSolver()
+    solver.parameters.max_deterministic_time = float(max_deterministic_time)
+    solver.parameters.num_workers = 1
+    solver.parameters.random_seed = int(seed)
+    if not presolve:
+        solver.parameters.cp_model_presolve = False
+    try:
+        return solver, solver.status_name(solver.solve(m))
+    except IndexError as exc:
+        return f'IndexError: {exc}', None
+
+
 def solve_residual(instance, plan, events, tick, *, max_deterministic_time=10.0, seed=0):
     """Residual CP-SAT plan at ``tick`` (D-04 S3, amendment P13-T07g). Returns
     ``{'status', 'plan', 'scope', 'budget', 'fixed', 'diagnostics'}``; ``plan`` only for OPTIMAL/FEASIBLE."""
@@ -438,15 +452,22 @@ def solve_residual(instance, plan, events, tick, *, max_deterministic_time=10.0,
     model.geometry()
     model.objective()
     model.hint()
-    solver = cp_model.CpSolver()
-    solver.parameters.max_deterministic_time = float(max_deterministic_time)
-    solver.parameters.num_workers = 1
-    solver.parameters.random_seed = int(seed)
-    status = solver.status_name(solver.solve(model.m))
-    budget['deterministic_time'] = solver.deterministic_time
-    out['status'] = status
     out['model'] = dict(free=sum(1 for it in items.values() if not it.fixed), separations=model.separations,
                         variables=len(model.m.proto.variables), constraints=len(model.m.proto.constraints))
+    solver, status = _solve(model.m, max_deterministic_time, seed, presolve=True)
+    if status is None:
+        # P17-T06c-NF2: OR-Tools 9.15 presolve can raise its internal IndexError (raw_hash_map<>::at) after it
+        # proves the model infeasible in DetectDuplicateConstraints. Declared recovery, only on this path: the
+        # same model, hint, budget and seed without presolve.
+        out['diagnostics'].append(f'CP-SAT raised {solver} with presolve; solved again without presolve '
+                                  '(cp_model_presolve=False), same model, hint, budget and seed')
+        solver, status = _solve(model.m, max_deterministic_time, seed, presolve=False)
+        if status is None:
+            out['status'] = 'UNKNOWN'
+            out['diagnostics'].append(f'CP-SAT raised {solver} without presolve too: no residual plan')
+            return out
+    budget['deterministic_time'] = solver.deterministic_time
+    out['status'] = status
     if status not in ('OPTIMAL', 'FEASIBLE'):
         out['diagnostics'].append(f'CP-SAT {status}: no residual plan within the scope and budget (not an '
                                   'infeasibility proof unless INFEASIBLE, and then only for this scope)')

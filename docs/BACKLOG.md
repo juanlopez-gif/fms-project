@@ -2,6 +2,8 @@
 
 Ciclo de vida: DISCOVERED → ... → VERIFIED_FIXED → CLOSED. Origen: verificación de P11-S1b (ciclo 1, PASS) y semilla de D-01 §3 (P11-S2, PASS en ciclo 1; auditoría de ~/fms_project 2026-12-02: P-xx severidad CRÍTICO/ALTO/MEDIO/BAJO, AI-xx Alta/Media/Mejora).
 
+Estado P17-T09a2 (BUGFIX, HIGH): verificada PASS (ciclo 1, commit verificado 8dd8f3b sobre main b3a4b1b; 3 ficheros, +73 LOC netas, 0 desvío de alcance, 0 dependencias; suite completa 3335 passed, 1 omitido). Resultado científico: NOT_APPLICABLE. Nuevos (DISCOVERED): P17-T09a2-NF1, NF2, VNF1. P17-T06c-NF2 pasa a VERIFIED_FIXED.
+
 Estado P17-T09-NF3 (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado 6d90803 sobre main 820019a; 4 ficheros, +379, 0 desvío de alcance). Resultado científico NEGATIVO respecto a H-NF3 (no se obtiene BATTERY_LIMITATION): NF3-PICK REAL_CHOICE (cell_d05, expanded_d05, route_templates_d05, ambas realizaciones), NF3-VEHICLE NO_REAL_CHOICE (0 órdenes distintos en 14/14 parejas: velocidad única por instancia, earliest_completion ordena igual que nearest_free), NF3 UNEXPLAINED (28/28 deterministas y coherentes, sin CODE_DEFECT; en route_templates_d05 nominal la llamada 10 cambia la traza con makespan 34 en ambas variantes). P17-T06c-NF3 sigue DISCOVERED (diagnóstico UNEXPLAINED, no se cierra). Fuente: verify_c1.md.
 
 | ID | Estado | Severidad | Descripción | Acción |
@@ -26,7 +28,10 @@ Estado P17-T06c (SCIENTIFIC, HIGH): verificada PASS (ciclo 1, commit verificado 
 | ID | Estado | Severidad | Descripción | Acción |
 |---|---|---|---|---|
 | P17-T06c-NF1 | VERIFIED_FIXED | MEDIUM | 84 filas ERROR (TypeError) en tiny/p1_alternatives, más 84 NO_NOMINAL_PLAN, en la campaña de políticas (fuente: impl_c1.md). | Corregido por P17-T09a (commit verificado b4f349b, PASS): S1 devuelve UNSUPPORTED («explicit source and sink docks required») sin source/sink dock. Las 84 filas de la campaña siguen como se midieron; no se han regenerado. |
-| P17-T06c-NF2 | DISCOVERED | LOW | 7 filas ERROR (IndexError, raw_hash_map::at) en expanded_d05 (fuente: impl_c1.md). | Investigar el origen del error. |
+| P17-T06c-NF2 | VERIFIED_FIXED | LOW | 7 filas ERROR (IndexError, raw_hash_map::at) en expanded_d05 (fuente: impl_c1.md). | Corregido por P17-T09a2 (commit verificado 8dd8f3b, PASS): `solve_residual` captura el IndexError de OR-Tools y reintenta sin presolve; si fallan los dos intentos devuelve UNKNOWN con diagnóstico. Otras excepciones se siguen propagando. Las filas de la campaña no se han regenerado. |
+| P17-T09a2-NF1 | DISCOVERED | LOW | Con `pythonpath=["src"]` en pyproject, los checks `PYTHONPATH=<otro src> pytest …` no cargan ese src en proceso (fuente: impl_c1.md, confirmado por verify_c1.md). | Contratos futuros con ese patrón: test en subproceso, como en esta tarea. |
+| P17-T09a2-NF2 | DISCOVERED | LOW | OR-Tools 9.15.6755 lanza IndexError (raw_hash_map::at) cuando DetectDuplicateConstraints prueba la infactibilidad (fuente: impl_c1.md). | Revisar al cambiar de versión de OR-Tools. |
+| P17-T09a2-VNF1 | DISCOVERED | LOW | En la recuperación sin presolve, `budget['deterministic_time']` solo cuenta el segundo solve; si fallan los dos, no se rellena. El tiempo del primer intento no se refleja (fuente: verify_c1.md). | Valorar contabilizarlo; no afecta a la corrección. |
 | P17-T06c-NF3 | DISCOVERED | LOW | En S1, las 90 diferencias executable de H17-1 y H17-2 son exactamente 0 en makespan, dock_wait, machine_blocked, empty_trips y decision_time; confirmado de forma independiente por el Verificador (P17-T06c-V2-NF1, mismo hecho). | Averiguar si las reglas oldest/blocking y nearest/earliest deciden distinto donde S1 termina, o si la variante no se aplica. |
 
 Estado P17-T06b2 (OPERATIONS, HIGH): verificada PASS (ciclo 1, commit verificado f210519 sobre main a693548; 1 fichero, +81 sobre main, 0 desvío de alcance; resultado científico NOT_APPLICABLE). Hallazgos nuevos: ninguno; sin movimientos de ciclo de vida; fuente: verify_c1.md.
