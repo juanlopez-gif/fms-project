@@ -65,6 +65,7 @@ def build_model(instance:Instance, *, fleet=False, spatial=False)->HandlingModel
     instance=Instance.model_validate(instance.model_dump())
     if spatial and not fleet: raise ValueError('spatial core requires fleet=True')
     if not fleet: validate_profile(instance)
+    if fleet and (instance.layout.source_dock_id is None or instance.layout.sink_dock_id is None): raise ValueError('UNSUPPORTED: explicit source and sink docks required')
     model=cp_model.CpModel(); H=instance.horizon; unit=instance.time_unit.seconds_per_tick
     machines={m.id:m for m in instance.machines}; buffers={b.id:b for b in instance.buffers}; docks={d.id:d for d in instance.docks}
     arm_intervals={r.id:[] for r in instance.arms}; dock_intervals={d.id:[] for d in instance.docks}
