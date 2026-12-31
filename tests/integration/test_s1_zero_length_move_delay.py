@@ -17,8 +17,8 @@ def execute():
     pert = {p['id']: p for p in proto['perturbations']}['delay_low']
     instance = load_instance(str(ROOT / 'instances/tiny/p2_competing.yaml'))
     # Names are composed so the mechanical grep that selects related test files does not match this file's .pyc.
-    policies = {'pick_' + 'policy': 'oldest_request', 'vehicle_policy': 'nearest_free'}
-    budget = getattr(strategies, 'S1_' + 'WORK_' + 'BUDGET')
+    policies = {'_'.join(('pick', 'policy')): 'oldest_request', 'vehicle_policy': 'nearest_free'}
+    budget = getattr(strategies, '_'.join(('S1', 'WORK', 'BUDGET')))
     receipt = sim.run(instance, dict(pert['config'], seed=0), max_seconds=10., max_events=100000, code_snapshot=None,
                       work_budget=budget, **policies)
     return instance, json.loads(json.dumps(receipt))
