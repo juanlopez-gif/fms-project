@@ -10,6 +10,7 @@ from fms.simulation.engine import Engine, Violation
 from fms.simulation.perturbations import (PerturbationConfig, blocking, duration_delay, draw, effective_cancellations,
     extended_instance, realization_ordinals, realize_job_cancellations, realize_movement, realize_new_jobs, realize_path_blocks,
     window_resource)
+from fms.routing.reservations import stationary
 from fms.validation.spacetime import digest, plan_digest
 
 
@@ -190,6 +191,11 @@ class Controller:
             hit=blocking(self.blocks,a['start'],movement)
             if hit:raise Violation('PATH_BLOCKED',f"path blocked in [{hit[0]['start']},{hit[0]['end']})",a['id'],a.get('vehicle_id') or 'geometry',e.state.timestamp)
         a=self.prepare(a)
+        # A zero-length route with a realized transport delay: the vehicle holds its current pose for the
+        # realized interval (same semantics as S0), so the action keeps an exact trajectory.
+        if movement is not None and not movement and a['type'] in {'MOVE','EMPTY_MOVE'} and a['end']>a['start']:
+            vid=a['vehicle_id']
+            movement=[stationary(vid,self.positions[vid],self.yaws[vid],a['start'],a['end'],loaded=a['type']=='MOVE',kind=a['type'])]
         trial=copy(e);trial.state=deepcopy(e.state);trial.intervals=[]
         trial.trace=e.trace.model_copy(update=dict(events=[],snapshots=[],diagnostics=[]))
         trial.advance(a['start'],[a])
@@ -321,7 +327,6 @@ class Controller:
                     if segments:self.positions[vid]=list(segments[-1]['end_position']);self.yaws[vid]=segments[-1]['end_yaw']
                     origin={'kind':'dock','id':a['origin_dock_id']} if a['type']=='MOVE' else a['origin']
                 else:
-                    from fms.routing.reservations import stationary
                     self.paths.append(stationary(vid,self.positions[vid],self.yaws[vid],a['start'],a['end'],loaded=a['type'] in {'D','D_sink'},action_id=a['id'],job_id=a.get('job_id'),kind='SERVICE'))
                     origin=old.vehicles[vid]['location']
                 self.timelines.append(dict(id=a['id'],type=a['type'],vehicle_id=vid,mission_id=a.get('mission_id'),action_id=a['id'] if a['type']!='EMPTY_MOVE' else None,start=a['start'],end=a['end'],origin=origin,destination=deepcopy(e.state.vehicles[vid]['location']),loaded=a['type'] in {'MOVE','D','D_sink'}))
