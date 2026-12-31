@@ -1046,3 +1046,13 @@ tarea de ≤ 8 ficheros, o S1 siguiera sin completar tras P13-T08e, se pregunta.
 |---|---|---|---|---|---|---|
 | P13-T10b | S1: atajo `GOAL_HELD` con `work_budget`, clasificación de la parada por el tick de parada, certificado `dock_wait` publicado en `receipt['certificate']`, comprobador `verify_dock_deadlock` y oráculo con despacho por `kind`, con las mutaciones M5–M8 (`local.py`, `diagnostics.py`, `order_deadlock.py`, `controller.py`, `completeness.py`, dos ficheros de tests, informe) | FEATURE | CRITICAL | 8 | P13-T10a | `run_strategy` S1 sobre `cell` `delay_low` semilla 0 con `S1_WORK_BUDGET` termina `DEADLOCK` y `completeness.run_verdict` lo acepta (hoy `TIMEOUT` tras agotar las 20 M unidades); `run_suite.sh tests/unit/test_s1_dock_wait.py tests/unit/test_p13_completeness_oracle.py` sale con 0 y cada mutación M5–M8 hace fallar su caso; S1 en `portable_cell` `delay_low` semilla 0 da el `run_digest` de `results/p13_evaluation_b` |
 | P13-T08e | Campaña S1 en `cell` y `expanded` (40 ejecuciones) más control `portable_cell` (20) en `results/p13_evaluation_c/` con pilotos previos, oráculo de completitud y EXPERIMENTS.md | SCIENTIFIC | HIGH | 5 | P13-T10b | `results/p13_evaluation_c/manifest.json` tiene 60 ejecuciones S1 y `completeness.py` reproduce su veredicto por ejecución (hoy el directorio no existe); `results/p13_evaluation/` y `results/p13_evaluation_b/` idénticos a `main` |
+
+## Enmienda P17-T09e: trabajo de preparación en el reloj determinista de S1
+
+Con `work_budget`, cada llamada a `Controller.execute` desde el despacho S1 carga antes al reloj de trabajo
+`PREP_WORK_UNITS_PER_EVENT * (len(trace.events) + 1)` unidades, con `PREP_WORK_UNITS_PER_EVENT = 20`
+(`src/fms/experiments/local.py`), acotado para que `budget.used` no pase del límite. Sin `work_budget` o sin
+controlador no se carga nada. La regla se fijó antes de medir la campaña, a partir de la medida de P17-T09b
+(871 s para unos 665 eventos; coste por acción proporcional a la longitud de la traza, ≈ 21 unidades a
+5500 unidades/s). Así el TIMEOUT de S1 lo decide el reloj determinista y no la pared; la pared del runner
+pasa a ser solo red de seguridad cuando P17-T06d la amplíe (no se hace aquí).
