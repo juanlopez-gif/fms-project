@@ -65,6 +65,10 @@ def goal_held(instance, vehicle_id, goal, segments, tick):
 # units past its deadline before it stops, and published usage must never exceed the limit.
 WORK_RESERVE = 8
 
+# D-04 S1 (P17-T09e): units charged to the work clock per trace event (plus one) each time the
+# controller prepares a dispatched action (Engine copies and prefix geometry check grow with the trace).
+PREP_WORK_UNITS_PER_EVENT = 20
+
 
 def dispatch(instance, *, code_snapshot=None, root=None, max_seconds=10.,
              max_events=100000, admission='local', arms='local', controller=None, work_budget=None,
@@ -264,6 +268,8 @@ def _dispatch(instance, *, code_snapshot, root, max_seconds, max_events, admissi
                     dest=a['destination'] if kind=='EMPTY_MOVE' else loc('dock',a['destination_dock_id'])
                     key=(a['start'],vid,'loaded' if kind=='MOVE' else 'empty',origin['kind'],origin['id'],dest['kind'],dest['id'])
                     movement=deepcopy(routes[key]['segments'])
+                if work is not None:
+                    wb.charge(min(PREP_WORK_UNITS_PER_EVENT*(len(e.trace.events)+1),max(0,limit-wb.used())))
                 a=controller.execute(a,movement)
         except Violation:
             e.state=old;del e.trace.events[ne:];del e.trace.snapshots[ns:];del e.intervals[ni:]
